@@ -1,0 +1,108 @@
+# DealPilot
+
+An event-driven backend that turns B2B sales call transcripts and emails into structured,
+**human-approved** CRM updates, follow-up emails and proposals.
+
+The domain is a fictional vendor ("ComplyCo") that sells security-compliance software
+(ISO 27001, SOC 2, TISAX, GDPR) to European SMBs.
+
+> **All data in this repository is synthetic.** No real customers, calls or emails.
+> See [data/synthetic/README.md](data/synthetic/README.md).
+
+## Status
+
+| Milestone | Scope | State |
+|---|---|---|
+| M1 | Webhook ingestion, schema, job queue, simulator | ✅ done |
+| M2 | Extraction agent (Claude → validated `DealInsights` with evidence) | planned |
+| M3 | Field-level change proposals + Slack approval | planned |
+| M4 | Reliable HubSpot sync (outbox, retries, DLQ, conflicts) | planned |
+| M5 | Follow-up email + proposal PDF (deterministic pricing) | planned |
+| M6 | Evals + observability | planned |
+| M7 | API + tiny UI | planned |
+
+## How ingestion works (M1)
+
+```mermaid
+sequenceDiagram
+    participant R as Call recorder / email gateway
+    participant API as FastAPI /webhooks/*
+    participant DB as Postgres
+    participant W as Worker
+
+    R->>API: POST (HMAC signature, timestamp, Idempotency-Key)
+    API->>API: size limit → verify signature → validate payload
+    API->>DB: one transaction: INSERT raw_event (ON CONFLICT DO NOTHING) + INSERT job
+    API-->>R: 202 {event_id, duplicate}
+    W->>DB: claim job (FOR UPDATE SKIP LOCKED, with lease)
+    W->>DB: one transaction: account/deal/contacts + interaction + audit_log + job succeeded
+```
+
+- **Authentic only.** `v1=HMAC_SHA256(secret, "{timestamp}." + body)`, 5-minute tolerance,
+  constant-time compare, several secrets accepted for rotation. Rejected requests are
+  logged and never stored.
+- **Exactly-once storage.** `(source, idempotency_key)` is unique. A retry gets `202` with
+  the original `event_id` and `duplicate: true`. The same key with a different body
+  gets `409`. A second dedupe layer, `(kind, source_ref)` on interactions, catches the same
+  call re-sent under a new key.
+- **Immutable history.** `raw_events` keeps the exact request bytes. `raw_events` and
+  `audit_log` reject UPDATE/DELETE with a database trigger.
+- **Fast.** The endpoint stores and enqueues only. All processing happens in the worker.
+- **Traceable.** A correlation ID is created at the webhook (or taken from
+  `X-Correlation-Id`), stored on the event and the job, and logged on every JSON log line
+  in the API and the worker.
+
+The full schema is in [src/dealpilot/db/models.py](src/dealpilot/db/models.py), and the
+design decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
+
+## Quickstart (Docker)
+
+```bash
+cp .env.example .env                 # then set the two webhook secrets
+docker compose up -d --build         # postgres, migrations, api :8000, worker
+uv sync                              # local tooling for the simulator
+uv run dealpilot simulate scenarios  # 14 deliveries: valid, duplicate and bad
+curl localhost:8000/health
+```
+
+`dealpilot simulate scenarios` prints what each delivery expected and what it got, and
+exits non-zero on any mismatch. `dealpilot simulate send <fixture> --times 2` sends one
+fixture repeatedly to show deduplication.
+
+## Development
+
+```bash
+uv sync
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest                        # integration tests start a Postgres 16 container
+```
+
+No Docker? Point the integration tests at any Postgres database whose name ends in `_test`.
+It is wiped and migrated at the start of each run:
+
+```bash
+TEST_DATABASE_URL=postgresql+asyncpg://user@localhost:5432/dealpilot_test uv run pytest
+```
+
+Run the services without Docker:
+
+```bash
+uv run alembic upgrade head
+uv run uvicorn dealpilot.api.app:create_app --factory --port 8000
+uv run python -m dealpilot.worker
+```
+
+## Repository layout
+
+```
+src/dealpilot/
+  core/       settings, DB engine, JSON logging + correlation IDs
+  db/         SQLAlchemy models (the whole schema), audit helper
+  ingestion/  webhook routes, signatures, payload schemas, raw-event processing
+  worker/     Postgres job queue, runner, backoff, handler registry
+  api/        app factory, health
+  cli/        `dealpilot` CLI (webhook simulator)
+migrations/   Alembic (0001: full schema + append-only triggers)
+tests/        unit/ (no DB), integration/ (real Postgres)
+data/synthetic/  fictional fixtures
+```

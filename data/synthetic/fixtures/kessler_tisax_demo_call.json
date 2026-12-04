@@ -1,0 +1,34 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_2b8e40d7",
+  "title": "Kessler Präzisionsteile – TISAX demo",
+  "started_at": "2026-12-02T14:00:00+01:00",
+  "duration_seconds": 2640,
+  "participants": [
+    {"name": "Jonas Weber", "email": "jonas.weber@complyco.example"},
+    {"name": "Lea Fischer", "email": "lea.fischer@complyco.example"},
+    {"name": "Tobias Kessler", "email": "tobias.kessler@kessler-praezision.example"},
+    {"name": "Sandra Ott", "email": "s.ott@kessler-praezision.example"}
+  ],
+  "transcript": [
+    {"speaker": "Jonas Weber", "start_ms": 0, "text": "Okay, I think everyone's here. Tobias, Sandra, I brought Lea, she's our solutions engineer and she'll do most of the demo today."},
+    {"speaker": "Lea Fischer", "start_ms": 7800, "text": "Hi everyone. Before I share my screen – Tobias, last time you mentioned TISAX. Which assessment level did your OEM ask for?"},
+    {"speaker": "Tobias Kessler", "start_ms": 15200, "text": "AL3. With prototype protection, because we do the, um, the pre-series parts for them. They want the label by end of March, otherwise we're off the supplier list for the new platform."},
+    {"speaker": "Lea Fischer", "start_ms": 29000, "text": "Okay, AL3 plus prototype protection, that's the big one. So let me show you how the VDA ISA catalogue maps into the platform."},
+    {"speaker": "Speaker 4", "start_ms": 36500, "text": "Sorry – can you make it a bit bigger? I'm on the laptop."},
+    {"speaker": "Lea Fischer", "start_ms": 40100, "text": "Sure. Better? So here every ISA control has an owner, evidence, and a status. You can assign Sandra as owner for the physical security ones, for example."},
+    {"speaker": "Sandra Ott", "start_ms": 52000, "text": "That's me, yeah, I do facility and, uh, also the camera stuff. Can I upload photos as evidence? Like of the access control?"},
+    {"speaker": "Lea Fischer", "start_ms": 60300, "text": "Yes, photos, PDFs, screenshots, all of it, and it keeps the version history for the assessor."},
+    {"speaker": "Tobias Kessler", "start_ms": 68000, "text": "Good. The other thing – we already have ISO 9001, and IATF obviously. Can we reuse the document control we have there?"},
+    {"speaker": "Lea Fischer", "start_ms": 76900, "text": "You can link existing documents, yes. You don't need to rebuild your QM system."},
+    {"speaker": "Tobias Kessler", "start_ms": 83400, "text": "Okay. Look, I'll be honest, the product looks good. My problem is our CFO. Dr. Brenner. He saw the price range Jonas sent and he said, quote, 'that's more than our whole IT budget increase'."},
+    {"speaker": "Jonas Weber", "start_ms": 97000, "text": "That's fair feedback. What number would make it easier for him?"},
+    {"speaker": "Tobias Kessler", "start_ms": 101200, "text": "I don't know exactly. He wants to compare against AuditFlow, they quoted us around eighteen thousand a year. But they don't have prototype protection templates, I think."},
+    {"speaker": "Jonas Weber", "start_ms": 115500, "text": "Right, and that's usually where the assessment fails – the prototype module. Would it help if Lea joins a call with Dr. Brenner and walks through what an AL3 failure would cost?"},
+    {"speaker": "Tobias Kessler", "start_ms": 127000, "text": "Yes, I think that's – yes. He decides, I'm just the one who has to make it work. And our purchasing needs a framework contract, they won't sign a click-through."},
+    {"speaker": "Jonas Weber", "start_ms": 138800, "text": "No problem, we do paper contracts. So next steps: I'll set up a call with Dr. Brenner – could you check his calendar for the week of the fourteenth?"},
+    {"speaker": "Tobias Kessler", "start_ms": 147500, "text": "I'll ask his assistant today and email you."},
+    {"speaker": "Lea Fischer", "start_ms": 151000, "text": "And I'll send Sandra the evidence checklist for the physical security part."},
+    {"speaker": "Sandra Ott", "start_ms": 155400, "text": "Thanks, that would help a lot."}
+  ]
+}

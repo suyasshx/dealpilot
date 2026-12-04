@@ -1,0 +1,11 @@
+{
+  "event_type": "email.message",
+  "message_id": "<CAB7xk2p9Q@mail.brandt-spedition.example>",
+  "thread_id": "thr_brandt_iso",
+  "subject": "Re: ISO 27001 – next steps",
+  "sent_at": "2026-12-03T11:42:00+01:00",
+  "from": {"name": "Katrin Vogel", "email": "k.vogel@brandt-spedition.example"},
+  "to": [{"name": "Jonas Weber", "email": "jonas.weber@complyco.example"}],
+  "cc": [{"name": "Markus Lenz", "email": "m.lenz@brandt-spedition.example"}],
+  "body_text": "Hi Jonas,\n\nthanks again for Monday. As promised, attached is the supplier questionnaire from our customer (section 4 is the security part).\n\nOne more thing: Markus asked if the price in your proposal can include the external certification audit, or if that is separate. Our advisory board meets on 20 January and he wants one number for them.\n\nAlso, could we move the demo from the 10th to the 11th? Same time.\n\nBest regards\nKatrin\n\n--\nKatrin Vogel\nLeitung IT | Brandt Spedition GmbH"
+}

@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: dealpilot
+      POSTGRES_PASSWORD: dealpilot
+      POSTGRES_DB: dealpilot
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dealpilot"]
+      interval: 2s
+      retries: 15
+
+  migrate:
+    build: .
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://dealpilot:dealpilot@db:5432/dealpilot
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: .
+    command: ["uvicorn", "dealpilot.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://dealpilot:dealpilot@db:5432/dealpilot
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    build: .
+    command: ["python", "-m", "dealpilot.worker"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://dealpilot:dealpilot@db:5432/dealpilot
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:

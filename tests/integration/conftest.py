@@ -1,0 +1,110 @@
+"""Real Postgres for integration tests.
+
+Default: a throwaway postgres:16 container via testcontainers (needs Docker; this is what CI
+uses). Without Docker, point TEST_DATABASE_URL at a database whose name ends in "_test";
+it is wiped and migrated at the start of the run.
+"""
+
+import asyncio
+import os
+import shutil
+from collections.abc import AsyncIterator, Iterator
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
+    AsyncSession,
+    async_sessionmaker,
+    create_async_engine,
+)
+
+from dealpilot.api.app import create_app
+from dealpilot.core.config import Settings
+from dealpilot.core.db import make_engine, make_sessionmaker
+from dealpilot.db.models import Base
+from dealpilot.worker.handlers import HANDLERS
+from dealpilot.worker.runner import Worker
+from tests.conftest import REPO_ROOT, make_settings
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if "integration" in item.path.parts:
+            item.add_marker(pytest.mark.integration)
+
+
+def _migrate(url: str) -> None:
+    cfg = Config(str(REPO_ROOT / "alembic.ini"))
+    cfg.attributes["database_url"] = url
+    # Downgrade then upgrade: every test run also proves the migration round-trips.
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
+
+
+async def _wipe_schema(url: str) -> None:
+    engine = create_async_engine(url)
+    async with engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    await engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def database_url() -> Iterator[str]:
+    explicit = os.environ.get("TEST_DATABASE_URL")
+    if explicit:
+        name = make_url(explicit).database or ""
+        if not name.endswith("_test"):
+            pytest.exit(f"TEST_DATABASE_URL database {name!r} must end in _test (it gets wiped)")
+        asyncio.run(_wipe_schema(explicit))
+        _migrate(explicit)
+        yield explicit
+        return
+
+    if shutil.which("docker") is None:
+        pytest.skip("integration tests need Docker or TEST_DATABASE_URL")
+    from testcontainers.postgres import PostgresContainer
+
+    with PostgresContainer("postgres:16", driver="asyncpg") as pg:
+        url = pg.get_connection_url()
+        _migrate(url)
+        yield url
+
+
+@pytest.fixture
+def settings(database_url: str) -> Settings:
+    return make_settings(database_url)
+
+
+@pytest.fixture
+async def engine(database_url: str) -> AsyncIterator[AsyncEngine]:
+    engine = make_engine(database_url)
+    tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+    async with engine.begin() as conn:
+        # TRUNCATE bypasses the append-only row triggers (they guard UPDATE/DELETE).
+        await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+def sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return make_sessionmaker(engine)
+
+
+@pytest.fixture
+async def client(settings: Settings, engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
+    app = create_app(settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        yield client
+    await app.state.engine.dispose()
+
+
+@pytest.fixture
+def worker(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> Worker:
+    return Worker(sessionmaker, settings, HANDLERS, worker_id="test-worker")

@@ -1,0 +1,28 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_c55d0e19",
+  "title": "Intro call – Lumen Health",
+  "started_at": "2026-12-03T16:30:00+01:00",
+  "duration_seconds": 1500,
+  "participants": [
+    {"name": "Jonas Weber", "email": "jonas.weber@complyco.example"},
+    {"name": "Priya Raman", "email": "priya@lumenhealth.example"}
+  ],
+  "transcript": [
+    {"speaker": "Jonas Weber", "start_ms": 0, "text": "Hi Priya, great to meet you. I saw you signed up through the website – what's going on at Lumen?"},
+    {"speaker": "Priya Raman", "start_ms": 6400, "text": "Hey! So, we're a Berlin startup, about 45 people, we do remote patient monitoring software. And we're in the middle of closing our first big US hospital network, and their security team said, like, no SOC 2 Type II, no contract."},
+    {"speaker": "Jonas Weber", "start_ms": 21900, "text": "Classic. Do they give you a timeline?"},
+    {"speaker": "Priya Raman", "start_ms": 25300, "text": "They want to sign in March. They'd accept a Type I report plus a, um, a bridge letter to start, and then Type II later in the year. That's what our champion there told us anyway."},
+    {"speaker": "Jonas Weber", "start_ms": 38000, "text": "That's a common path. And on the European side – you process health data, so GDPR is presumably already a topic?"},
+    {"speaker": "Priya Raman", "start_ms": 45600, "text": "Yes, GDPR we have a DPO, external, but honestly our records of processing are – they're not great. If we can do both in one tool that would be, yeah, nice."},
+    {"speaker": "Jonas Weber", "start_ms": 56000, "text": "We can. Have you looked at other options?"},
+    {"speaker": "Priya Raman", "start_ms": 58900, "text": "We trialed AuditFlow for like two weeks. It's okay but it's very much built for US companies, the GDPR part is basically a checklist. My CTO liked it though, so, you know."},
+    {"speaker": "Jonas Weber", "start_ms": 71200, "text": "Fair. Who's involved in deciding – you and the CTO?"},
+    {"speaker": "Priya Raman", "start_ms": 74800, "text": "I'm head of operations, I'll run the project. Our CTO, Daniel, has to be happy with the integrations. And our CEO signs anything above ten K."},
+    {"speaker": "Jonas Weber", "start_ms": 86500, "text": "And budget – is there something set aside?"},
+    {"speaker": "Priya Raman", "start_ms": 89000, "text": "Not really, no. We know it's needed for the deal, so – I think if it's reasonable it's fine, but I can't give you a number."},
+    {"speaker": "Jonas Weber", "start_ms": 98500, "text": "Okay. Then let's do this: I'll set up a technical session with Daniel to go through the AWS and GitHub integrations, and I'll send you a short overview of the Type I to Type II path."},
+    {"speaker": "Priya Raman", "start_ms": 110800, "text": "Sounds good. Daniel is free Thursdays usually. Can we do next Thursday?"},
+    {"speaker": "Jonas Weber", "start_ms": 116200, "text": "Next Thursday, the tenth – I'll send an invite for two o'clock."}
+  ]
+}

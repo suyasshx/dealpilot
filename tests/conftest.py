@@ -1,0 +1,34 @@
+from pathlib import Path
+
+import pytest
+from pydantic import SecretStr
+
+from dealpilot.core.config import Settings
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+FIXTURES_DIR = REPO_ROOT / "data" / "synthetic" / "fixtures"
+
+CALLS_SECRET = "test-calls-secret"
+EMAILS_SECRET = "test-emails-secret"
+
+
+def make_settings(
+    database_url: str = "postgresql+asyncpg://unused/unused", **overrides: object
+) -> Settings:
+    values: dict[str, object] = {
+        "database_url": database_url,
+        "calls_webhook_secrets": [SecretStr(CALLS_SECRET)],
+        "emails_webhook_secrets": [SecretStr(EMAILS_SECRET)],
+        "internal_email_domains": ["complyco.example"],
+        "job_backoff_base_seconds": 1.0,
+        "job_max_attempts": 3,
+        "log_level": "WARNING",
+    }
+    values.update(overrides)
+    # _env_file=None: tests never read the developer's .env.
+    return Settings(_env_file=None, **values)  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def unit_settings() -> Settings:
+    return make_settings()

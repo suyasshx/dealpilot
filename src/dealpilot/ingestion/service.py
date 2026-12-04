@@ -1,0 +1,80 @@
+"""Store an authenticated webhook exactly once and enqueue its processing, atomically."""
+
+import hashlib
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dealpilot.db.models import RawEvent
+from dealpilot.worker.queue import enqueue
+
+PROCESS_RAW_EVENT = "process_raw_event"
+
+
+class IdempotencyKeyReused(Exception):
+    """Same idempotency key, different body: a sender bug we refuse rather than guess about."""
+
+
+@dataclass(frozen=True)
+class StoreResult:
+    event_id: uuid.UUID
+    duplicate: bool
+
+
+async def store_event(
+    session: AsyncSession,
+    *,
+    source: str,
+    idempotency_key: str,
+    body: bytes,
+    headers: dict[str, Any],
+    correlation_id: str,
+    max_attempts: int,
+) -> StoreResult:
+    digest = hashlib.sha256(body).hexdigest()
+    event_id = uuid.uuid4()
+
+    # If two deliveries with the same key race, the second INSERT waits on the first
+    # transaction's unique-index entry, then does nothing; the SELECT below sees the row.
+    inserted = await session.execute(
+        pg_insert(RawEvent)
+        .values(
+            id=event_id,
+            source=source,
+            idempotency_key=idempotency_key,
+            body=body,
+            body_sha256=digest,
+            headers=headers,
+            correlation_id=correlation_id,
+        )
+        .on_conflict_do_nothing(index_elements=["source", "idempotency_key"])
+        .returning(RawEvent.id)
+    )
+    if inserted.scalar_one_or_none() is None:
+        existing = (
+            await session.execute(
+                select(RawEvent.id, RawEvent.body_sha256).where(
+                    RawEvent.source == source, RawEvent.idempotency_key == idempotency_key
+                )
+            )
+        ).one()
+        await session.rollback()
+        if existing.body_sha256 != digest:
+            raise IdempotencyKeyReused(idempotency_key)
+        return StoreResult(event_id=existing.id, duplicate=True)
+
+    # Same transaction as the raw event: either both exist or neither does.
+    await enqueue(
+        session,
+        kind=PROCESS_RAW_EVENT,
+        payload={"raw_event_id": str(event_id)},
+        correlation_id=correlation_id,
+        max_attempts=max_attempts,
+        dedupe_key=f"{PROCESS_RAW_EVENT}:{event_id}",
+    )
+    await session.commit()
+    return StoreResult(event_id=event_id, duplicate=False)
