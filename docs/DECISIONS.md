@@ -1,0 +1,64 @@
+# Architecture decisions
+
+Short ADRs. Each one gives the context, the decision, and what we gave up.
+
+---
+
+## ADR-001: Job queue in Postgres, not Redis/Celery
+
+**Context.** Every webhook needs processing outside the request. The work is tens of jobs
+per minute, not thousands per second.
+
+**Decision.** A `jobs` table, claimed with `UPDATE … WHERE id = (SELECT … FOR UPDATE SKIP LOCKED)`.
+Each claim takes a lease (`lease_until`), so a crashed worker's job is re-claimed once the
+lease expires. Failures retry with exponential backoff and full jitter. After `max_attempts`,
+or on a `PermanentError`, the job goes to `dead`. Every attempt is recorded in `job_runs`.
+
+**Why.**
+- **Same transaction as the data.** The webhook writes `raw_event` and its job in one
+  commit, so "event stored, job lost" can't happen. With Redis you would need an outbox
+  just to enqueue reliably.
+- **One service less** to run, back up and monitor. The queue can be inspected with plain SQL.
+- **Atomic with the handler.** The handler's writes and `status='succeeded'` commit together.
+  A failed handler rolls back its partial writes before the failure is recorded.
+
+**Trade-offs.** Polling, with a 1 s default interval, adds latency. LISTEN/NOTIFY could remove
+it if that ever matters. Throughput tops out far below Redis's, which is fine at this volume
+and revisited under "10x volume". Finished jobs should be archived eventually. The claim
+uses a partial index, so they don't slow claims down.
+
+---
+
+## ADR-002: Store raw webhooks immutably, deduplicate in two layers
+
+**Context.** Webhook senders retry: on timeouts, on 5xx, and sometimes for no reason. We may
+also need to re-process old events after a bug fix or a schema change.
+
+**Decision.**
+1. **Validate before storing.** Signature first, then payload schema. Unauthenticated or
+   malformed requests are rejected (401/422) and never stored. The sender sees the error
+   and can fix it.
+2. **Store exactly what arrived.** `raw_events.body` holds the request bytes, and a database
+   trigger blocks UPDATE and DELETE.
+3. **Delivery dedupe.** Unique `(source, idempotency_key)`. A retry returns the original
+   `event_id`. The same key with a different body is a `409`, not a silent overwrite.
+4. **Business dedupe.** Unique `(kind, source_ref)` on `interactions` (the recorder's call
+   ID or the email's Message-ID). It catches the same call delivered under two different
+   keys.
+
+**Trade-offs.** Raw bodies cost storage, which is small for text. A retention policy
+belongs in the 10x plan. Making the tables append-only means corrections are new rows,
+never edits. That is the point.
+
+---
+
+## ADR-003: Text + CHECK constraints instead of Postgres ENUM types
+
+Adding a stage or status becomes a one-line constraint change in a migration, instead of
+`ALTER TYPE … ADD VALUE`, which has transaction restrictions and can't remove values.
+The database still rejects unknown values.
+
+---
+
+_Planned: ADR-004 outbox pattern for CRM writes (M4), ADR-005 human-in-the-loop
+approvals (M3), ADR-006 deterministic pricing (M5)._

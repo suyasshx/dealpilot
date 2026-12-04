@@ -1,0 +1,36 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_7f3a91c2",
+  "title": "Brandt Spedition <> ComplyCo – Discovery",
+  "started_at": "2026-12-01T09:00:00+01:00",
+  "duration_seconds": 1860,
+  "participants": [
+    {"name": "Jonas Weber", "email": "jonas.weber@complyco.example"},
+    {"name": "Katrin Vogel", "email": "k.vogel@brandt-spedition.example"},
+    {"name": "Markus Lenz", "email": "m.lenz@brandt-spedition.example"}
+  ],
+  "transcript": [
+    {"speaker": "Jonas Weber", "start_ms": 0, "text": "Morning Katrin, thanks for making the time. Can you hear me okay?"},
+    {"speaker": "Katrin Vogel", "start_ms": 4100, "text": "Yes, yes, all good. Markus might join a bit later, he's in another meeting, so, um, let's just start."},
+    {"speaker": "Jonas Weber", "start_ms": 11200, "text": "Perfect. So maybe to kick off – what made you reach out to us now?"},
+    {"speaker": "Katrin Vogel", "start_ms": 15800, "text": "So basically our biggest customer, it's a retail chain, they sent us this supplier questionnaire and – how do I say – they now want an ISO 27001 certificate from all their logistics partners. And their supplier audit is in Q2 next year, so we're, uh, a bit under pressure."},
+    {"speaker": "Jonas Weber", "start_ms": 34000, "text": "Got it. And when you say under pressure – do you know the exact date of that audit?"},
+    {"speaker": "Katrin Vogel", "start_ms": 38200, "text": "Not the exact date. They said end of Q2, so June-ish. But we need the certificate before that, not just, you know, 'we're working on it'."},
+    {"speaker": "Jonas Weber", "start_ms": 49500, "text": "Okay. And today, how do you manage security policies, risks, that kind of thing?"},
+    {"speaker": "Katrin Vogel", "start_ms": 54000, "text": "Honestly? Excel. We have a few policies in Word from like 2019. I'm the only IT person for 140 employees, so it's – yeah. It's a lot of spreadsheets and hoping nobody asks."},
+    {"speaker": "Jonas Weber", "start_ms": 68300, "text": "That's very common at your size, don't worry. Have you looked at any other tools or consultants?"},
+    {"speaker": "Katrin Vogel", "start_ms": 73000, "text": "We had one call with Certivo. It looked fine but they were quite expensive and very, um, US-focused. And a local consultant offered to do the whole ISMS for us, but that's like forty days of consulting."},
+    {"speaker": "Markus Lenz", "start_ms": 92400, "text": "Hi, sorry, sorry I'm late. Markus here."},
+    {"speaker": "Jonas Weber", "start_ms": 95000, "text": "Hi Markus, no problem. Katrin was just explaining the ISO 27001 requirement from your retail customer."},
+    {"speaker": "Markus Lenz", "start_ms": 101500, "text": "Yeah. Look, for me the question is simple: what does it cost and can we make the audit. If we lose that customer it's about a third of our revenue."},
+    {"speaker": "Jonas Weber", "start_ms": 112000, "text": "Understood. Is there a budget you've set aside for this?"},
+    {"speaker": "Markus Lenz", "start_ms": 115600, "text": "We, uh – we earmarked something like twenty-five, maybe thirty thousand euros for this year. Including the certification audit itself."},
+    {"speaker": "Jonas Weber", "start_ms": 126000, "text": "That's helpful. And who else would be involved in the decision? Is it you two?"},
+    {"speaker": "Markus Lenz", "start_ms": 130300, "text": "I sign it. But anything over twenty thousand goes to our advisory board, they meet on the twentieth of January. Katrin will do the evaluation."},
+    {"speaker": "Katrin Vogel", "start_ms": 141000, "text": "And for me it's important that it, um, doesn't need a full-time person. I can maybe spend one day a week on this, max."},
+    {"speaker": "Jonas Weber", "start_ms": 150200, "text": "Makes sense. What I'd suggest: I send you a proposal for ISO 27001 by Friday, and we do a proper demo with both of you next week – would the tenth work?"},
+    {"speaker": "Markus Lenz", "start_ms": 160000, "text": "The tenth in the morning works for me."},
+    {"speaker": "Katrin Vogel", "start_ms": 163100, "text": "For me too. And I'll send you the customer's questionnaire so you can see what they actually ask for."},
+    {"speaker": "Jonas Weber", "start_ms": 170500, "text": "Perfect. Thanks both, talk soon."}
+  ]
+}
