@@ -38,6 +38,9 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://dealpilot:dealpilot@db:5432/dealpilot
+      # With LLM_PROVIDER=ollama: Ollama runs on the host (it needs the GPU), and
+      # host.docker.internal is how a Docker Desktop container reaches the host.
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
     depends_on:
       migrate: { condition: service_completed_successfully }
 

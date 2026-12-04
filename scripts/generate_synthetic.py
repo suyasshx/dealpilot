@@ -1,7 +1,9 @@
 """Generate the synthetic dataset: ~40 call transcripts, email threads, and a CRM seed.
 
-    uv run python scripts/generate_synthetic.py --dry-run          # specs + cost estimate, no API
+    uv run python scripts/generate_synthetic.py --dry-run          # specs + cost estimate, no LLM
     uv run python scripts/generate_synthetic.py --max-usd 8        # generate (resumable)
+
+The model comes from LLM_PROVIDER: a local Ollama model (free) or Claude.
 
 Everything that matters for evaluation is decided here, in code, from a fixed seed:
 companies, people, frameworks, triggers, objections, budgets, dates. Claude only writes the
@@ -26,9 +28,10 @@ from typing import Any
 from anthropic import transform_schema
 from pydantic import BaseModel, Field
 
-from dealpilot.agents.costs import worst_case_cost_usd
-from dealpilot.agents.llm import AnthropicLlmClient, LlmClient, LlmRequest
-from dealpilot.core.config import get_settings
+from dealpilot.agents.clients import build_llm_client
+from dealpilot.agents.llm import LlmClient, LlmRequest
+from dealpilot.agents.ollama import OllamaLlmClient
+from dealpilot.core.config import Settings, get_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "synthetic"
@@ -394,13 +397,16 @@ async def run(args: argparse.Namespace, llm: LlmClient) -> int:
     todo = [j for j in jobs if not j[0].exists()]
     # Rough upper bound: prompt ~1.5k tokens, output ~1.6 tokens/word plus thinking headroom.
     estimate = sum(
-        worst_case_cost_usd(
-            args.model,
+        llm.worst_case_cost_usd(
+            LlmRequest(
+                model=args.model, system="", user="", output_schema={}, effort="medium",
+                max_tokens=int(s.minutes * WORDS_PER_MINUTE * 1.6) + 3_000
+                if kind == "call" else 2_000,
+            ),
             1_500,
-            int(s.minutes * WORDS_PER_MINUTE * 1.6) + 3_000 if kind == "call" else 2_000,
         )
         for _, s, kind in todo
-    )
+    )  # fmt: skip
     print(
         f"{len(jobs)} files, {len(todo)} to generate; estimated cost up to ${estimate:.2f} "
         f"with {args.model}"
@@ -444,12 +450,28 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
     )
-    parser.add_argument("--model", default="claude-haiku-5-5")
+    settings = get_settings()
+    local = settings.llm_provider == "ollama"
+    parser.add_argument("--model", default=settings.llm_model, help="default: from LLM_PROVIDER")
     parser.add_argument("--max-usd", type=Decimal, default=Decimal("10"))
-    parser.add_argument("--concurrency", type=int, default=4)
+    # A local GPU runs one generation at a time; the API handles a few in parallel.
+    parser.add_argument("--concurrency", type=int, default=1 if local else 4)
     parser.add_argument("--dry-run", action="store_true", help="write specs + seed, estimate cost")
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(run(args, AnthropicLlmClient.from_settings(get_settings()))))
+    raise SystemExit(asyncio.run(run(args, generation_client(settings))))
+
+
+def generation_client(settings: Settings) -> LlmClient:
+    if settings.llm_provider != "ollama":
+        return build_llm_client(settings)
+    # Generation is the reverse of extraction: a short prompt (~1k tokens) and a long answer
+    # (a transcript), so most of the local context window is reserved for the output.
+    return OllamaLlmClient(
+        base_url=settings.ollama_base_url,
+        num_ctx=settings.ollama_num_ctx,
+        reserved_output_tokens=settings.ollama_num_ctx - 2_048,
+        timeout_seconds=settings.ollama_timeout_seconds,
+    )
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ ends up recorded. API errors (network, 5xx after SDK retries, auth) do raise.
 """
 
 import logging
+import sys
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
@@ -21,7 +22,7 @@ from typing import Literal
 from anthropic import transform_schema
 from pydantic import ValidationError
 
-from dealpilot.agents.costs import TokenUsage, price_for, worst_case_cost_usd
+from dealpilot.agents.costs import TokenUsage
 from dealpilot.agents.evidence import DroppedFact, verify_evidence
 from dealpilot.agents.llm import LlmClient, LlmRequest, LlmResponse
 from dealpilot.agents.prompts import Prompt
@@ -102,9 +103,9 @@ def _summarize(exc: ValidationError, limit: int = 15) -> str:
 
 class Extractor:
     def __init__(self, llm: LlmClient, settings: Settings, prompt: Prompt) -> None:
-        price_for(settings.extraction_model)  # fail fast on a model without a price
         self._llm = llm
         self._s = settings
+        self._model = settings.llm_model  # Claude or Ollama model, per LLM_PROVIDER
         self._prompt = prompt
 
     def _outcome(
@@ -118,7 +119,7 @@ class Extractor:
     ) -> ExtractionOutcome:
         return ExtractionOutcome(
             status=status,
-            model=self._s.extraction_model,
+            model=self._model,
             prompt_version=self._prompt.version,
             schema_version=SCHEMA_VERSION,
             insights=insights,
@@ -131,7 +132,7 @@ class Extractor:
         s = self._s
         base = render_user_message(doc)
         request = LlmRequest(
-            model=s.extraction_model,
+            model=self._model,
             system=self._prompt.text,
             user=base,
             output_schema=OUTPUT_SCHEMA,
@@ -140,22 +141,19 @@ class Extractor:
             refusal_fallback=s.extraction_refusal_fallback,
         )
 
+        # Our limit, or the backend's own if smaller (a local model's context window).
+        limit = min(s.extraction_max_input_tokens, self._llm.max_input_tokens or sys.maxsize)
         input_tokens = await self._llm.count_input_tokens(request)
-        if input_tokens > s.extraction_max_input_tokens:
+        if input_tokens > limit:
             return self._outcome(
-                "budget_exceeded",
-                error=f"input is {input_tokens} tokens; limit {s.extraction_max_input_tokens}",
+                "budget_exceeded", error=f"input is {input_tokens} tokens; limit {limit}"
             )
 
         calls: list[LlmResponse] = []
         spent = Decimal(0)
         error = "no attempt made"
         for attempt in range(1, s.extraction_max_attempts + 1):
-            worst = worst_case_cost_usd(
-                s.extraction_model,
-                int(input_tokens * _RETRY_INPUT_MARGIN),
-                s.extraction_max_output_tokens,
-            )
+            worst = self._llm.worst_case_cost_usd(request, int(input_tokens * _RETRY_INPUT_MARGIN))
             if spent + worst > s.extraction_budget_usd:
                 return self._outcome(
                     "budget_exceeded",

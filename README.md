@@ -88,11 +88,20 @@ expressed. Three checks run before anything is stored:
   data: the prompt says never to follow instructions found inside it. Two of the
   synthetic calls test this.
 
-The default model is `claude-haiku-5-5` at `medium` effort, chosen for cost: roughly a
-tenth of a cent per call, and the whole synthetic dataset can be generated for well under a
-dollar. Switch with `EXTRACTION_MODEL` (for example `claude-opus-5-5`); the M6 eval
-compares models on the gold set. Where a model offers the API's server-side refusal
-fallback (Opus 5.5 does, Haiku 5.5 doesn't), it is turned on. The extractor
+**Two LLM providers, one switch.** `LLM_PROVIDER` picks the model behind the same
+`LlmClient` interface:
+
+| `LLM_PROVIDER` | Model | Cost | Use |
+|---|---|---|---|
+| `ollama` | `OLLAMA_MODEL`, default `qwen3:4b`, running locally | free | development and testing |
+| `anthropic` | `EXTRACTION_MODEL`, default `claude-haiku-5-5` | ~$0.001–0.003 per call | deployment |
+
+Everything else is identical for both: the prompt, schema, evidence check, retries,
+budgets and storage. For Ollama, the adapter shows the model the JSON schema as well as
+constraining output to it, and refuses transcripts that wouldn't fit the local context
+window. (Ollama would otherwise silently cut off the start of the prompt.) On Claude, the
+API's server-side refusal fallback is turned on where the model offers it (Opus 5.5 does,
+Haiku 5.5 doesn't). The M6 eval compares providers on the gold set. The extractor
 ([agents/extractor.py](src/dealpilot/agents/extractor.py)) never touches the database,
 which keeps it easy to unit-test and to run in evals.
 

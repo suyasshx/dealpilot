@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from dealpilot.agents.costs import worst_case_cost_usd
 from dealpilot.agents.llm import LlmRequest, LlmResponse
 from dealpilot.ingestion.schemas import CallCompleted, EmailMessage
 from tests.conftest import REPO_ROOT
@@ -73,8 +74,13 @@ def test_crm_seed_matches_the_companies() -> None:
 class GeneratorFake:
     """Answers with a valid call or email depending on the requested schema."""
 
+    max_input_tokens = None
+
     def __init__(self) -> None:
         self.calls = 0
+
+    def worst_case_cost_usd(self, request: LlmRequest, input_tokens: int) -> Decimal:
+        return worst_case_cost_usd(request.model, input_tokens, request.max_tokens)
 
     async def count_input_tokens(self, request: LlmRequest) -> int:
         return 1000

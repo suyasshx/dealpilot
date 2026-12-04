@@ -104,5 +104,33 @@ worse than a gap.
 
 ---
 
-_Planned: ADR-005 human-in-the-loop approvals (M3), ADR-006 outbox pattern for CRM writes
-(M4), ADR-007 deterministic pricing (M5)._
+## ADR-005: A local model (Ollama) for development, Claude for deployment
+
+**Context.** Building and testing the pipeline means many LLM calls. They should cost
+nothing during development, without forking the code between "dev" and "prod".
+
+**Decision.** One small interface (`LlmClient`: count tokens, complete, worst-case cost,
+input limit) with two adapters, picked by `LLM_PROVIDER`:
+- `ollama`: a local open-weight model (default `qwen3:4b`, sized for a 4 GB GPU). Free.
+- `anthropic`: the Claude API (default Haiku 5.5). Used for deployment.
+
+Each adapter converts its provider's "retrying won't help" errors (bad request, bad
+credentials, missing model) into one `LlmPermanentError`, so the job code has no
+provider-specific branches.
+
+**What the Ollama adapter adds for safety.**
+- **Context window.** It reports its input limit (`num_ctx` minus room reserved for the
+  answer), because Ollama silently drops the start of a prompt that is too long.
+- **Token counting.** Ollama has no counting endpoint, so the adapter estimates
+  conservatively (3 characters per token).
+- **Schema in the prompt.** It shows the model the JSON schema as well as constraining the
+  output to it, which helps small models a lot.
+
+**Trade-offs.** A 4B local model is much weaker at this task than Claude. Expect more facts
+dropped by the evidence check and lower recall; quality numbers come from the Claude run
+in the M6 eval. Ollama has no request IDs, prompt caching or refusal fallback.
+
+---
+
+_Planned: ADR-006 human-in-the-loop approvals (M3), ADR-007 outbox pattern for CRM writes
+(M4), ADR-008 deterministic pricing (M5)._

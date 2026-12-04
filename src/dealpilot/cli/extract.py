@@ -16,8 +16,8 @@ from typing import Annotated
 
 import typer
 
+from dealpilot.agents.clients import build_llm_client
 from dealpilot.agents.extractor import Extractor, Participant, TranscriptInput
-from dealpilot.agents.llm import AnthropicLlmClient
 from dealpilot.agents.prompts import load_prompt
 from dealpilot.core.config import Settings, get_settings
 from dealpilot.core.db import make_engine, make_sessionmaker
@@ -52,10 +52,10 @@ def extract_file(
     path: Annotated[Path, typer.Argument(exists=True, dir_okay=False)],
     out: Annotated[Path | None, typer.Option(help="Also write the insights JSON here.")] = None,
 ) -> None:
-    """Extract one webhook payload file (no database). Calls the Claude API: costs money."""
+    """Extract one webhook payload file (no database), with the configured LLM provider."""
     settings = get_settings()
     extractor = Extractor(
-        AnthropicLlmClient.from_settings(settings),
+        build_llm_client(settings),
         settings,
         load_prompt(settings.extraction_prompt_version),
     )

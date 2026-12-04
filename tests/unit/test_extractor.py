@@ -145,9 +145,32 @@ async def test_api_errors_propagate_so_the_job_can_retry() -> None:
         await extractor(llm).extract(doc())
 
 
-def test_unpriced_model_is_rejected_at_construction() -> None:
+async def test_unpriced_claude_model_fails_before_any_paid_call() -> None:
+    llm = FakeLlm(VALID)  # prices like the Claude adapter
     with pytest.raises(KeyError, match="no price"):
-        extractor(FakeLlm(), extraction_model="claude-unknown")
+        await extractor(llm, extraction_model="claude-unknown").extract(doc())
+    assert llm.requests == []
+
+
+async def test_backend_context_limit_is_enforced() -> None:
+    # A local model with a 12k-token window: the transcript (4k) fits, a 20k one doesn't.
+    assert (await extractor(FakeLlm(VALID, max_input_tokens=12_000)).extract(doc())).status == (
+        "succeeded"
+    )
+    llm = FakeLlm(VALID, input_tokens=20_000, max_input_tokens=12_000)
+    outcome = await extractor(llm).extract(doc())
+    assert outcome.status == "budget_exceeded"
+    assert "limit 12000" in (outcome.error or "")
+    assert llm.requests == []
+
+
+async def test_ollama_provider_uses_the_ollama_model() -> None:
+    llm = FakeLlm(VALID, free=True)
+    outcome = await extractor(llm, llm_provider="ollama", ollama_model="qwen3:4b").extract(doc())
+    assert llm.requests[0].model == "qwen3:4b"
+    assert outcome.model == "qwen3:4b"
+    assert outcome.status == "succeeded"
+    assert outcome.cost_usd == 0
 
 
 def test_user_message_marks_sides_and_weekday() -> None:

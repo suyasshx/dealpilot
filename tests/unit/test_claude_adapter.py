@@ -12,14 +12,14 @@ from typing import Any
 import anthropic
 import httpx2
 
-from dealpilot.agents.costs import TokenUsage, cost_usd
-from dealpilot.agents.llm import (
+from dealpilot.agents.claude import (
     FALLBACK_BETA,
     AnthropicLlmClient,
-    LlmRequest,
     final_text,
     usage_and_cost,
 )
+from dealpilot.agents.costs import TokenUsage, cost_usd
+from dealpilot.agents.llm import LlmRequest
 
 REQUEST = LlmRequest(
     model="claude-opus-5-5",
@@ -162,7 +162,9 @@ def test_api_key_from_settings_reaches_the_sdk() -> None:
 
     from tests.conftest import make_settings
 
-    llm = AnthropicLlmClient.from_settings(make_settings(anthropic_api_key=SecretStr("sk-test")))
+    llm = AnthropicLlmClient(
+        api_key=make_settings(anthropic_api_key=SecretStr("sk-test")).anthropic_api_key
+    )
     assert llm._client.api_key == "sk-test"
     assert "sk-test" not in repr(make_settings(anthropic_api_key=SecretStr("sk-test")))
 
@@ -181,3 +183,28 @@ async def test_no_fallback_requested_for_models_without_one() -> None:
     assert body["model"] == "claude-haiku-5-5"
     assert "fallbacks" not in body
     assert FALLBACK_BETA not in recorder.requests[0].headers.get("anthropic-beta", "")
+
+
+async def test_rejections_become_permanent_errors_but_overload_does_not() -> None:
+    import pytest
+
+    from dealpilot.agents.llm import LlmPermanentError
+
+    def respond(status: int) -> AnthropicLlmClient:
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            return httpx2.Response(
+                status, json={"type": "error", "error": {"type": "x", "message": "no"}}
+            )
+
+        sdk = anthropic.AsyncAnthropic(
+            api_key="k", max_retries=0,
+            http_client=anthropic.DefaultAsyncHttpxClient(transport=httpx2.MockTransport(handler)),
+        )  # fmt: skip
+        return AnthropicLlmClient(sdk)
+
+    with pytest.raises(LlmPermanentError):
+        await respond(401).complete(REQUEST)
+    with pytest.raises(LlmPermanentError):
+        await respond(400).count_input_tokens(REQUEST)
+    with pytest.raises(anthropic.InternalServerError):  # transient: the job retries it
+        await respond(529).complete(REQUEST)

@@ -5,7 +5,7 @@ import contextlib
 import logging
 import signal
 
-from dealpilot.agents.llm import AnthropicLlmClient
+from dealpilot.agents.clients import build_llm_client
 from dealpilot.core.config import get_settings
 from dealpilot.core.db import make_engine, make_sessionmaker
 from dealpilot.core.logging import configure_logging
@@ -22,7 +22,7 @@ async def main() -> None:
     worker = Worker(
         make_sessionmaker(engine),
         settings,
-        build_handlers(AnthropicLlmClient.from_settings(settings)),
+        build_handlers(build_llm_client(settings)),
     )
 
     stop = asyncio.Event()
