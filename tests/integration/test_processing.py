@@ -32,7 +32,7 @@ async def test_call_creates_account_deal_contacts_and_interaction(
     [deal] = await all_of(sessionmaker, Deal)
     [interaction] = await all_of(sessionmaker, Interaction)
     contacts = await all_of(sessionmaker, Contact)
-    [job] = await all_of(sessionmaker, Job)
+    jobs = {j.kind: j for j in await all_of(sessionmaker, Job)}
 
     assert account.domain == "brandt-spedition.example"
     assert account.name == "Brandt Spedition"
@@ -47,12 +47,18 @@ async def test_call_creates_account_deal_contacts_and_interaction(
     assert "Markus Lenz: I sign it." in interaction.content
     internal = {p["email"]: p["internal"] for p in interaction.participants}
     assert internal["jonas.weber@complyco.example"] is True
-    assert job.status == "succeeded"
+    # Processing the event queued the extraction, and both ran.
+    assert set(jobs) == {"process_raw_event", "extract_interaction"}
+    assert {j.status for j in jobs.values()} == {"succeeded"}
 
     actions = {a.action: a for a in await all_of(sessionmaker, AuditLog)}
-    assert set(actions) == {"account.created", "deal.created", "interaction.created"}
-    # The correlation ID from the webhook follows the work into the worker's audit rows.
-    assert actions["interaction.created"].correlation_id == job.correlation_id
+    assert set(actions) == {
+        "account.created", "deal.created", "interaction.created", "extraction.succeeded",
+    }  # fmt: skip
+    # One correlation ID follows the work from the webhook through both jobs.
+    webhook_cid = jobs["process_raw_event"].correlation_id
+    assert jobs["extract_interaction"].correlation_id == webhook_cid
+    assert {a.correlation_id for a in actions.values()} == {webhook_cid}
 
 
 async def test_follow_up_email_lands_on_the_same_deal(

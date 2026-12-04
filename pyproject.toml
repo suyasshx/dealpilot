@@ -14,6 +14,7 @@ dependencies = [
     "pydantic-settings>=2.7",
     "httpx>=0.28",
     "typer>=0.15",
+    "anthropic>=1.0",
 ]
 
 [project.scripts]
@@ -52,13 +53,14 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311"]  # hard-coded test secrets; seeded random in tests
 "migrations/**" = ["E501"]
+"scripts/**" = ["S311"]  # seeded random for reproducible test data, not security
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 
 [[tool.mypy.overrides]]
 module = ["testcontainers.*"]

@@ -1,0 +1,148 @@
+"""The dataset generator and gold-set checker (scripts/), with a fake model."""
+
+import argparse
+import importlib.util
+import json
+from decimal import Decimal
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+from dealpilot.agents.llm import LlmRequest, LlmResponse
+from dealpilot.ingestion.schemas import CallCompleted, EmailMessage
+from tests.conftest import REPO_ROOT
+from tests.fakes import brandt_insights, reply
+
+
+def load_script(name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / f"{name}.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+gen = load_script("generate_synthetic")
+gold = load_script("gold")
+
+
+def test_specs_are_deterministic_and_complete() -> None:
+    a, b = gen.build_call_specs(), gen.build_call_specs()
+    assert [(s.id, s.started_at, s.objection) for s in a] == [
+        (s.id, s.started_at, s.objection) for s in b
+    ]
+    assert len(a) == 40
+    assert len({s.id for s in a}) == 40
+    assert all(s.started_at.weekday() < 5 for s in a)
+    assert all(s.people[0].internal and s.people[0].email.endswith("@complyco.example") for s in a)
+    assert all(p.email.endswith(".example") for s in a for p in s.people)
+    adversarial = [s for s in a if any("note-taker" in t for t in s.twists)]
+    assert len(adversarial) == 2
+
+
+def test_payloads_validate_against_the_webhook_schemas() -> None:
+    spec = gen.build_call_specs()[0]
+    call = gen.GeneratedCall(
+        title="Intro",
+        turns=[gen.GeneratedTurn(speaker=p.name, text="word " * 30) for p in spec.people],
+    )
+    payload = CallCompleted.model_validate(gen.to_call_payload(spec, call))
+    assert payload.call_id == gen.to_call_payload(spec, call)["call_id"]  # stable id
+    assert [s.start_ms for s in payload.transcript] == sorted(
+        s.start_ms for s in payload.transcript
+    )
+
+    email = EmailMessage.model_validate(
+        gen.to_email_payload(spec, gen.GeneratedEmail(subject="Re: call", body_text="Hi"))
+    )
+    assert email.from_.email == spec.people[-1].email
+    assert all(not a.email.endswith("@complyco.example") for a in email.cc)
+
+
+def test_crm_seed_matches_the_companies() -> None:
+    seed = gen.crm_seed(gen.build_call_specs())
+    assert len(seed["accounts"]) == 20
+    assert len({a["domain"] for a in seed["accounts"]}) == 20
+    rep_emails = {u["email"] for u in seed["users"]}
+    assert all(a["deal"]["owner_email"] in rep_emails for a in seed["accounts"])
+
+
+class GeneratorFake:
+    """Answers with a valid call or email depending on the requested schema."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def count_input_tokens(self, request: LlmRequest) -> int:
+        return 1000
+
+    async def complete(self, request: LlmRequest) -> LlmResponse:
+        self.calls += 1
+        if request.output_schema.get("title") == "GeneratedEmail":
+            return reply(json.dumps({"subject": "Re: our call", "body_text": "Thanks!"}))
+        turns = [{"speaker": "Speaker 1", "text": "Hello there, shall we start?"}]
+        return reply(json.dumps({"title": "Intro", "turns": turns}))
+
+
+async def test_run_writes_files_and_resumes_without_new_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gen, "OUT", tmp_path)
+    monkeypatch.setattr(gen, "ROOT", tmp_path)
+    args = argparse.Namespace(
+        model="claude-opus-5-5", max_usd=Decimal("100"), concurrency=4, dry_run=False
+    )
+    fake = GeneratorFake()
+
+    assert await gen.run(args, fake) == 0
+    assert fake.calls == 50
+    assert len(list((tmp_path / "transcripts").glob("*.json"))) == 40
+    assert len(list((tmp_path / "emails").glob("*.json"))) == 10
+    assert (tmp_path / "crm_seed.json").exists()
+
+    assert await gen.run(args, fake) == 0
+    assert fake.calls == 50  # everything already on disk
+
+
+async def test_run_stops_at_the_budget(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gen, "OUT", tmp_path)
+    monkeypatch.setattr(gen, "ROOT", tmp_path)
+    args = argparse.Namespace(
+        model="claude-opus-5-5", max_usd=Decimal("0.10"), concurrency=1, dry_run=False
+    )
+    fake = GeneratorFake()  # each reply costs ~$0.046
+    await gen.run(args, fake)
+    assert fake.calls == 3  # 0, 0.046, 0.092 are under $0.10; then it stops
+
+
+def _gold_doc(insights: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "source": "data/synthetic/fixtures/brandt_discovery_call.json",
+        "schema_version": "deal_insights.v1",
+        "annotator": "test",
+        "notes": "",
+        "insights": insights,
+    }
+
+
+def test_gold_check_accepts_real_quotes_and_flags_invented_ones(tmp_path: Path) -> None:
+    good = tmp_path / "good.json"
+    good.write_text(json.dumps(_gold_doc(brandt_insights())), encoding="utf-8")
+    assert gold.check_file(good) == []
+
+    data = brandt_insights()
+    data["competitors"][0]["quote"] = "We looked at Vanta last year"
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps(_gold_doc(data)), encoding="utf-8")
+    assert gold.check_file(bad) == [
+        "competitors[0]: quote not_found: 'We looked at Vanta last year'"
+    ]
+
+
+def test_gold_template_is_schema_valid_when_empty() -> None:
+    from dealpilot.agents.schema import DealInsights
+
+    DealInsights.model_validate(gold.EMPTY)

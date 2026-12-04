@@ -1,0 +1,339 @@
+{
+  "_note": "SYNTHETIC - fictional companies and people",
+  "users": [
+    {
+      "name": "Jonas Weber",
+      "email": "jonas.weber@complyco.example",
+      "title": "Account Executive"
+    },
+    {
+      "name": "Sofia Marino",
+      "email": "sofia.marino@complyco.example",
+      "title": "Account Executive"
+    },
+    {
+      "name": "Amir Haddad",
+      "email": "amir.haddad@complyco.example",
+      "title": "Account Executive"
+    },
+    {
+      "name": "Lea Fischer",
+      "email": "lea.fischer@complyco.example",
+      "title": "Solutions Engineer"
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Brandt Spedition GmbH",
+      "domain": "brandt-spedition.example",
+      "industry": "logistics",
+      "country": "DE",
+      "employee_count": 140,
+      "deal": {
+        "name": "Brandt Spedition GmbH - ISO27001",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Kessler Präzisionsteile GmbH",
+      "domain": "kessler-praezision.example",
+      "industry": "automotive supplier",
+      "country": "DE",
+      "employee_count": 320,
+      "deal": {
+        "name": "Kessler Präzisionsteile GmbH - TISAX",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [
+          "tisax"
+        ],
+        "amount_cents": 2400000,
+        "next_step": "Intro call"
+      }
+    },
+    {
+      "name": "Lumen Health GmbH",
+      "domain": "lumenhealth.example",
+      "industry": "healthtech SaaS",
+      "country": "DE",
+      "employee_count": 45,
+      "deal": {
+        "name": "Lumen Health GmbH - SOC2 + GDPR",
+        "owner_email": "amir.haddad@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Vasquez Fintech S.L.",
+      "domain": "vasquez-fintech.example",
+      "industry": "fintech",
+      "country": "ES",
+      "employee_count": 80,
+      "deal": {
+        "name": "Vasquez Fintech S.L. - SOC2 + ISO27001",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [
+          "soc2"
+        ],
+        "amount_cents": 2400000,
+        "next_step": "Intro call"
+      }
+    },
+    {
+      "name": "Nordhavn Shipping A/S",
+      "domain": "nordhavn-shipping.example",
+      "industry": "maritime logistics",
+      "country": "DK",
+      "employee_count": 210,
+      "deal": {
+        "name": "Nordhavn Shipping A/S - ISO27001",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [
+          "iso27001"
+        ],
+        "amount_cents": 1200000,
+        "next_step": "Intro call"
+      }
+    },
+    {
+      "name": "Hofer Elektronik AG",
+      "domain": "hofer-elektronik.example",
+      "industry": "electronics manufacturing",
+      "country": "AT",
+      "employee_count": 450,
+      "deal": {
+        "name": "Hofer Elektronik AG - TISAX + ISO27001",
+        "owner_email": "amir.haddad@complyco.example",
+        "stage": "discovery",
+        "frameworks": [
+          "tisax"
+        ],
+        "amount_cents": 3600000,
+        "next_step": "Intro call"
+      }
+    },
+    {
+      "name": "Brightlane Analytics B.V.",
+      "domain": "brightlane.example",
+      "industry": "B2B analytics SaaS",
+      "country": "NL",
+      "employee_count": 60,
+      "deal": {
+        "name": "Brightlane Analytics B.V. - SOC2",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Klinikverbund Süd gGmbH",
+      "domain": "klinikverbund-sued.example",
+      "industry": "hospital group",
+      "country": "DE",
+      "employee_count": 900,
+      "deal": {
+        "name": "Klinikverbund Süd gGmbH - GDPR + ISO27001",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [
+          "gdpr"
+        ],
+        "amount_cents": 2400000,
+        "next_step": "Intro call"
+      }
+    },
+    {
+      "name": "Marchetti Arredi S.p.A.",
+      "domain": "marchetti-arredi.example",
+      "industry": "furniture e-commerce",
+      "country": "IT",
+      "employee_count": 120,
+      "deal": {
+        "name": "Marchetti Arredi S.p.A. - GDPR",
+        "owner_email": "amir.haddad@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Polar Payroll Oy",
+      "domain": "polarpayroll.example",
+      "industry": "payroll SaaS",
+      "country": "FI",
+      "employee_count": 70,
+      "deal": {
+        "name": "Polar Payroll Oy - ISO27001 + GDPR",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Steiner Maschinenbau GmbH",
+      "domain": "steiner-maschinenbau.example",
+      "industry": "machine building",
+      "country": "DE",
+      "employee_count": 260,
+      "deal": {
+        "name": "Steiner Maschinenbau GmbH - ISO27001",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Cobalt Robotics Ltd",
+      "domain": "cobalt-robotics.example",
+      "industry": "industrial robotics",
+      "country": "IE",
+      "employee_count": 95,
+      "deal": {
+        "name": "Cobalt Robotics Ltd - SOC2 + ISO27001",
+        "owner_email": "amir.haddad@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Fjord Energy AS",
+      "domain": "fjord-energy.example",
+      "industry": "renewable energy",
+      "country": "NO",
+      "employee_count": 180,
+      "deal": {
+        "name": "Fjord Energy AS - ISO27001",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Lindqvist Legal AB",
+      "domain": "lindqvist-legal.example",
+      "industry": "legal services",
+      "country": "SE",
+      "employee_count": 55,
+      "deal": {
+        "name": "Lindqvist Legal AB - GDPR + ISO27001",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Auto Zulieferer Roth KG",
+      "domain": "roth-zulieferer.example",
+      "industry": "automotive supplier",
+      "country": "DE",
+      "employee_count": 150,
+      "deal": {
+        "name": "Auto Zulieferer Roth KG - TISAX",
+        "owner_email": "amir.haddad@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Quanta Learning GmbH",
+      "domain": "quanta-learning.example",
+      "industry": "edtech SaaS",
+      "country": "DE",
+      "employee_count": 40,
+      "deal": {
+        "name": "Quanta Learning GmbH - GDPR + SOC2",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Delacroix Biotech SAS",
+      "domain": "delacroix-biotech.example",
+      "industry": "biotech",
+      "country": "FR",
+      "employee_count": 130,
+      "deal": {
+        "name": "Delacroix Biotech SAS - ISO27001 + GDPR",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Varga Cloud Kft.",
+      "domain": "varga-cloud.example",
+      "industry": "managed hosting",
+      "country": "HU",
+      "employee_count": 85,
+      "deal": {
+        "name": "Varga Cloud Kft. - ISO27001 + SOC2",
+        "owner_email": "amir.haddad@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    },
+    {
+      "name": "Bäckerei Krüger Gruppe",
+      "domain": "kruger-gruppe.example",
+      "industry": "food production",
+      "country": "DE",
+      "employee_count": 600,
+      "deal": {
+        "name": "Bäckerei Krüger Gruppe - ISO27001",
+        "owner_email": "jonas.weber@complyco.example",
+        "stage": "discovery",
+        "frameworks": [
+          "iso27001"
+        ],
+        "amount_cents": 1200000,
+        "next_step": "Intro call"
+      }
+    },
+    {
+      "name": "Okafor Retail Ltd",
+      "domain": "okafor-retail.example",
+      "industry": "omnichannel retail",
+      "country": "IE",
+      "employee_count": 230,
+      "deal": {
+        "name": "Okafor Retail Ltd - GDPR",
+        "owner_email": "sofia.marino@complyco.example",
+        "stage": "discovery",
+        "frameworks": [],
+        "amount_cents": null,
+        "next_step": null
+      }
+    }
+  ]
+}

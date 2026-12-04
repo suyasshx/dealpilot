@@ -37,6 +37,8 @@ from dealpilot.ingestion.schemas import (
     call_to_draft,
     email_to_draft,
 )
+from dealpilot.worker.kinds import EXTRACT_INTERACTION
+from dealpilot.worker.queue import enqueue
 from dealpilot.worker.types import JobContext, PermanentError
 
 log = logging.getLogger(__name__)
@@ -207,3 +209,14 @@ async def process_raw_event(
             "deal_id": str(deal.id) if deal else None,
         },
     )
+
+    # Extraction only makes sense for a deal: an internal meeting has nothing to update.
+    if deal is not None:
+        await enqueue(
+            session,
+            kind=EXTRACT_INTERACTION,
+            payload={"interaction_id": str(interaction_id)},
+            correlation_id=ctx.correlation_id,
+            max_attempts=ctx.settings.job_max_attempts,
+            dedupe_key=f"{EXTRACT_INTERACTION}:{interaction_id}:initial",
+        )

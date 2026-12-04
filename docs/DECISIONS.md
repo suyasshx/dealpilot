@@ -60,5 +60,43 @@ The database still rejects unknown values.
 
 ---
 
-_Planned: ADR-004 outbox pattern for CRM writes (M4), ADR-005 human-in-the-loop
-approvals (M3), ADR-006 deterministic pricing (M5)._
+## ADR-004: Evidence-gated extraction with structured output
+
+**Context.** LLM output will update a CRM that a sales team trusts. A confident
+hallucination, such as an invented budget, an imagined competitor or a wrong deadline, is
+worse than a gap.
+
+**Decision.**
+- **Every fact is quoted.** Each fact is `Cited[T]`: value, confidence, and a verbatim
+  quote. The schema offers no way to state a fact without evidence. Absence is `null` or `[]`.
+- **Check in code, not by a second model.** Code checks each quote against the stored
+  transcript, which makes the check deterministic, free and explainable. Facts that fail
+  are removed and logged in `dropped_fields`, so the eval can track the drop rate.
+- **Structured output via `create()`.** The SDK's `parse()` raises on a Pydantic failure
+  and the response's token usage is lost, even though the call was paid for. So we call
+  `create()` with a JSON schema and validate the text ourselves, and every paid attempt
+  lands in `llm_calls`.
+- **No chunking.** The model's context is far larger than a sales call (about 15k tokens
+  per hour). Chunking adds merge logic and splits evidence across chunks. Instead we count
+  tokens and refuse outliers (`budget_exceeded`).
+- **Budget by worst case.** Before each call we compare `spent + worst_case(next call)`
+  with the run budget. That bound is conservative but can never overspend.
+- **Retry with feedback.** Validation errors are appended to a fresh request; we don't
+  continue a conversation. A refusal is not retried (the server-side fallback already
+  tried another model). A truncated output is.
+- **The extractor is pure.** It takes a transcript and returns an outcome, with no
+  database access. The job adapter stores it. That keeps it easy to unit-test and lets the
+  eval harness reuse it unchanged.
+
+**Trade-offs.**
+- **Strict matching drops some true facts.** When the model "cleans up" a quote, the fact
+  is lost. The eval will show how often, and normalization can be loosened if needed.
+- **Words, not speakers, are verified.** Attribution (who said it) is not checked.
+- **The model call happens inside the job's DB transaction**, holding a connection for up
+  to a minute. That's fine at this volume; at 10x, split the job into a call step and a
+  store step.
+
+---
+
+_Planned: ADR-005 human-in-the-loop approvals (M3), ADR-006 outbox pattern for CRM writes
+(M4), ADR-007 deterministic pricing (M5)._

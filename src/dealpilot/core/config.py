@@ -1,7 +1,8 @@
 """Application settings. Everything comes from environment variables (or .env in dev)."""
 
+from decimal import Decimal
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -40,6 +41,20 @@ class Settings(BaseSettings):
     job_backoff_base_seconds: float = 2.0
     job_backoff_cap_seconds: float = 300.0
 
+    # Extraction (M2). Optional: when unset, the SDK finds credentials itself (the
+    # ANTHROPIC_API_KEY environment variable or an `ant auth login` profile). Setting it here
+    # also makes a key in .env work for commands run on the host, which pydantic-settings
+    # doesn't export to the environment. SecretStr keeps it out of logs and reprs.
+    anthropic_api_key: SecretStr | None = None
+    extraction_model: str = "claude-opus-5-5"
+    extraction_prompt_version: str = "extract.v1"  # file agents/prompts/extract_v1.md
+    extraction_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    extraction_max_output_tokens: int = 16_000  # per API call, thinking included
+    extraction_max_input_tokens: int = 150_000  # refuse longer transcripts (no chunking)
+    extraction_max_attempts: int = 3  # API calls per run when output fails validation
+    extraction_budget_usd: Decimal = Decimal("1.00")  # hard cap per extraction run
+    extraction_refusal_fallback: bool = True  # server-side fallback model on a refusal
+
     # Used by the simulator CLI to know where to send webhooks.
     api_base_url: str = "http://localhost:8000"
 
@@ -54,6 +69,13 @@ class Settings(BaseSettings):
     @classmethod
     def _lower_domains(cls, value: list[str]) -> list[str]:
         return [d.lower() for d in value]
+
+    @field_validator("anthropic_api_key", mode="before")
+    @classmethod
+    def _empty_key_is_unset(cls, value: object) -> object:
+        # "ANTHROPIC_API_KEY=" in .env means "not set" (use the SDK's own lookup), not a key
+        # that is the empty string and fails every call.
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 @lru_cache
