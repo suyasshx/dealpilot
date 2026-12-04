@@ -68,7 +68,7 @@ def database_url() -> Iterator[str]:
 
     if shutil.which("docker") is None:
         pytest.skip("integration tests need Docker or TEST_DATABASE_URL")
-    from testcontainers.postgres import PostgresContainer
+    from testcontainers.community.postgres import PostgresContainer
 
     with PostgresContainer("postgres:16", driver="asyncpg") as pg:
         url = pg.get_connection_url()

@@ -65,6 +65,9 @@ uv run dealpilot simulate scenarios  # 14 deliveries: valid, duplicate and bad
 curl localhost:8000/health
 ```
 
+If you already run Postgres locally on 5432, set `DB_HOST_PORT=5434` in `.env` (and use
+5434 in `DATABASE_URL`) so the compose database doesn't collide with it.
+
 `dealpilot simulate scenarios` prints what each delivery expected and what it got, and
 exits non-zero on any mismatch. `dealpilot simulate send <fixture> --times 2` sends one
 fixture repeatedly to show deduplication.
