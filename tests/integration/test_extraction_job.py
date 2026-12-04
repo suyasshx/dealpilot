@@ -3,12 +3,11 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-import anthropic
-import httpx2
 from httpx import AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from dealpilot.agents.llm import LlmPermanentError
 from dealpilot.core.config import Settings
 from dealpilot.db.models import AuditLog, Extraction, Interaction, Job, LlmCall
 from dealpilot.worker import queue
@@ -110,17 +109,11 @@ async def test_invalid_output_is_stored_as_invalid_with_every_paid_call(
     assert {j.status for j in await all_of(sessionmaker, Job)} == {"succeeded"}
 
 
-def _api_error(status: int) -> anthropic.APIStatusError:
-    request = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
-    response = httpx2.Response(status, request=request, json={"error": {"message": "x"}})
-    cls = {401: anthropic.AuthenticationError, 529: anthropic.InternalServerError}[status]
-    return cls("api error", response=response, body=None)
-
-
-async def test_auth_error_kills_the_job_at_once(
+async def test_permanent_llm_error_kills_the_job_at_once(
     client: AsyncClient, sessionmaker: Sessions, settings: Settings
 ) -> None:
-    worker = Worker(sessionmaker, settings, build_handlers(FakeLlm(_api_error(401))))
+    llm = FakeLlm(LlmPermanentError("bad credentials"))
+    worker = Worker(sessionmaker, settings, build_handlers(llm))
     await ingest_brandt(client, worker)
     jobs = {j.kind: j for j in await all_of(sessionmaker, Job)}
     assert jobs["extract_interaction"].status == "dead"
@@ -128,14 +121,15 @@ async def test_auth_error_kills_the_job_at_once(
     assert await all_of(sessionmaker, Extraction) == []
 
 
-async def test_overloaded_api_is_retried_later(
+async def test_transient_llm_error_is_retried_later(
     client: AsyncClient, sessionmaker: Sessions, settings: Settings
 ) -> None:
-    worker = Worker(sessionmaker, settings, build_handlers(FakeLlm(_api_error(529))))
+    llm = FakeLlm(ConnectionError("model server not reachable"))
+    worker = Worker(sessionmaker, settings, build_handlers(llm))
     await ingest_brandt(client, worker)
     jobs = {j.kind: j for j in await all_of(sessionmaker, Job)}
     assert jobs["extract_interaction"].status == "queued"  # waiting for its backoff
-    assert "InternalServerError" in (jobs["extract_interaction"].last_error or "")
+    assert "model server not reachable" in (jobs["extract_interaction"].last_error or "")
 
 
 async def test_unmatched_interaction_is_not_extracted(

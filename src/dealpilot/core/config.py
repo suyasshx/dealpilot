@@ -41,12 +41,26 @@ class Settings(BaseSettings):
     job_backoff_base_seconds: float = 2.0
     job_backoff_cap_seconds: float = 300.0
 
-    # Extraction (M2). Optional: when unset, the SDK finds credentials itself (the
+    # LLM provider: "anthropic" (Claude API, production) or "ollama" (local model, free,
+    # for development). Everything else in the pipeline is the same for both.
+    llm_provider: Literal["anthropic", "ollama"] = "anthropic"
+
+    # Claude API. The key is optional: when unset, the SDK finds credentials itself (the
     # ANTHROPIC_API_KEY environment variable or an `ant auth login` profile). Setting it here
     # also makes a key in .env work for commands run on the host, which pydantic-settings
     # doesn't export to the environment. SecretStr keeps it out of logs and reprs.
     anthropic_api_key: SecretStr | None = None
-    extraction_model: str = "claude-haiku-5-5"
+    extraction_model: str = "claude-haiku-5-5"  # the Claude model, when provider=anthropic
+
+    # Ollama (provider=ollama). num_ctx is the model's context window (prompt + answer); it
+    # costs GPU memory, so it is kept modest for a 4 GB card.
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen3:4b"
+    ollama_num_ctx: int = 16_384
+    ollama_reserved_output_tokens: int = 4_096  # part of num_ctx kept free for the answer
+    ollama_timeout_seconds: float = 600.0
+
+    # Extraction (M2)
     extraction_prompt_version: str = "extract.v1"  # file agents/prompts/extract_v1.md
     extraction_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     extraction_max_output_tokens: int = 16_000  # per API call, thinking included
@@ -70,6 +84,11 @@ class Settings(BaseSettings):
     @classmethod
     def _lower_domains(cls, value: list[str]) -> list[str]:
         return [d.lower() for d in value]
+
+    @property
+    def llm_model(self) -> str:
+        """The model name to send to the active provider."""
+        return self.ollama_model if self.llm_provider == "ollama" else self.extraction_model
 
     @field_validator("anthropic_api_key", mode="before")
     @classmethod

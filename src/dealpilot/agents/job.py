@@ -13,28 +13,17 @@ import logging
 import uuid
 from typing import Any
 
-import anthropic
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.agents.extractor import Extractor, Participant, TranscriptInput
-from dealpilot.agents.llm import LlmClient
+from dealpilot.agents.llm import LlmClient, LlmPermanentError
 from dealpilot.agents.prompts import load_prompt
 from dealpilot.db import audit
 from dealpilot.db.models import Extraction, Interaction, LlmCall
 from dealpilot.worker.types import Handler, JobContext, PermanentError
 
 log = logging.getLogger(__name__)
-
-
-# Errors that a retry can't fix: a bad request, missing credentials, unknown model.
-# Rate limits, 5xx and network errors propagate and the job retries with backoff.
-_PERMANENT_API_ERRORS = (
-    anthropic.BadRequestError,
-    anthropic.AuthenticationError,
-    anthropic.PermissionDeniedError,
-    anthropic.NotFoundError,
-)
 
 
 def to_input(interaction: Interaction) -> TranscriptInput:
@@ -63,8 +52,10 @@ def make_extract_handler(llm: LlmClient) -> Handler:
         )
         try:
             outcome = await extractor.extract(to_input(interaction))
-        except _PERMANENT_API_ERRORS as exc:
-            raise PermanentError(f"Claude API rejected the request: {exc}") from exc
+        except LlmPermanentError as exc:
+            # Bad request, credentials or model name: retrying won't help. Rate limits,
+            # server and network errors propagate instead, and the job retries with backoff.
+            raise PermanentError(str(exc)) from exc
 
         # Concurrent runs for one interaction may pick the same number; the unique
         # constraint then fails one of them and its job retries with the next number.
