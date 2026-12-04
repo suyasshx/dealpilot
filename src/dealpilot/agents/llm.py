@@ -17,7 +17,17 @@ from dealpilot.core.config import Settings
 
 # Server-side fallback: if the model declines (stop_reason "refusal"), the API re-runs the
 # request on a fallback model it chooses for that refusal category, inside the same call.
+# Only some models offer it; Claude Haiku 5.5, for one, does not.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+FALLBACK_MODELS = frozenset(
+    {
+        "claude-opus-5-5",
+        "claude-opus-5",
+        "claude-sonnet-5-5",
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -129,7 +139,7 @@ class AnthropicLlmClient:
             # Thinking is always on for this model; effort sets how much it thinks.
             "output_config": {"effort": request.effort, "format": self._format(request)},
         }
-        if request.refusal_fallback:
+        if request.refusal_fallback and request.model in FALLBACK_MODELS:
             kwargs |= {"betas": [FALLBACK_BETA], "fallbacks": "default"}
 
         started = time.perf_counter()

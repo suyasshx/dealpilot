@@ -88,6 +88,12 @@ worse than a gap.
   database access. The job adapter stores it. That keeps it easy to unit-test and lets the
   eval harness reuse it unchanged.
 
+- **Haiku 5.5 by default.** Its list price is about 40× below Opus 5.5 ($0.10 / $0.50 vs
+  $4 / $20 per million tokens, for prompts up to 100K tokens). The evidence gate limits the
+  main risk of a smaller model, unsupported claims. What's left is recall, which the M6
+  eval measures per model, so the choice can rest on numbers. The cost table models Haiku's
+  second rate card for prompts over 100K tokens.
+
 **Trade-offs.**
 - **Strict matching drops some true facts.** When the model "cleans up" a quote, the fact
   is lost. The eval will show how often, and normalization can be loosened if needed.

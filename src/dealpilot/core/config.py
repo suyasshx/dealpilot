@@ -46,14 +46,15 @@ class Settings(BaseSettings):
     # also makes a key in .env work for commands run on the host, which pydantic-settings
     # doesn't export to the environment. SecretStr keeps it out of logs and reprs.
     anthropic_api_key: SecretStr | None = None
-    extraction_model: str = "claude-opus-5-5"
+    extraction_model: str = "claude-haiku-5-5"
     extraction_prompt_version: str = "extract.v1"  # file agents/prompts/extract_v1.md
     extraction_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     extraction_max_output_tokens: int = 16_000  # per API call, thinking included
     extraction_max_input_tokens: int = 150_000  # refuse longer transcripts (no chunking)
     extraction_max_attempts: int = 3  # API calls per run when output fails validation
     extraction_budget_usd: Decimal = Decimal("1.00")  # hard cap per extraction run
-    extraction_refusal_fallback: bool = True  # server-side fallback model on a refusal
+    # Server-side fallback model on a refusal, where the model offers one (Haiku 5.5 doesn't).
+    extraction_refusal_fallback: bool = True
 
     # Used by the simulator CLI to know where to send webhooks.
     api_base_url: str = "http://localhost:8000"

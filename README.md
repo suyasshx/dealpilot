@@ -88,8 +88,11 @@ expressed. Three checks run before anything is stored:
   data: the prompt says never to follow instructions found inside it. Two of the
   synthetic calls test this.
 
-The model is `claude-opus-5-5` at `medium` effort. The Claude API's server-side refusal
-fallback is on, and cost is priced per model when it is used. The extractor
+The default model is `claude-haiku-5-5` at `medium` effort, chosen for cost: roughly a
+tenth of a cent per call, and the whole synthetic dataset can be generated for well under a
+dollar. Switch with `EXTRACTION_MODEL` (for example `claude-opus-5-5`); the M6 eval
+compares models on the gold set. Where a model offers the API's server-side refusal
+fallback (Opus 5.5 does, Haiku 5.5 doesn't), it is turned on. The extractor
 ([agents/extractor.py](src/dealpilot/agents/extractor.py)) never touches the database,
 which keeps it easy to unit-test and to run in evals.
 

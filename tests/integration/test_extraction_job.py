@@ -48,7 +48,7 @@ async def test_extraction_is_stored_with_calls_cost_and_versions(
     assert extraction.interaction_id == interaction.id
     assert extraction.version == 1
     assert extraction.status == "succeeded"
-    assert extraction.model == "claude-opus-5-5"
+    assert extraction.model == "claude-haiku-5-5"
     assert extraction.prompt_version == "extract.v1"
     assert extraction.schema_version == "deal_insights.v1"
     assert extraction.insights is not None
