@@ -5,7 +5,8 @@ services:
       POSTGRES_USER: dealpilot
       POSTGRES_PASSWORD: dealpilot
       POSTGRES_DB: dealpilot
-    ports: ["5432:5432"]
+    # Host port is configurable: a locally installed Postgres usually already owns 5432.
+    ports: ["${DB_HOST_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U dealpilot"]
