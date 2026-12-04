@@ -52,7 +52,7 @@ async def test_success_returns_verified_insights_and_records_the_call() -> None:
     assert outcome.prompt_version == "extract.v1"
     assert outcome.schema_version == SCHEMA_VERSION
     request = llm.requests[0]
-    assert request.model == "claude-opus-5-5"
+    assert request.model == "claude-haiku-5-5"  # the default
     assert request.output_schema == OUTPUT_SCHEMA
     assert request.effort == "medium"
     assert "<transcript>" in request.user
@@ -110,7 +110,9 @@ async def test_run_budget_stops_retries_before_overspending() -> None:
     # A failed call costs ~$0.046; the next call's worst case is ~$0.338 (16k output tokens).
     # $0.35 allows the first call but not 0.046 + 0.338 for a second.
     llm = FakeLlm("{not json")
-    outcome = await extractor(llm, extraction_budget_usd=Decimal("0.35")).extract(doc())
+    outcome = await extractor(
+        llm, extraction_model="claude-opus-5-5", extraction_budget_usd=Decimal("0.35")
+    ).extract(doc())
     assert outcome.status == "budget_exceeded"
     assert len(outcome.calls) == 1
     assert "attempt 2" in (outcome.error or "")
@@ -118,7 +120,9 @@ async def test_run_budget_stops_retries_before_overspending() -> None:
 
 async def test_a_single_call_that_could_break_the_budget_is_never_made() -> None:
     llm = FakeLlm(VALID)
-    outcome = await extractor(llm, extraction_budget_usd=Decimal("0.01")).extract(doc())
+    outcome = await extractor(
+        llm, extraction_model="claude-opus-5-5", extraction_budget_usd=Decimal("0.01")
+    ).extract(doc())
     assert outcome.status == "budget_exceeded"
     assert llm.requests == []
 

@@ -41,3 +41,26 @@ def test_worst_case_assumes_full_output() -> None:
 def test_usage_adds_up() -> None:
     total = TokenUsage(1, 2, 3, 4) + TokenUsage(10, 20, 30, 40)
     assert total == TokenUsage(11, 22, 33, 44)
+
+
+def test_haiku_switches_rate_card_above_100k_prompt_tokens() -> None:
+    # $0.10 / $0.50 per MTok up to 100K prompt tokens, $0.50 / $2.50 above.
+    short = TokenUsage(input_tokens=100_000, output_tokens=10_000)
+    long = TokenUsage(input_tokens=200_000, output_tokens=10_000)
+    assert cost_usd("claude-haiku-5-5", short) == Decimal("0.015000")
+    assert cost_usd("claude-haiku-5-5", long) == Decimal("0.125000")  # 0.10 + 0.025
+
+    # The boundary: exactly 100K is the short card, one token more is the long card.
+    rates = price_for("claude-haiku-5-5")
+    assert rates.rates_for(100_000).input == Decimal("0.10")
+    assert rates.rates_for(100_001).input == Decimal("0.50")
+
+
+def test_cached_tokens_count_towards_the_prompt_length_tier() -> None:
+    usage = TokenUsage(input_tokens=1_000, cache_read_input_tokens=150_000)
+    # Long card: 1000 x $0.50 + 150000 x $0.05 (0.1x) per MTok
+    assert cost_usd("claude-haiku-5-5", usage) == Decimal("0.008000")
+
+
+def test_worst_case_for_haiku_is_cents() -> None:
+    assert worst_case_cost_usd("claude-haiku-5-5", 10_000, 16_000) == Decimal("0.009000")

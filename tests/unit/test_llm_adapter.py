@@ -172,3 +172,12 @@ def test_empty_api_key_in_env_file_means_unset() -> None:
 
     assert make_settings(anthropic_api_key="").anthropic_api_key is None
     assert make_settings(anthropic_api_key="  ").anthropic_api_key is None
+
+
+async def test_no_fallback_requested_for_models_without_one() -> None:
+    recorder = Recorder()
+    await client(recorder).complete(LlmRequest(**{**REQUEST.__dict__, "model": "claude-haiku-5-5"}))
+    body = json.loads(recorder.requests[0].content)
+    assert body["model"] == "claude-haiku-5-5"
+    assert "fallbacks" not in body
+    assert FALLBACK_BETA not in recorder.requests[0].headers.get("anthropic-beta", "")
