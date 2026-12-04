@@ -1,0 +1,51 @@
+{
+  "pain_points": [
+    {"value": "Security is run from spreadsheets by a single IT person", "confidence": 0.9,
+     "quote": "I'm the only IT person for 140 employees"}
+  ],
+  "frameworks": [
+    {"value": "iso27001", "confidence": 0.95,
+     "quote": "they now want an ISO 27001 certificate from all their logistics partners"}
+  ],
+  "compelling_event": {
+    "value": {"description": "Retail customer's supplier audit requires ISO 27001",
+              "deadline": "2027-06-30", "deadline_text": "end of Q2"},
+    "confidence": 0.8, "quote": "their supplier audit is in Q2 next year"
+  },
+  "budget": {
+    "value": {"min_eur": 25000, "max_eur": 30000, "notes": "includes the certification audit"},
+    "confidence": 0.7,
+    "quote": "we earmarked something like twenty-five, maybe thirty thousand euros for this year"
+  },
+  "stakeholders": [
+    {"value": {"name": "Markus Lenz", "title": null, "side": "prospect", "role": "economic_buyer"},
+     "confidence": 0.9, "quote": "I sign it."}
+  ],
+  "meddpicc": {
+    "metrics": null,
+    "economic_buyer": {"value": "Markus Lenz signs; anything over 20k needs the advisory board",
+                       "confidence": 0.9,
+                       "quote": "anything over twenty thousand goes to our advisory board"},
+    "decision_criteria": null,
+    "decision_process": null,
+    "paper_process": null,
+    "identified_pain": null,
+    "champion": null
+  },
+  "objections": [
+    {"value": {"category": "resources", "summary": "At most one day a week of internal time"},
+     "confidence": 0.8, "quote": "I can maybe spend one day a week on this, max."}
+  ],
+  "competitors": [
+    {"value": "Certivo", "confidence": 0.9, "quote": "We had one call with Certivo."}
+  ],
+  "next_steps": [
+    {"value": {"action": "Send ISO 27001 proposal", "owner_name": "Jonas Weber",
+               "owner_side": "us", "due_date": "2026-12-04"},
+     "confidence": 0.9, "quote": "I send you a proposal for ISO 27001 by Friday"}
+  ],
+  "stage_suggestion": {
+    "value": {"stage": "demo", "rationale": "Demo with both stakeholders agreed"},
+    "confidence": 0.7, "quote": "we do a proper demo with both of you next week"
+  }
+}

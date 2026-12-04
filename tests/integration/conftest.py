@@ -27,9 +27,10 @@ from dealpilot.api.app import create_app
 from dealpilot.core.config import Settings
 from dealpilot.core.db import make_engine, make_sessionmaker
 from dealpilot.db.models import Base
-from dealpilot.worker.handlers import HANDLERS
+from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.runner import Worker
 from tests.conftest import REPO_ROOT, make_settings
+from tests.fakes import FakeLlm
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -106,5 +107,13 @@ async def client(settings: Settings, engine: AsyncEngine) -> AsyncIterator[Async
 
 
 @pytest.fixture
-def worker(sessionmaker: async_sessionmaker[AsyncSession], settings: Settings) -> Worker:
-    return Worker(sessionmaker, settings, HANDLERS, worker_id="test-worker")
+def fake_llm() -> FakeLlm:
+    """Replies with valid Brandt insights by default; tests can script other replies."""
+    return FakeLlm()
+
+
+@pytest.fixture
+def worker(
+    sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, fake_llm: FakeLlm
+) -> Worker:
+    return Worker(sessionmaker, settings, build_handlers(fake_llm), worker_id="test-worker")

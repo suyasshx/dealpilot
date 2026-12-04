@@ -13,7 +13,7 @@ EMAILS_SECRET = "test-emails-secret"
 
 
 def make_settings(
-    database_url: str = "postgresql+asyncpg://unused/unused", **overrides: object
+    database_url: str = "postgresql+asyncpg://unused/unused", /, **overrides: object
 ) -> Settings:
     values: dict[str, object] = {
         "database_url": database_url,

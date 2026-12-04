@@ -10,9 +10,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.db.models import RawEvent
+from dealpilot.worker.kinds import PROCESS_RAW_EVENT
 from dealpilot.worker.queue import enqueue
-
-PROCESS_RAW_EVENT = "process_raw_event"
 
 
 class IdempotencyKeyReused(Exception):

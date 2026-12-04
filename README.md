@@ -14,7 +14,7 @@ The domain is a fictional vendor ("ComplyCo") that sells security-compliance sof
 | Milestone | Scope | State |
 |---|---|---|
 | M1 | Webhook ingestion, schema, job queue, simulator | ✅ done |
-| M2 | Extraction agent (Claude → validated `DealInsights` with evidence) | planned |
+| M2 | Extraction agent (Claude → validated `DealInsights` with evidence) | ✅ done |
 | M3 | Field-level change proposals + Slack approval | planned |
 | M4 | Reliable HubSpot sync (outbox, retries, DLQ, conflicts) | planned |
 | M5 | Follow-up email + proposal PDF (deterministic pricing) | planned |
@@ -55,10 +55,65 @@ sequenceDiagram
 The full schema is in [src/dealpilot/db/models.py](src/dealpilot/db/models.py), and the
 design decisions are in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## How extraction works (M2)
+
+When an interaction is matched to a deal, the worker queues an `extract_interaction` job.
+Claude reads the transcript and returns a
+[`DealInsights`](src/dealpilot/agents/schema.py) object covering pain points, frameworks,
+the compelling event and deadline, budget, stakeholders, MEDDPICC, objections,
+competitors, next steps, and a stage suggestion.
+
+**Every fact carries a confidence and a verbatim quote.** A fact without a quote can't be
+expressed. Three checks run before anything is stored:
+
+1. **Schema.** Structured output (`output_config.format` with a JSON schema) makes the API
+   return schema-shaped JSON.
+2. **Constraints.** Pydantic checks what JSON Schema can't, such as confidence in [0, 1]
+   and quote length. On failure the request is retried with the errors appended, up to
+   3 calls.
+3. **Evidence.** Every quote is looked up in the stored transcript. Matching ignores case,
+   whitespace and typographic quotes, and nothing else. A fact whose quote isn't there is
+   removed and recorded in `extractions.dropped_fields`.
+
+**Cost and safety limits:**
+- **No chunking.** Input is counted first (`count_tokens`), and anything over 150k tokens
+  is refused as `budget_exceeded` without spending anything.
+- **Per-run budget.** Before each call, the extractor stops if that call's worst-case cost
+  could take the run over its budget ($1 by default).
+- **Cost tracking.** Each API call is an `llm_calls` row with tokens, cost, latency and
+  Anthropic's request ID. Each run is an `extractions` row that records its model, prompt
+  version and schema version.
+- **Versioning.** Re-running an extraction creates version N+1 and keeps the earlier ones.
+- **Prompt injection.** The transcript is wrapped in `<transcript>` tags and treated as
+  data: the prompt says never to follow instructions found inside it. Two of the
+  synthetic calls test this.
+
+The model is `claude-opus-5-5` at `medium` effort. The Claude API's server-side refusal
+fallback is on, and cost is priced per model when it is used. The extractor
+([agents/extractor.py](src/dealpilot/agents/extractor.py)) never touches the database,
+which keeps it easy to unit-test and to run in evals.
+
+```bash
+uv run dealpilot extract file data/synthetic/fixtures/brandt_discovery_call.json  # one live run
+uv run dealpilot extract requeue <interaction-id>                                  # new version
+```
+
+## Synthetic data
+
+```bash
+uv run python scripts/generate_synthetic.py --dry-run     # specs + cost estimate, no API calls
+uv run python scripts/generate_synthetic.py --max-usd 8   # 40 calls + 10 emails; resumable
+uv run python scripts/gold.py new data/synthetic/transcripts/<file>.json
+uv run python scripts/gold.py check                       # schema + every quote verbatim
+```
+
+The scenario specs (companies, people, triggers, objections, budgets, dates) are generated
+in code from a fixed seed. Claude only writes the dialogue for each spec.
+
 ## Quickstart (Docker)
 
 ```bash
-cp .env.example .env                 # then set the two webhook secrets
+cp .env.example .env                 # then set the webhook secrets and ANTHROPIC_API_KEY
 docker compose up -d --build         # postgres, migrations, api :8000, worker
 uv sync                              # local tooling for the simulator
 uv run dealpilot simulate scenarios  # 14 deliveries: valid, duplicate and bad
