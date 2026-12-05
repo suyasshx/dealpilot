@@ -186,3 +186,38 @@ async def test_job_reclaimed_after_last_attempt_crash_goes_dead(
     await worker_with(sessionmaker, settings, handler).run_once()
     assert calls == 0
     assert (await get_job(sessionmaker, job_id)).status == "dead"
+
+
+async def test_heartbeat_keeps_a_slow_job_from_being_reclaimed(
+    sessionmaker: Sessions, settings: Settings
+) -> None:
+    """A job that runs longer than its lease must not be picked up by a second worker
+    (seen live: a local-model extraction took ~6 minutes against a 5-minute lease)."""
+    import asyncio
+
+    started = asyncio.Event()
+    calls = 0
+
+    async def slow(s: AsyncSession, payload: dict[str, Any], ctx: JobContext) -> None:
+        nonlocal calls
+        calls += 1
+        started.set()
+        await asyncio.sleep(2.5)  # 2.5 leases long
+
+    fast_lease = settings.model_copy(update={"job_lease_seconds": 1})
+    job_id = await add_job(sessionmaker)
+    first = Worker(sessionmaker, fast_lease, {"test": slow}, worker_id="w1")
+    second = Worker(sessionmaker, fast_lease, {"test": slow}, worker_id="w2")
+
+    running = asyncio.create_task(first.run_once())
+    await started.wait()
+    for _ in range(4):  # keep trying to steal it while it runs
+        await asyncio.sleep(0.5)
+        assert await second.run_once() is False
+    await running
+
+    job = await get_job(sessionmaker, job_id)
+    assert job.status == "succeeded"
+    assert job.attempts == 1
+    assert calls == 1
+    assert await runs(sessionmaker, job_id) == ["succeeded"]

@@ -46,11 +46,17 @@ class OllamaLlmClient:
         num_ctx: int,
         reserved_output_tokens: int,
         timeout_seconds: float,
+        think: bool | None = False,
         http: httpx.AsyncClient | None = None,
     ) -> None:
         if reserved_output_tokens >= num_ctx:
             raise ValueError("reserved_output_tokens must be smaller than num_ctx")
         self._num_ctx = num_ctx
+        # Reasoning models (e.g. qwen3) "think" before answering by default. Measured on a
+        # 4 GB GPU, that alone pushed one extraction past 10 minutes, and the evidence
+        # check, not the model's reasoning, is what keeps answers honest here. None: send
+        # nothing and let the model decide.
+        self._think = think
         self._reserved_output = reserved_output_tokens
         self._http = http or httpx.AsyncClient(base_url=base_url, timeout=timeout_seconds)
 
@@ -79,6 +85,8 @@ class OllamaLlmClient:
                 "num_predict": min(request.max_tokens, self._reserved_output),
             },
         }
+        if self._think is not None:
+            body["think"] = self._think
         started = time.perf_counter()
         response = await self._http.post("/api/chat", json=body)
         latency_ms = int((time.perf_counter() - started) * 1000)

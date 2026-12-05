@@ -26,14 +26,15 @@ ObjectionCategory = Literal[
 Side = Literal["us", "prospect", "unknown"]
 
 Confidence = Annotated[float, Field(ge=0.0, le=1.0)]
+# No length limits here on purpose: a quote that is too short or too long is a problem
+# with ONE fact, so the evidence check drops that fact. A schema limit would instead
+# reject the whole answer and cost a full retry.
 Quote = Annotated[
     str,
     Field(
-        min_length=8,
-        max_length=400,
         description=(
             "Exact words copied character-for-character from the transcript: one contiguous "
-            "excerpt, no speaker label, no '...', no paraphrasing."
+            "excerpt of at least a few words, no speaker label, no '...', no paraphrasing."
         ),
     ),
 ]

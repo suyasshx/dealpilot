@@ -30,6 +30,8 @@ def test_valid_quotes(quote: str) -> None:
         ("Excel...policies in Word", "ellipsis"),
         ("Excel\u2026 policies in Word", "ellipsis"),
         ("Excel.", "too_short"),
+        ("Katrin Vogel", "too_short"),  # a name is not evidence (seen from a local model)
+        ("We have a few policies in Word " * 15, "too_long"),
     ],
 )
 def test_invalid_quotes(quote: str, reason: str) -> None:
@@ -83,3 +85,15 @@ def _brandt_content() -> str:
 
     assert FIXTURES_DIR.exists()
     return call_to_draft(CallCompleted.model_validate_json(load("brandt_discovery_call"))).content
+
+
+def test_one_weak_quote_drops_one_fact_not_the_whole_answer() -> None:
+    # Seen live: a local model quoted just "Certivo". The answer must still validate,
+    # and only that competitor is dropped.
+    data = brandt_insights()
+    data["competitors"][0]["quote"] = "Certivo"
+    insights = DealInsights.model_validate(data)
+    cleaned, dropped = verify_evidence(insights, _brandt_content())
+    assert cleaned.competitors == []
+    assert cleaned.budget is not None
+    assert [(d.path, d.reason) for d in dropped] == [("competitors[0]", "too_short")]

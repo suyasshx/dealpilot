@@ -54,6 +54,7 @@ async def test_request_constrains_output_to_the_schema_and_fits_the_window() -> 
     assert body["stream"] is False
     assert body["format"] == REQUEST.output_schema
     assert body["options"] == {"num_ctx": 16_384, "num_predict": 4_096}  # capped to reserve
+    assert body["think"] is False  # reasoning mode off by default
     system, user = body["messages"]
     assert system["role"] == "system"
     assert system["content"].startswith("SYSTEM")
@@ -121,3 +122,13 @@ def test_factory_picks_the_provider() -> None:
     assert type(claude).__name__ == "AnthropicLlmClient"
     assert make_settings(llm_provider="ollama", ollama_model="qwen3:4b").llm_model == "qwen3:4b"
     assert make_settings(llm_provider="anthropic").llm_model == "claude-haiku-5-5"
+
+
+@respx.mock
+async def test_think_can_be_left_to_the_model() -> None:
+    route = respx.post(f"{BASE}/api/chat").mock(return_value=chat_reply('{"ok": true}'))
+    llm = OllamaLlmClient(
+        base_url=BASE, num_ctx=16_384, reserved_output_tokens=4_096, timeout_seconds=5, think=None
+    )
+    await llm.complete(REQUEST)
+    assert "think" not in json.loads(route.calls.last.request.content)
