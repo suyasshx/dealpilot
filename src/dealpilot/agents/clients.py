@@ -13,5 +13,6 @@ def build_llm_client(settings: Settings) -> LlmClient:
             num_ctx=settings.ollama_num_ctx,
             reserved_output_tokens=settings.ollama_reserved_output_tokens,
             timeout_seconds=settings.ollama_timeout_seconds,
+            think=settings.ollama_think,
         )
     return AnthropicLlmClient(api_key=settings.anthropic_api_key)

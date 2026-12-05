@@ -16,7 +16,8 @@ from typing import Any
 
 from dealpilot.agents.schema import DealInsights
 
-MIN_QUOTE_WORDS = 3  # "yes" or "okay" would match any transcript and prove nothing
+MIN_QUOTE_WORDS = 3  # "yes", "okay" or a bare name would match and prove nothing
+MAX_QUOTE_CHARS = 400  # a quote should point at evidence, not copy half the transcript
 
 # Typographic characters that ASR output and the model use interchangeably with ASCII.
 _SINGLE_QUOTES = (0x2018, 0x2019, 0x201A, 0x201B)
@@ -38,7 +39,7 @@ _SURROUNDING = " \"'"
 class DroppedFact:
     path: str
     quote: str
-    reason: str  # too_short | ellipsis | not_found
+    reason: str  # too_short | too_long | ellipsis | not_found
 
     def as_dict(self) -> dict[str, str]:
         return {"path": self.path, "quote": self.quote, "reason": self.reason}
@@ -56,6 +57,8 @@ def check_quote(quote: str, normalized_transcript: str) -> str | None:
         return "ellipsis"  # stitched fragments are a paraphrase in disguise
     if len(cleaned.split()) < MIN_QUOTE_WORDS:
         return "too_short"
+    if len(cleaned) > MAX_QUOTE_CHARS:
+        return "too_long"
     if cleaned in normalized_transcript:
         return None
     without_label = _SPEAKER_PREFIX.sub("", cleaned)

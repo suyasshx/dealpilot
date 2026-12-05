@@ -60,11 +60,41 @@ class Worker:
             return False
 
         token = correlation_id_var.set(job.correlation_id)
+        stop = asyncio.Event()
+        heartbeat = asyncio.create_task(self._heartbeat(job, stop))
         try:
             await self._run(job)
         finally:
+            stop.set()
+            await heartbeat
             correlation_id_var.reset(token)
         return True
+
+    async def _heartbeat(self, job: queue.ClaimedJob, stop: asyncio.Event) -> None:
+        """Keep extending the lease while the job runs.
+
+        A lease only has to outlive a *dead* worker, not the slowest job: an LLM call can
+        take minutes (a local model on a small GPU took ~6). Renewing every third of the
+        lease means a live worker never loses its job, and a crashed one loses it within
+        one lease period.
+        """
+        lease = timedelta(seconds=self._settings.job_lease_seconds)
+        interval = self._settings.job_lease_seconds / 3
+        while True:
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=interval)
+            if stop.is_set():
+                return
+            try:
+                async with self._sessionmaker() as session, session.begin():
+                    renewed = await queue.extend_lease(session, job, lease)
+            except Exception:
+                log.exception("lease renewal failed; will retry", extra={"job_id": str(job.id)})
+                continue
+            if not renewed:
+                # Someone else owns it now; mark_succeeded will notice and roll back.
+                log.warning("lease renewal refused", extra={"job_id": str(job.id)})
+                return
 
     async def _run(self, job: queue.ClaimedJob) -> None:
         extra = {"job_id": str(job.id), "kind": job.kind, "attempt": job.attempts}

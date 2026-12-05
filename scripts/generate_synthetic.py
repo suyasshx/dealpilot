@@ -471,6 +471,7 @@ def generation_client(settings: Settings) -> LlmClient:
         num_ctx=settings.ollama_num_ctx,
         reserved_output_tokens=settings.ollama_num_ctx - 2_048,
         timeout_seconds=settings.ollama_timeout_seconds,
+        think=settings.ollama_think,
     )
 
 

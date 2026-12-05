@@ -131,6 +131,17 @@ def _still_ours(job: ClaimedJob) -> Any:
     return and_(Job.id == job.id, Job.locked_by == job.worker_id, Job.attempts == job.attempts)
 
 
+async def extend_lease(session: AsyncSession, job: ClaimedJob, lease: timedelta) -> bool:
+    """Heartbeat: push lease_until forward while the job runs. False if no longer ours."""
+    result = await session.execute(
+        update(Job)
+        .where(_still_ours(job), Job.status == "running")
+        .values(lease_until=func.now() + lease, updated_at=func.now())
+        .returning(Job.id)
+    )
+    return result.scalar_one_or_none() is not None
+
+
 async def mark_succeeded(session: AsyncSession, job: ClaimedJob) -> bool:
     """Returns False if we lost the lease (the caller must then roll back its work)."""
     result = await session.execute(

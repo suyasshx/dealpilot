@@ -58,7 +58,8 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3:4b"
     ollama_num_ctx: int = 16_384
     ollama_reserved_output_tokens: int = 4_096  # part of num_ctx kept free for the answer
-    ollama_timeout_seconds: float = 600.0
+    ollama_timeout_seconds: float = 1200.0  # measured ~6-7 min per extraction on a 4 GB GPU
+    ollama_think: bool | None = False  # reasoning mode; off is much faster on a small GPU
 
     # Extraction (M2)
     extraction_prompt_version: str = "extract.v1"  # file agents/prompts/extract_v1.md

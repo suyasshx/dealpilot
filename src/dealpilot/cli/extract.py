@@ -14,10 +14,13 @@ import uuid
 from pathlib import Path
 from typing import Annotated
 
+import anthropic
+import httpx
 import typer
 
 from dealpilot.agents.clients import build_llm_client
 from dealpilot.agents.extractor import Extractor, Participant, TranscriptInput
+from dealpilot.agents.llm import LlmPermanentError
 from dealpilot.agents.prompts import load_prompt
 from dealpilot.core.config import Settings, get_settings
 from dealpilot.core.db import make_engine, make_sessionmaker
@@ -59,7 +62,12 @@ def extract_file(
         settings,
         load_prompt(settings.extraction_prompt_version),
     )
-    outcome = asyncio.run(extractor.extract(input_from_payload_file(path, settings)))
+    try:
+        outcome = asyncio.run(extractor.extract(input_from_payload_file(path, settings)))
+    except (LlmPermanentError, httpx.HTTPError, anthropic.APIError) as exc:
+        # Rejected request, model server down or too slow: a message, not a traceback.
+        typer.echo(f"{settings.llm_provider} call failed ({type(exc).__name__}): {exc}", err=True)
+        raise typer.Exit(code=2) from None
 
     insights = outcome.insights.model_dump(mode="json") if outcome.insights else None
     if insights is not None:
