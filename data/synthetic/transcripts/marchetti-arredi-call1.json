@@ -1,0 +1,163 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_53defdc2",
+  "title": "Marchetti Arredi <> ComplyCo",
+  "started_at": "2026-11-18T15:00:00+00:00",
+  "duration_seconds": 202,
+  "participants": [
+    {
+      "name": "Amir Haddad",
+      "email": "amir.haddad@complyco.example"
+    },
+    {
+      "name": "Markus Kovacs",
+      "email": "m.kovacs@marchetti-arredi.example"
+    },
+    {
+      "name": "Chiara Jensen",
+      "email": "c.jensen@marchetti-arredi.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 0,
+      "text": "Buongiorno, or, good afternoon, I should say. Markus, Chiara, thanks for joining."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 5200,
+      "text": "Hello, hello. Chiara is in Milan and I'm in the warehouse, so if there's noise, it's the forklifts."
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 12800,
+      "text": "Ciao."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 13600,
+      "text": "No problem. So, from the form, this is about GDPR. What's happening?"
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 18800,
+      "text": "Two things. First, we sell furniture online, mostly in Italy and Germany. In October a customer filed a complaint with the Garante, the Italian data protection authority, because we kept sending her marketing emails after she, eh, unsubscribed. Three times."
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 35200,
+      "text": "It was a bug in our newsletter tool. But the Garante doesn't care if it's a bug."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 42400,
+      "text": "And second, in March we launch a marketplace. Other furniture makers will sell through our site, so we'll process their customers' data too. Our lawyer says we need, eh, data processing agreements, records, everything, properly done before the launch."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 58400,
+      "text": "So the marketplace launch in March is the real deadline."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 62800,
+      "text": "Exactly. March the fifteenth is the launch date."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 66400,
+      "text": "Markus, the truck from Brianza is here, where do you want the—"
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 71600,
+      "text": "Sorry, one second. Put it in hall two. Sorry, that was my colleague."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 77200,
+      "text": "No worries. How do you handle data protection today?"
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 81200,
+      "text": "We have an external DPO, a lawyer, he comes twice a year. The documents are in a shared drive. We are already talking to a consultant for the marketplace part, a firm from Bologna. They would write the policies and the contracts."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 98400,
+      "text": "But the consultant writes documents and leaves. Who keeps them, eh, alive? That's my question."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 104800,
+      "text": "That's where the platform comes in. The consultant can work inside it, and you keep everything up to date after. Have you looked at any tools?"
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 115600,
+      "text": "We saw Secura Suite. They were cheap but everything was in English and very, eh, American. Our team in the warehouse doesn't read English policies."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 126000,
+      "text": "We have Italian and German for all policy templates and the employee training. Is there a budget for this?"
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 134000,
+      "text": "Between eight and twelve thousand euros per year for software. The consultant is separate, that is already approved."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 141600,
+      "text": "Eight to twelve for the software. And who decides?"
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 145600,
+      "text": "I decide on the budget. Markus decides on the tool, because he has to use it."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 152400,
+      "text": "And our owner, Signor Marchetti, wants to see it before we sign. He is, eh, old school."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 159600,
+      "text": "Understood. Here's what I'd suggest. A demo in Italian, with Signor Marchetti, focused on the marketplace: data processing agreements with the sellers, consent, and the complaint handling, so the newsletter problem can't happen again."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 173600,
+      "text": "That's good. When?"
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 175200,
+      "text": "My Italian colleague is available on Tuesday the first of December, or Thursday the third."
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 181600,
+      "text": "Thursday the third. Signor Marchetti is in Milan on Thursdays."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 186000,
+      "text": "Perfect. I'll send the invitation and a short offer within the budget by Monday the twenty-third. Can you send me the contact of the consultant? It's useful if they join."
+    },
+    {
+      "speaker": "Markus Kovacs",
+      "start_ms": 198400,
+      "text": "Yes, I'll send it today."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 200800,
+      "text": "Grazie, thank you both."
+    }
+  ]
+}

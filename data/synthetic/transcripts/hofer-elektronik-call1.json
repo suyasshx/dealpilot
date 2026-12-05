@@ -1,0 +1,168 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_4a6419d7",
+  "title": "Hofer Elektronik x ComplyCo - first conversation",
+  "started_at": "2026-11-19T15:00:00+00:00",
+  "duration_seconds": 222,
+  "participants": [
+    {
+      "name": "Amir Haddad",
+      "email": "amir.haddad@complyco.example"
+    },
+    {
+      "name": "Lena Jensen",
+      "email": "l.jensen@hofer-elektronik.example"
+    },
+    {
+      "name": "Markus Raman",
+      "email": "m.raman@hofer-elektronik.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 0,
+      "text": "Hello Lena, hello Markus, good to meet you. Thanks for taking the time."
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 5600,
+      "text": "Hello Amir. Markus is joining from the plant, so the connection might be a bit slow on his side."
+    },
+    {
+      "speaker": "Markus Raman",
+      "start_ms": 13600,
+      "text": "Hi, can you hear me? Good."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 16400,
+      "text": "Yes, perfectly. So, I understood from your email that this is about TISAX. Can you tell me the background?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 24400,
+      "text": "Yes. We make control units and wiring harness electronics, about 450 people, plants in Graz and in Slovakia. Two of our automotive customers have written to us. One of them asks for a TISAX label, the other one asks for ISO 27001. So, um, we need both somehow."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 44000,
+      "text": "Did they give you a deadline?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 46800,
+      "text": "That's the strange part. The first customer wrote 'by the next contract renewal', which is in, I think, September next year. The second one said 'as soon as possible'."
+    },
+    {
+      "speaker": "Markus Raman",
+      "start_ms": 58800,
+      "text": "And honestly, I'm not sure the deadline is real. We had the same letter about cybersecurity three years ago and nothing happened. Nobody ever checked."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 69200,
+      "text": "That's a fair question. What's different this time, do you think?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 74000,
+      "text": "The purchasing person from the first customer mentioned in a meeting that they now block new nominations for suppliers without the label. That's what worries me. Markus, you weren't in that meeting."
+    },
+    {
+      "speaker": "Markus Raman",
+      "start_ms": 87200,
+      "text": "No. Okay, if they block nominations, that's different. Then it's real."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 92000,
+      "text": "Would it help to get that in writing from them, before you decide anything?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 98000,
+      "text": "Yes, I think I should ask for that. I'll write to the purchasing contact."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 104000,
+      "text": "Good idea. How does information security look at Hofer today?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 108400,
+      "text": "Technically quite good. We have a firewall concept, network segmentation in the plants, an incident process. But it's all in different places. Some in Confluence, some in Word, some only in my head."
+    },
+    {
+      "speaker": "Markus Raman",
+      "start_ms": 122000,
+      "text": "And in the plants nobody has time for documentation. Production comes first. If this takes my shift leaders off the line for weeks, that's a problem."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 132800,
+      "text": "Understood. Most of the plant work in TISAX is physical security and access control, and usually one person per site can collect the evidence. Is there a budget planned for this?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 145600,
+      "text": "No, nothing yet. We haven't planned anything for next year, because we didn't know this was coming. I would have to request it."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 155200,
+      "text": "And who approves a request like that?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 158400,
+      "text": "Our CFO, Dr. Wieser. Anything above fifty thousand also goes to the management board."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 164400,
+      "text": "Okay. Have you looked at any other providers or consultants yet?"
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 169200,
+      "text": "Not yet. You're the first. I found you through a webinar."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 174000,
+      "text": "Then let me suggest this. Lena, you ask your customer for the written requirement and the date. In parallel I'll prepare a short overview: what TISAX plus ISO 27001 means for two plants, roughly how long it takes, and a price range, so you have something for Dr. Wieser."
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 194000,
+      "text": "That would help. When could you send it?"
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 197600,
+      "text": "By Wednesday the twenty-fifth. And then a call in the first week of December to go through it, ideally with Dr. Wieser."
+    },
+    {
+      "speaker": "Markus Raman",
+      "start_ms": 206800,
+      "text": "First week of December is okay, but not Monday, we have the plant review."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 212800,
+      "text": "Then let's say Thursday the third of December, at two."
+    },
+    {
+      "speaker": "Lena Jensen",
+      "start_ms": 217200,
+      "text": "I'll check with Dr. Wieser and confirm."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 220400,
+      "text": "Perfect. Thank you both."
+    }
+  ]
+}

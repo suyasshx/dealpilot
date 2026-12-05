@@ -1,0 +1,173 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_6bfc5022",
+  "title": "Brandt Spedition x ComplyCo | Intro",
+  "started_at": "2026-11-05T16:00:00+00:00",
+  "duration_seconds": 280,
+  "participants": [
+    {
+      "name": "Jonas Weber",
+      "email": "jonas.weber@complyco.example"
+    },
+    {
+      "name": "Katrin Costa",
+      "email": "k.costa@brandt-spedition.example"
+    },
+    {
+      "name": "Chiara Garcia",
+      "email": "c.garcia@brandt-spedition.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 0,
+      "text": "Hi Katrin, hi Chiara, thanks for making time on a Thursday afternoon. Can you both hear me okay?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 7600,
+      "text": "Yes, loud and clear. Chiara is here with me in the office, we're sharing one screen."
+    },
+    {
+      "speaker": "Chiara Garcia",
+      "start_ms": 14400,
+      "text": "Hello!"
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 15200,
+      "text": "Great. So I read the note you sent through the website, but I'd love to hear it in your own words. What's going on at Brandt?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 26000,
+      "text": "Sure. So, um, we're a freight forwarder, about 140 people, mostly road transport between Germany and Benelux. Our largest customer is a retail chain, I'd rather not say the name on a recording, and in September they sent all their logistics partners a letter. They want an ISO 27001 certificate before their next supplier audit."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 48400,
+      "text": "And do you know when that audit is?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 52000,
+      "text": "They told us the audit window is in May next year. So realistically we need the certificate in our hands by the end of April."
+    },
+    {
+      "speaker": "Chiara Garcia",
+      "start_ms": 62400,
+      "text": "Which is, honestly, not a lot of time. We did ISO 9001 a few years ago, so I know how long it takes just to get a date from a certification body."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 75600,
+      "text": "Right, so you already run a quality management system. That helps a lot. What does the security side look like today?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 84400,
+      "text": "Well, it's mostly me. I have one colleague for the helpdesk. We have firewalls, backups, the usual things, but nothing is written down properly. No risk register, no asset list that's up to date. If an auditor came tomorrow, um, it would be a short visit."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 103200,
+      "text": "I hear that a lot, don't worry. What happens if you don't have the certificate in time?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 110400,
+      "text": "That customer is roughly forty percent of our revenue. They didn't say they would drop us right away, but the letter says certified partners will be preferred in the new tender next autumn. So it's not a risk we want to take."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 127600,
+      "text": "Understood. Have you looked at other options so far?"
+    },
+    {
+      "speaker": "Chiara Garcia",
+      "start_ms": 131600,
+      "text": "We got one offer already. Another software company, I don't remember the name. Katrin?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 137600,
+      "text": "I'd have to check, it's somewhere in my inbox. But to be honest they quoted less than what I expect from you. Around twelve thousand a year."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 148800,
+      "text": "That's useful to know. Did that include help with the implementation, or only the software?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 155200,
+      "text": "Only the software, I think. Plus templates."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 158400,
+      "text": "Okay. Let's come back to that, because with an April deadline the implementation help is usually what decides it. Can I ask if there's a budget set aside?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 170000,
+      "text": "Our managing director said, uh, roughly twenty thousand euros for the first year. That's the number I have in my head. Everything included, also the certification body."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 181200,
+      "text": "Twenty thousand all-in, including the audit fees. Got it. And who else is involved in the decision?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 188400,
+      "text": "Herr Brandt, our managing director, signs. I prepare the recommendation, and Chiara runs the project with me because of her ISO 9001 experience."
+    },
+    {
+      "speaker": "Chiara Garcia",
+      "start_ms": 198000,
+      "text": "Yes, and for me it's important that we reuse what we have. Document control, internal audits, the management review. I don't want two systems next to each other."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 209600,
+      "text": "That's exactly how we'd set it up. Your 9001 processes can carry most of the management part of the ISMS, and the platform adds the security controls on top. Katrin, what would make this a success for you in, say, six months?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 226800,
+      "text": "That I can send the customer the certificate. And that I don't spend every evening on spreadsheets. I can give this maybe one day a week."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 237600,
+      "text": "Fair. So here's what I'd suggest. I'll send you a proposal with two options, software only and software with our implementation package, so you can compare it properly with the other offer. You'll have it by Tuesday."
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 252800,
+      "text": "Tuesday the tenth, good."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 254800,
+      "text": "And then a demo with Herr Brandt, so he sees how much work it takes off you. Would Thursday the twelfth at ten work?"
+    },
+    {
+      "speaker": "Chiara Garcia",
+      "start_ms": 264800,
+      "text": "Thursday at ten works for me."
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 267600,
+      "text": "I'll check with Herr Brandt and confirm by email tomorrow. And I'll forward you the customer letter so you can see exactly what they ask for."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 278400,
+      "text": "Perfect. Thanks both, speak soon."
+    }
+  ]
+}

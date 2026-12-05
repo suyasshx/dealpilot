@@ -1,0 +1,178 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_3378297a",
+  "title": "Nordhavn Shipping / ComplyCo discovery",
+  "started_at": "2026-11-03T09:00:00+00:00",
+  "duration_seconds": 218,
+  "participants": [
+    {
+      "name": "Sofia Marino",
+      "email": "sofia.marino@complyco.example"
+    },
+    {
+      "name": "Noor Brenner",
+      "email": "n.brenner@nordhavn-shipping.example"
+    },
+    {
+      "name": "Jakub Byrne",
+      "email": "j.byrne@nordhavn-shipping.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 0,
+      "text": "Good morning, Noor, good morning Jakub. Thanks for the time, I know it's early."
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 6000,
+      "text": "Morning. Yes, we're, um, we're in the middle of the busy season, so sorry if I have to jump out."
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 14400,
+      "text": "Morning."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 15200,
+      "text": "No problem at all. So, you filled in the contact form about ISO 27001. What triggered it?"
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 22400,
+      "text": "So the port authority in Aarhus, they published a tender for, uh, terminal logistics services, and one requirement is ISO 27001 certification. Or at least a, what was it, Jakub?"
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 34800,
+      "text": "A plan. A credible plan to be certified within twelve months of the contract start."
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 41200,
+      "text": "Yes. A credible plan."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 43200,
+      "text": "When is the tender deadline?"
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 45600,
+      "text": "Submissions are due on, the, the twenty-sixth of February."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 49600,
+      "text": "Sorry, sorry, I'm joining late, this is Jakub's colleague, I'm just listening."
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 54800,
+      "text": "That's Henrik from my team, he'll be doing most of the work, so I asked him to join."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 62400,
+      "text": "Welcome, Henrik. Jakub, what does security look like today at Nordhavn?"
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 67200,
+      "text": "We are, I would say, okay technically. We have, eh, a SOC, managed by a partner, we have endpoint protection, MFA everywhere. But the paperwork, the ISMS, the policies, the risk assessment, it's not there. We never needed it."
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 83200,
+      "text": "And honestly, timing is the big problem. From now until January we are in peak season. Nobody in operations has time for workshops. I can't promise you anyone before mid-January."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 95600,
+      "text": "That's important to know. What would be realistic for you?"
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 100000,
+      "text": "Realistic, eh, we start properly in the second week of January. Jakub's team can maybe do some preparation in December."
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 108400,
+      "text": "Some. Henrik has maybe, eh, two days a week."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 112400,
+      "text": "And budget, is there anything planned for this?"
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 116000,
+      "text": "No. There's no budget yet. We'd have to put it in the bid, actually, as part of the cost of the contract. So it depends on what it costs, eh, which is why we're talking to you."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 131200,
+      "text": "Got it, so the cost becomes part of your tender calculation. Are you talking to anyone else?"
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 138400,
+      "text": "We had a call with Certivo two weeks ago. They were fast, I liked the onboarding. But they're very, very focused on US companies. All the templates were, eh, SOC 2 language."
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 151600,
+      "text": "And the person couldn't answer anything about the port tender, so."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 156400,
+      "text": "Okay. Who would make the decision in the end?"
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 160400,
+      "text": "Our CEO, Peter Hansen signs, but he will follow what Jakub and I recommend. And it has to be in the tender budget before the board approves the bid."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 172400,
+      "text": "Makes sense. So for the bid, would it help if we wrote the credible plan with you? A twelve-month certification roadmap with milestones, that you can attach?"
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 183600,
+      "text": "That would help, actually. That's exactly the document I don't have time to write."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 189600,
+      "text": "Then here's my proposal. I'll send you a draft roadmap and a price you can use in the bid by Friday the thirteenth of November. And we do a short session with Henrik in December, to see what evidence you already have."
+    },
+    {
+      "speaker": "Noor Brenner",
+      "start_ms": 206800,
+      "text": "Friday the thirteenth, ha, okay. Good."
+    },
+    {
+      "speaker": "Jakub Byrne",
+      "start_ms": 209600,
+      "text": "And I'll send you the tender requirements section, the security part."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 214400,
+      "text": "Perfect, thank you both. And Henrik."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 217200,
+      "text": "Thanks, bye."
+    }
+  ]
+}

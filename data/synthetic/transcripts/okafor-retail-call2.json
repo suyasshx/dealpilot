@@ -1,0 +1,146 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_ea7d1349",
+  "title": "Okafor Retail - GDPR programme proposal",
+  "started_at": "2026-11-26T09:00:00+00:00",
+  "duration_seconds": 188,
+  "participants": [
+    {
+      "name": "Sofia Marino",
+      "email": "sofia.marino@complyco.example"
+    },
+    {
+      "name": "Lea Fischer",
+      "email": "lea.fischer@complyco.example"
+    },
+    {
+      "name": "Daniel Kovacs",
+      "email": "d.kovacs@okafor-retail.example"
+    },
+    {
+      "name": "Henrik Lenz",
+      "email": "h.lenz@okafor-retail.example"
+    },
+    {
+      "name": "Katrin Costa",
+      "email": "k.costa@okafor-retail.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 0,
+      "text": "Good morning everyone. Katrin, Henrik, Daniel, thanks for joining. Lea is here too. The goal today is to go through the proposal and your questions."
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 10400,
+      "text": "Morning. Before we start, I'll be direct: we got a quote from Certivo yesterday, and they quoted less. Quite a bit less."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 19600,
+      "text": "Thanks for telling us. Can you share roughly how much less?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 24400,
+      "text": "I'd rather not share numbers. Let's say yours would need to come down, or show me why it's worth more."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 32800,
+      "text": "Fair. Let's first make sure we compare the same scope. Can I recap what you need?"
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 39600,
+      "text": "Go ahead."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 40800,
+      "text": "You're launching the loyalty app in spring, with purchase history and location data for about four hundred thousand customers in Ireland and the UK. And the Data Protection Commission sent retailers a guidance letter in October about loyalty programmes, profiling and consent."
+    },
+    {
+      "speaker": "Henrik Lenz",
+      "start_ms": 58000,
+      "text": "Yes. And the letter, eh, it says they'll do sample inspections in the first half of next year. So we want the DPIA, the consent records and the processing records in order before the app goes live on the first of April."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 75200,
+      "text": "In our proposal the DPIA module and consent management are included, and the implementation package covers the DPIA for the app itself. Did the Certivo quote include the DPIA work?"
+    },
+    {
+      "speaker": "Daniel Kovacs",
+      "start_ms": 87600,
+      "text": "I don't think so. I read it. It was the software, and templates for the DPIA."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 94400,
+      "text": "Sorry, it's Niamh from marketing, I'm just, just listening in. The loyalty team."
+    },
+    {
+      "speaker": "Henrik Lenz",
+      "start_ms": 100000,
+      "text": "That's Niamh, she owns the app."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 102800,
+      "text": "Welcome, Niamh. So the difference may partly be the implementation. We would do the app's DPIA with you, not just give you a template."
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 112800,
+      "text": "That's a fair point. But I still need a better number for the board, eh, for my CFO."
+    },
+    {
+      "speaker": "Daniel Kovacs",
+      "start_ms": 120400,
+      "text": "Can I ask about the store side? We have a hundred and twenty stores, and the staff collect customer emails at the till. Is that covered?"
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 131200,
+      "text": "Yes, the consent records can come from the tills as well as from the app. We'd connect your point-of-sale system."
+    },
+    {
+      "speaker": "Henrik Lenz",
+      "start_ms": 139600,
+      "text": "Our POS is, eh, from a small vendor. We'd need to check if they have an API."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 146800,
+      "text": "Here's what I propose. I'll send a revised proposal by Tuesday the first of December, with two options: the full package, and a lighter one closer to a software-only comparison. Then you can compare like for like."
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 162000,
+      "text": "Good. And send me references from other retailers, please."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 166000,
+      "text": "I'll include two. Henrik, could you check with your POS vendor about the API before then?"
+    },
+    {
+      "speaker": "Henrik Lenz",
+      "start_ms": 172800,
+      "text": "I'll ask them this week."
+    },
+    {
+      "speaker": "Katrin Costa",
+      "start_ms": 175200,
+      "text": "And then let's have a call on Thursday the third to decide. My CFO wants a decision before Christmas."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 183200,
+      "text": "Thursday the third, I'll send an invite for ten o'clock. Thank you all."
+    }
+  ]
+}

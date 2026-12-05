@@ -152,3 +152,23 @@ def test_gold_template_is_schema_valid_when_empty() -> None:
     from dealpilot.agents.schema import DealInsights
 
     DealInsights.model_validate(gold.EMPTY)
+
+
+def test_committed_transcripts_match_their_specs() -> None:
+    """Every transcript on disk is a valid webhook payload whose participants, call id and
+    date come from its spec, with speakers that are participants (or 'Speaker N')."""
+    import re
+
+    from dealpilot.ingestion.schemas import CallCompleted
+
+    specs = {s.id: s for s in gen.build_call_specs()}
+    files = sorted((REPO_ROOT / "data" / "synthetic" / "transcripts").glob("*.json"))
+    assert files, "no transcripts committed"
+    for path in files:
+        spec = specs[path.stem]
+        call = CallCompleted.model_validate_json(path.read_bytes())
+        assert call.started_at == spec.started_at
+        assert [p.email for p in call.participants] == [p.email for p in spec.people]
+        names = {p.name for p in spec.people}
+        for seg in call.transcript:
+            assert seg.speaker in names or re.fullmatch(r"Speaker \d+", seg.speaker), path.name

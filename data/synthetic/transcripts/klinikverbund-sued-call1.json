@@ -1,0 +1,163 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_ecc00a24",
+  "title": "Klinikverbund Süd | Datenschutz & ISMS",
+  "started_at": "2026-11-12T16:00:00+00:00",
+  "duration_seconds": 222,
+  "participants": [
+    {
+      "name": "Sofia Marino",
+      "email": "sofia.marino@complyco.example"
+    },
+    {
+      "name": "Noor Keller",
+      "email": "n.keller@klinikverbund-sued.example"
+    },
+    {
+      "name": "Chiara Costa",
+      "email": "c.costa@klinikverbund-sued.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 0,
+      "text": "Hello Ms. Keller, hello Ms. Costa, thanks for the time. Should we do this in English? I understood that's easier for Ms. Costa."
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 9600,
+      "text": "Yes, please, my German is still, um, in progress. Thank you."
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 14400,
+      "text": "English is fine."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 16000,
+      "text": "Great. So what's the situation?"
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 18400,
+      "text": "We are a hospital group, four hospitals, around nine hundred employees. In August we had an incident: a laptop with patient data was stolen from a car, and it was not encrypted. We reported it to the data protection authority, and now they have sent us an inquiry. They want to know which measures we have taken, and they want an answer by the thirty-first of January."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 45600,
+      "text": "That's a serious timeline. What do they ask for specifically?"
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 50000,
+      "text": "Our records of processing, the technical and organisational measures, and evidence that we manage information security systematically. Our lawyer says an ISMS based on ISO 27001 would be the strongest answer. Not necessarily certified right away, but, eh, implemented and documented."
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 66800,
+      "text": "And we must improve the GDPR documentation anyway. It's, how to say, scattered over four hospitals."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 73600,
+      "text": "Do you have any management systems already in place?"
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 77600,
+      "text": "We have a quality management system, ISO 9001, in all four hospitals, and KTQ for two of them. That works well. But that's quality, not security."
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 88400,
+      "text": "And please, we don't need another 9001 project. That part is done."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 93600,
+      "text": "Understood, we'd leave your 9001 exactly as it is. The ISMS and the GDPR part would be new, but we can reuse your document control and internal audit process from 9001."
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 106400,
+      "text": "That is good to hear."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 108800,
+      "text": "Are you already working with someone on this?"
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 112400,
+      "text": "Meyer and Partner Consulting did our first response to the authority. They offered to build the ISMS for us as a project."
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 121600,
+      "text": "Their offer was, eh, high. Many consulting days."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 125200,
+      "text": "Do you have a budget in mind for this?"
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 129200,
+      "text": "We planned between forty and sixty thousand euros for the whole thing next year. And when I saw the first numbers for the platform plus implementation, honestly, it was above what we planned. I saw your price list on the website."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 146000,
+      "text": "Okay, the list price is for the full scope. For four sites, let's look at it properly, there are ways to phase it. For example GDPR and the core ISMS first, and the certification later."
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 160400,
+      "text": "Phasing could work. The authority wants to see progress, not a certificate."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 165600,
+      "text": "Who signs in the end?"
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 168000,
+      "text": "I sign up to fifty thousand. Above that, our supervisory board, which meets in February. Too late for the authority."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 176400,
+      "text": "So staying under fifty thousand for the first phase would make it much faster. Let me propose: I send you a phased proposal by Friday the twentieth of November, first phase under fifty thousand, focused on what the authority asked for."
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 193200,
+      "text": "And can you send me an example of the measures documentation from the platform? I want to see if our authority would accept that format."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 203600,
+      "text": "Yes, I'll include an example export. Then a call in the week of the thirtieth to go through it together?"
+    },
+    {
+      "speaker": "Chiara Costa",
+      "start_ms": 212000,
+      "text": "Tuesday the first of December, in the afternoon, works for me."
+    },
+    {
+      "speaker": "Noor Keller",
+      "start_ms": 216800,
+      "text": "For me too."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 218400,
+      "text": "Then Tuesday the first, three o'clock. Thank you both."
+    }
+  ]
+}
