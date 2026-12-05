@@ -1,0 +1,167 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_a73095c1",
+  "title": "Polar Payroll - ComplyCo demo",
+  "started_at": "2026-11-11T14:00:00+00:00",
+  "duration_seconds": 208,
+  "participants": [
+    {
+      "name": "Jonas Weber",
+      "email": "jonas.weber@complyco.example"
+    },
+    {
+      "name": "Markus Rossi",
+      "email": "m.rossi@polarpayroll.example"
+    },
+    {
+      "name": "Markus Moreau",
+      "email": "m.moreau@polarpayroll.example"
+    },
+    {
+      "name": "Lucas Lindgren",
+      "email": "l.lindgren@polarpayroll.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 0,
+      "text": "Hello everyone, thanks for joining the demo. Markus, Markus, and Lucas. I'll use first and last names for the two Markuses, if that's okay."
+    },
+    {
+      "speaker": "Markus Moreau",
+      "start_ms": 10000,
+      "text": "Everybody does that. Hello."
+    },
+    {
+      "speaker": "Markus Rossi",
+      "start_ms": 12000,
+      "text": "Hi Jonas."
+    },
+    {
+      "speaker": "Lucas Lindgren",
+      "start_ms": 13200,
+      "text": "Hello."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 14000,
+      "text": "So, a quick recap from our first call: your largest customer runs an annual vendor audit, and this year they asked for an ISO 27001 certificate and proof of GDPR compliance by their next audit in, was it, May?"
+    },
+    {
+      "speaker": "Markus Rossi",
+      "start_ms": 30000,
+      "text": "Yes, the audit is in May, the fourth week. And GDPR, we are a payroll company, we process salary data for, eh, sixty thousand employees of our customers. So GDPR is not optional for us."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 44400,
+      "text": "Right. So today I'll show how the ISMS and the GDPR documentation sit in one place. Here's the risk register, here the records of processing, and they link to each other."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 57200,
+      "text": "Sorry, I didn't, can you share the, the other screen? We only see your email."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 63600,
+      "text": "Oh, sorry. Now?"
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 65200,
+      "text": "Now it works, thanks."
+    },
+    {
+      "speaker": "Lucas Lindgren",
+      "start_ms": 67200,
+      "text": "That was me, sorry, my name is not showing."
+    },
+    {
+      "speaker": "Markus Rossi",
+      "start_ms": 71200,
+      "text": "What I like is the link between processing activities and risks. Today I have that in two Excel files and they never match."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 80800,
+      "text": "That's the most common pain we hear from data protection officers. And the evidence for the auditor, you collect it once and it counts for both."
+    },
+    {
+      "speaker": "Markus Moreau",
+      "start_ms": 91600,
+      "text": "Let me be direct. We are already working with a consultant, Nordic Assurance Partners, who prepare us for the audit. Why do we need a tool on top?"
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 103200,
+      "text": "Fair question. The consultant brings the expertise and does the audit preparation. What usually happens without a tool is that after the audit everything goes back into folders and next year you start again. With the platform the consultant works inside it, and the controls are monitored all year."
+    },
+    {
+      "speaker": "Markus Rossi",
+      "start_ms": 123200,
+      "text": "Our consultant actually suggested we use a tool. They mentioned AuditFlow."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 128000,
+      "text": "AuditFlow is a good tool, especially for SOC 2. For ISO 27001 plus GDPR in Europe, our records of processing and the DPIA module are usually the deciding point. I can send you a comparison."
+    },
+    {
+      "speaker": "Lucas Lindgren",
+      "start_ms": 142400,
+      "text": "Yes, please. And does it work with our HR system? We use, eh, Personio for our own employees."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 150000,
+      "text": "Yes, there's a Personio integration for onboarding and offboarding evidence."
+    },
+    {
+      "speaker": "Markus Moreau",
+      "start_ms": 154400,
+      "text": "What does it cost?"
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 156400,
+      "text": "That depends on scope. Can I ask what budget you have in mind?"
+    },
+    {
+      "speaker": "Markus Moreau",
+      "start_ms": 162000,
+      "text": "I won't give a number. Send me the price and I'll tell you if it's too high."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 169200,
+      "text": "Fair enough. Then I'll send a proposal for ISO 27001 plus GDPR, with and without implementation support, by Friday the thirteenth."
+    },
+    {
+      "speaker": "Markus Moreau",
+      "start_ms": 178000,
+      "text": "Good. I'll review it with our CEO. She decides together with me."
+    },
+    {
+      "speaker": "Markus Rossi",
+      "start_ms": 183200,
+      "text": "And I'd like a trial access for one week, to try the records of processing with our real data structure."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 191600,
+      "text": "I can set up a sandbox for you by Monday the sixteenth. Lucas, would you test the Personio part?"
+    },
+    {
+      "speaker": "Lucas Lindgren",
+      "start_ms": 199600,
+      "text": "Yes, I can do that."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 202000,
+      "text": "Great. Then let's speak again on Thursday the nineteenth to collect your feedback. Thank you all."
+    }
+  ]
+}

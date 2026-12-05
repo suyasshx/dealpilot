@@ -1,0 +1,117 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_43027ef1",
+  "title": "Quanta Learning demo",
+  "started_at": "2026-11-17T15:00:00+00:00",
+  "duration_seconds": 143,
+  "participants": [
+    {
+      "name": "Jonas Weber",
+      "email": "jonas.weber@complyco.example"
+    },
+    {
+      "name": "Olivier Costa",
+      "email": "o.costa@quanta-learning.example"
+    },
+    {
+      "name": "Siobhan Kessler",
+      "email": "s.kessler@quanta-learning.example"
+    },
+    {
+      "name": "Mikkel Lenz",
+      "email": "m.lenz@quanta-learning.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 0,
+      "text": "Hi Olivier, Siobhan, Mikkel. Thanks for joining the demo. I know you have a hard stop, so let's go straight in."
+    },
+    {
+      "speaker": "Olivier Costa",
+      "start_ms": 8800,
+      "text": "Yes, I have the board call at half past. Hello."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 13200,
+      "text": "Quick recap: you sell a learning platform to schools, and the school districts here want GDPR documentation that holds up, and for the US expansion you'll need sock two."
+    },
+    {
+      "speaker": "Siobhan Kessler",
+      "start_ms": 25200,
+      "text": "SOC 2, yes. The US is the plan for next year. Two pilot districts in Texas have asked for a SOC 2 report before they'd roll out beyond the pilot."
+    },
+    {
+      "speaker": "Mikkel Lenz",
+      "start_ms": 37600,
+      "text": "But I'm honestly not sure that deadline is real. The districts said 'before next school year', but they also said that last year, and they renewed the pilot anyway."
+    },
+    {
+      "speaker": "Olivier Costa",
+      "start_ms": 49600,
+      "text": "The German school districts are the more urgent part for me. The state data protection office published new guidance for edtech providers in September."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 59600,
+      "text": "So let me show you the GDPR side first. Here's the records of processing, with the template for, eh, school data and data about minors."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 70000,
+      "text": "Can you, sorry, can you go back, the, the consent part?"
+    },
+    {
+      "speaker": "Siobhan Kessler",
+      "start_ms": 74800,
+      "text": "That's Lukas from our product team, he joined from his phone."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 79600,
+      "text": "Sure. Here, parental consent and the data processing agreement with each school."
+    },
+    {
+      "speaker": "Mikkel Lenz",
+      "start_ms": 84800,
+      "text": "That's what we need for the districts. Every district sends us their own DPA and we, eh, we sign everything without really checking."
+    },
+    {
+      "speaker": "Siobhan Kessler",
+      "start_ms": 94400,
+      "text": "What does this cost for us? We said last time between ten and fifteen thousand euros a year."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 102000,
+      "text": "For GDPR plus SOC 2 we'd be at about fourteen thousand, so inside your range. I can—"
+    },
+    {
+      "speaker": "Olivier Costa",
+      "start_ms": 109200,
+      "text": "Sorry, I'm being pulled into the board call early. I have to leave. Siobhan, Mikkel, can you finish without me?"
+    },
+    {
+      "speaker": "Siobhan Kessler",
+      "start_ms": 117600,
+      "text": "Actually, Mikkel and I are both on that call too. Sorry Jonas, we have to stop here."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 124800,
+      "text": "No problem at all. Shall I send a summary and suggest a time to continue?"
+    },
+    {
+      "speaker": "Siobhan Kessler",
+      "start_ms": 131200,
+      "text": "Yes, please. Next week sometime. We didn't get to the SOC 2 part at all."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 137600,
+      "text": "I'll send two options for next week by tomorrow. Good luck with the board."
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_d78a1efa",
+  "title": "Roth Zulieferer TISAX Demo",
+  "started_at": "2026-11-20T09:00:00+00:00",
+  "duration_seconds": 176,
+  "participants": [
+    {
+      "name": "Amir Haddad",
+      "email": "amir.haddad@complyco.example"
+    },
+    {
+      "name": "Lea Fischer",
+      "email": "lea.fischer@complyco.example"
+    },
+    {
+      "name": "Olivier Rossi",
+      "email": "o.rossi@roth-zulieferer.example"
+    },
+    {
+      "name": "Mikkel De Vries",
+      "email": "m.devries@roth-zulieferer.example"
+    },
+    {
+      "name": "Matteo Vogel",
+      "email": "m.vogel@roth-zulieferer.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 0,
+      "text": "Good morning everyone. Olivier, Mikkel, Matteo, thanks for joining. Lea will run the demo, and I'll keep time."
+    },
+    {
+      "speaker": "Mikkel De Vries",
+      "start_ms": 7600,
+      "text": "Morning. We have exactly one hour, then I'm on the shop floor."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 12800,
+      "text": "Understood. Quick recap first: your OEM has already booked your TISAX assessment, level two, for the second week of March, and the auditor is fixed."
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 23200,
+      "text": "Yes, the ninth of March. It's in the calendar, it won't move. The OEM was very clear."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 30400,
+      "text": "Okay, so let me show you the TISAX workspace. Here's the VDA ISA catalogue, and each question has an owner, a maturity target, and the evidence."
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 41200,
+      "text": "This is the part that worries me. I'm the only person doing information security here. CISO sounds big, but it's me and, um, a part-time apprentice. A hundred and fifty employees, two sites."
+    },
+    {
+      "speaker": "Mikkel De Vries",
+      "start_ms": 54800,
+      "text": "And I can't give him people from production. That's not possible before March."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 60400,
+      "text": "That's actually very common for level two. What helps is that the platform pre-fills the questions with templates, and you assign single questions to people. For example, Matteo here takes the data protection questions, and the facility manager takes physical security. Each person spends a few hours, not weeks."
+    },
+    {
+      "speaker": "Matteo Vogel",
+      "start_ms": 80400,
+      "text": "The data protection part I can do, I have most of it already from GDPR."
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 86800,
+      "text": "How much time would I need per week, honestly?"
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 90800,
+      "text": "For level two, starting now, I'd plan one to one and a half days per week for you until February. Then more in the last weeks before the assessment."
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 102800,
+      "text": "One and a half days. Okay. That's, um, that's possible if I stop doing other things."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 109600,
+      "text": "We also offer a readiness review two weeks before the assessment, where Lea goes through everything with you like an auditor would."
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 118800,
+      "text": "That would help me sleep."
+    },
+    {
+      "speaker": "Mikkel De Vries",
+      "start_ms": 121200,
+      "text": "What does all this cost? Last time we talked about a budget between fifteen and twenty thousand euros. Does that still fit?"
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 130400,
+      "text": "Yes. Platform plus the readiness review is eighteen thousand five hundred for the first year."
+    },
+    {
+      "speaker": "Mikkel De Vries",
+      "start_ms": 136800,
+      "text": "Okay, that's inside what we planned. I can approve up to twenty thousand myself."
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 142800,
+      "text": "Can we start before Christmas? I want to use the quiet weeks between Christmas and New Year."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 150000,
+      "text": "If we have the signed order by the eleventh of December, you'll have access the same week."
+    },
+    {
+      "speaker": "Mikkel De Vries",
+      "start_ms": 157200,
+      "text": "Send me the order form today, I'll sign it next week."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 162000,
+      "text": "I'll send it this afternoon. And Lea will schedule the kickoff with Olivier."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 167600,
+      "text": "Olivier, how about Tuesday the fifteenth of December for the kickoff?"
+    },
+    {
+      "speaker": "Olivier Rossi",
+      "start_ms": 172400,
+      "text": "The fifteenth works."
+    },
+    {
+      "speaker": "Amir Haddad",
+      "start_ms": 174000,
+      "text": "Great. Thank you all."
+    }
+  ]
+}

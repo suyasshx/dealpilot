@@ -1,0 +1,163 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_31bc903b",
+  "title": "Brightlane Analytics - Discovery call",
+  "started_at": "2026-11-17T09:00:00+00:00",
+  "duration_seconds": 194,
+  "participants": [
+    {
+      "name": "Jonas Weber",
+      "email": "jonas.weber@complyco.example"
+    },
+    {
+      "name": "Jakub Schulz",
+      "email": "j.schulz@brightlane.example"
+    },
+    {
+      "name": "Priya Rossi",
+      "email": "p.rossi@brightlane.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 0,
+      "text": "Morning Priya, morning Jakub. Thanks for joining so early."
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 4000,
+      "text": "Morning. Early is the only time I have this week, so, yes."
+    },
+    {
+      "speaker": "Jakub Schulz",
+      "start_ms": 9200,
+      "text": "Good morning."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 10400,
+      "text": "So you mentioned in your message that security questionnaires are becoming a problem. Tell me more."
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 17200,
+      "text": "So, we sell analytics software to, um, mid-size and large companies. Sixty people. And in the last six months we lost, I think, three deals in the final stage because we couldn't answer the security questionnaire well enough. One of them was a bank. Every time the question is: do you have a SOC 2 report? And we say no, we have policies, and it's over."
+    },
+    {
+      "speaker": "Jakub Schulz",
+      "start_ms": 44000,
+      "text": "Three deals, and two more are stuck right now in procurement."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 48800,
+      "text": "That's painful. Do you know how much revenue those were?"
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 53200,
+      "text": "The three we lost were together around four hundred thousand euros in annual revenue. That's, um, that's a lot for us."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 62000,
+      "text": "That's a strong business case. So the goal is a SOC 2 report. Type I first?"
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 68800,
+      "text": "Type II eventually, because enterprise customers want it. But a Type I to start would already unblock the two deals that are stuck. They told us so."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 80000,
+      "text": "And what's your timing?"
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 82000,
+      "text": "That's the problem. I want to start yesterday, but, um, Jakub?"
+    },
+    {
+      "speaker": "Jakub Schulz",
+      "start_ms": 86800,
+      "text": "We're in the middle of our own product release, and in January we have the yearly customer conference. So realistically the team has time from February."
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 97600,
+      "text": "I'd like to at least set up the tool in December. The heavy work can start in February."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 105200,
+      "text": "That works, actually. December for connecting the systems, February for policies and evidence. Did you look at other tools?"
+    },
+    {
+      "speaker": "Jakub Schulz",
+      "start_ms": 113200,
+      "text": "We had a demo with Secura Suite last week. It looked okay. We're still, um, evaluating."
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 120000,
+      "text": "I found their reporting a bit thin. But the price was good."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 125200,
+      "text": "Okay. And on budget, is there a range you're planning with?"
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 130000,
+      "text": "Between fifteen and twenty-five thousand euros for the first year. That's what I agreed with our CEO, Kees."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 137600,
+      "text": "Fifteen to twenty-five, including the auditor, or just the platform?"
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 142000,
+      "text": "Just the platform and support. The auditor is a separate budget."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 146800,
+      "text": "Got it. And the decision is you and Kees?"
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 150800,
+      "text": "I decide on the tool. Kees signs the contract. Jakub runs the project."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 156400,
+      "text": "Okay, here's my suggestion. I'll send you a proposal in that range by Friday the twentieth, plus two customer references from analytics companies, so you can call them. And then a demo for Jakub focused on evidence collection, because he'll be doing it day to day."
+    },
+    {
+      "speaker": "Jakub Schulz",
+      "start_ms": 175200,
+      "text": "The demo could be on the twenty-sixth? Thursday?"
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 178800,
+      "text": "Thursday the twenty-sixth, ten o'clock. I'll send the invite."
+    },
+    {
+      "speaker": "Priya Rossi",
+      "start_ms": 182800,
+      "text": "And can you also send me the list of integrations? We're on Azure, not AWS."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 189200,
+      "text": "Of course, I'll put it in the proposal email. Thanks both."
+    }
+  ]
+}

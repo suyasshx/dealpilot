@@ -1,0 +1,146 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_f7c39210",
+  "title": "Kessler Präzisionsteile - TISAX technical session",
+  "started_at": "2026-11-30T09:00:00+00:00",
+  "duration_seconds": 222,
+  "participants": [
+    {
+      "name": "Sofia Marino",
+      "email": "sofia.marino@complyco.example"
+    },
+    {
+      "name": "Lea Fischer",
+      "email": "lea.fischer@complyco.example"
+    },
+    {
+      "name": "Matteo Nieminen",
+      "email": "m.nieminen@kessler-praezision.example"
+    },
+    {
+      "name": "Matteo Byrne",
+      "email": "m.byrne@kessler-praezision.example"
+    },
+    {
+      "name": "Tobias De Vries",
+      "email": "t.devries@kessler-praezision.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 0,
+      "text": "Good morning everyone. Since last time we've got Lea with us, she's our solutions engineer, and Matteo, Matteo, and Tobias from your side. Two Matteos, so I'll use last names if that's okay."
+    },
+    {
+      "speaker": "Tobias De Vries",
+      "start_ms": 13600,
+      "text": "Ha, yes, it happens all the time. Morning."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 17200,
+      "text": "Morning. So the agenda for today was the technical questions from the first call: hosting, your own security questionnaire for us, and how the TISAX assessment works in the platform."
+    },
+    {
+      "speaker": "Matteo Byrne",
+      "start_ms": 29600,
+      "text": "Yes. Before we start, just so it's clear: the OEM wants a TISAX label at assessment level three for the new platform. Prototype parts. Without the label we're simply not on the supplier list."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 43600,
+      "text": "And the timing you mentioned last time was the end of March?"
+    },
+    {
+      "speaker": "Matteo Byrne",
+      "start_ms": 48800,
+      "text": "The OEM said the label has to be there before the nomination in, um, April. So end of March, yes."
+    },
+    {
+      "speaker": "Matteo Nieminen",
+      "start_ms": 57200,
+      "text": "Can I start with hosting? Because that's the first thing our works council and our IT will ask. Where is the data, physically?"
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 66800,
+      "text": "All customer data is hosted in Frankfurt, in the EU, with a backup region in the Netherlands. Nothing leaves the EU, also not for support."
+    },
+    {
+      "speaker": "Matteo Nieminen",
+      "start_ms": 77200,
+      "text": "And your own security? We're going to put our prototype protection evidence in your tool. If you get hacked, we have a, how do you say, a bigger problem than before."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 90000,
+      "text": "Completely fair. We're ISO 27001 certified ourselves and we have a TISAX label too, which you can verify in the ENX portal. I'll send you our security pack, that includes the pen test summary."
+    },
+    {
+      "speaker": "Matteo Nieminen",
+      "start_ms": 104000,
+      "text": "Good, that will help with our IT."
+    },
+    {
+      "speaker": "Tobias De Vries",
+      "start_ms": 107200,
+      "text": "Let me also say, we already have ISO 9001 and IATF 16949. So quality management is not new for us. I don't want to pay for something we already have."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 119600,
+      "text": "Understood. We wouldn't touch your 9001 or IATF, those stay as they are. TISAX is a separate assessment against the VDA ISA catalogue. What we can do is link your existing documents, for example your document control procedure, so you don't write them twice."
+    },
+    {
+      "speaker": "Matteo Byrne",
+      "start_ms": 137600,
+      "text": "And the other tool we looked at, AuditFlow, they said they also cover TISAX. What's the difference?"
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 144800,
+      "text": "I can't speak for them in detail. What I can say is that we have the prototype protection module with the specific requirements for, um, physical protection of prototypes and vehicles on test tracks, and we map it to the assessment level three questions directly."
+    },
+    {
+      "speaker": "Matteo Byrne",
+      "start_ms": 163200,
+      "text": "Okay. That module was missing in their demo, I think. I need to check."
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 169200,
+      "text": "On the commercial side, Tobias, last time you gave me a rough number, around thirty thousand. Is that still the frame?"
+    },
+    {
+      "speaker": "Tobias De Vries",
+      "start_ms": 178000,
+      "text": "Around thirty thousand euros for the first year, yes, that's what I can approve myself. If it's more, it goes to our owners."
+    },
+    {
+      "speaker": "Matteo Nieminen",
+      "start_ms": 187600,
+      "text": "Sorry, I have to, there's a, the fire alarm test in the building, they're asking us to leave the room. We have to stop, really sorry."
+    },
+    {
+      "speaker": "Tobias De Vries",
+      "start_ms": 198400,
+      "text": "Yes, sorry, we have to go out. Can we continue another day?"
+    },
+    {
+      "speaker": "Sofia Marino",
+      "start_ms": 203600,
+      "text": "Of course, no problem. I'll send the security pack today and propose two slots next week for the rest, the assessment workflow and pricing."
+    },
+    {
+      "speaker": "Tobias De Vries",
+      "start_ms": 213600,
+      "text": "Next week is fine. Send me the slots, I'll pick one. Bye."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 218800,
+      "text": "Bye, and good luck with the alarm."
+    }
+  ]
+}

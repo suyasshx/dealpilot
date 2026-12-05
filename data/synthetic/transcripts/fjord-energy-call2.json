@@ -1,0 +1,146 @@
+{
+  "event_type": "call.completed",
+  "call_id": "rec_45383254",
+  "title": "Fjord Energy - proposal walkthrough",
+  "started_at": "2026-11-24T16:00:00+00:00",
+  "duration_seconds": 183,
+  "participants": [
+    {
+      "name": "Jonas Weber",
+      "email": "jonas.weber@complyco.example"
+    },
+    {
+      "name": "Lea Fischer",
+      "email": "lea.fischer@complyco.example"
+    },
+    {
+      "name": "Chiara Jensen",
+      "email": "c.jensen@fjord-energy.example"
+    },
+    {
+      "name": "Mikkel Lindgren",
+      "email": "m.lindgren@fjord-energy.example"
+    },
+    {
+      "name": "Sandra Kessler",
+      "email": "s.kessler@fjord-energy.example"
+    }
+  ],
+  "transcript": [
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 0,
+      "text": "Hi everyone. Sandra, Chiara, Mikkel, thanks for joining. Lea is with me again. Today we wanted to go through the proposal we sent on Friday."
+    },
+    {
+      "speaker": "Sandra Kessler",
+      "start_ms": 10400,
+      "text": "Yes, hello. I've read it on the plane. Let's go."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 14800,
+      "text": "So the background, just to make sure we're aligned: your grid operator customer is passing down their NIS2 obligations, and they require their suppliers to show an ISO 27001 aligned ISMS, certification preferred, by the end of next year."
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 30800,
+      "text": "Correct. They called it, eh, supply chain security. The letter says the first supplier assessment is in September."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 38400,
+      "text": "And in the proposal we planned certification readiness by the end of June, so you have the summer as a buffer."
+    },
+    {
+      "speaker": "Mikkel Lindgren",
+      "start_ms": 47200,
+      "text": "The plan looks realistic. My only question is the OT side. The wind farm control systems, are they in scope?"
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 55600,
+      "text": "We'd recommend starting with the corporate IT and the remote access to the farms, and bringing the OT network in scope in year two. The grid operator asks about the remote access especially."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 69200,
+      "text": "Sorry, sorry, I'm, can somebody hear me? This is Ole from, eh, from procurement."
+    },
+    {
+      "speaker": "Sandra Kessler",
+      "start_ms": 75200,
+      "text": "Yes Ole, we hear you. Ole will handle the contract later."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 80000,
+      "text": "Welcome, Ole. On price: the proposal has the platform plus the implementation package, forty-two thousand euros for year one."
+    },
+    {
+      "speaker": "Sandra Kessler",
+      "start_ms": 88000,
+      "text": "I'll be honest. We planned between thirty-five and forty-five thousand euros for this. So you're inside the range. But I cannot sign this myself."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 98000,
+      "text": "Who needs to approve it?"
+    },
+    {
+      "speaker": "Sandra Kessler",
+      "start_ms": 100400,
+      "text": "We're owned by a, eh, a Nordic infrastructure fund. Anything that's a new multi-year contract goes to their investment committee. They meet on the ninth of December."
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 111600,
+      "text": "And they'll ask why we don't just extend Meyer and Partner. They did our NIS-two gap analysis in the spring."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 120000,
+      "text": "That's a good point. What did you think of their work?"
+    },
+    {
+      "speaker": "Chiara Jensen",
+      "start_ms": 124800,
+      "text": "The gap analysis was good. But they proposed eighty consulting days to close the gaps. That's more expensive than your package, and there's no tool at the end."
+    },
+    {
+      "speaker": "Sandra Kessler",
+      "start_ms": 136400,
+      "text": "That's the argument I'll make to the fund. Can you help me with a one-page comparison? Their approach versus yours, cost over three years."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 146400,
+      "text": "Yes, of course. I'll send you the one-pager by Wednesday the second of December, so you have a week before the committee."
+    },
+    {
+      "speaker": "Mikkel Lindgren",
+      "start_ms": 155600,
+      "text": "And Lea, can you send me the remote access controls you mentioned? I want to check them against what we have."
+    },
+    {
+      "speaker": "Lea Fischer",
+      "start_ms": 164400,
+      "text": "I'll send them tomorrow."
+    },
+    {
+      "speaker": "Speaker 3",
+      "start_ms": 166400,
+      "text": "And for procurement, I need your standard contract and the data processing agreement, please."
+    },
+    {
+      "speaker": "Jonas Weber",
+      "start_ms": 172400,
+      "text": "Ole, I'll send both today. Sandra, should we pencil in a call after the committee, on the tenth?"
+    },
+    {
+      "speaker": "Sandra Kessler",
+      "start_ms": 180000,
+      "text": "The tenth in the afternoon, yes. Thank you."
+    }
+  ]
+}
