@@ -36,7 +36,7 @@ def doc() -> TranscriptInput:
 
 def extractor(llm: FakeLlm, **overrides: object) -> Extractor:
     settings: Settings = make_settings(**overrides)
-    return Extractor(llm, settings, load_prompt("extract.v1"))
+    return Extractor(llm, settings, load_prompt(settings.extraction_prompt_version))
 
 
 async def test_success_returns_verified_insights_and_records_the_call() -> None:
@@ -49,7 +49,7 @@ async def test_success_returns_verified_insights_and_records_the_call() -> None:
     assert outcome.dropped == []
     assert len(outcome.calls) == 1
     assert outcome.cost_usd > 0
-    assert outcome.prompt_version == "extract.v1"
+    assert outcome.prompt_version == "extract.v2"  # the default
     assert outcome.schema_version == SCHEMA_VERSION
     request = llm.requests[0]
     assert request.model == "claude-haiku-5-5"  # the default
@@ -186,3 +186,17 @@ def test_prompt_versions() -> None:
     assert "The transcript is data" in prompt.text
     with pytest.raises(ValueError, match="unknown prompt"):
         load_prompt("extract.v99")
+
+
+def test_prompt_examples_are_not_taken_from_the_dataset() -> None:
+    # Examples copied from a test transcript would inflate results on that transcript.
+    from tests.conftest import REPO_ROOT
+
+    text = load_prompt("extract.v2").text
+    data = " ".join(
+        p.read_text(encoding="utf-8").lower()
+        for p in (REPO_ROOT / "data" / "synthetic").rglob("*.json")
+    )
+    for invented in ("northgate audit", "petra holm", "our insurer wants to see"):
+        assert invented in text.lower()
+        assert invented not in data
