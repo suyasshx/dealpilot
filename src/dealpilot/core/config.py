@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     ollama_think: bool | None = False  # reasoning mode; off is much faster on a small GPU
 
     # Extraction (M2)
-    extraction_prompt_version: str = "extract.v1"  # file agents/prompts/extract_v1.md
+    extraction_prompt_version: str = "extract.v2"  # file agents/prompts/extract_v2.md
     extraction_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     extraction_max_output_tokens: int = 16_000  # per API call, thinking included
     extraction_max_input_tokens: int = 150_000  # refuse longer transcripts (no chunking)
