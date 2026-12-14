@@ -87,6 +87,29 @@ class Settings(BaseSettings):
     slack_admin_user_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     slack_timestamp_tolerance_seconds: int = 300
 
+    # HubSpot (M4). Without an access token the outbox relay doesn't run (events wait in the
+    # outbox) and webhooks about synced deals can't be processed.
+    hubspot_access_token: SecretStr | None = None  # the app's static access token
+    # The app's client secret: HubSpot signs webhooks with it (signature v3). Several are
+    # accepted, for rotation.
+    hubspot_client_secrets: Annotated[list[SecretStr], NoDecode] = Field(default_factory=list)
+    # The exact public URL HubSpot posts webhooks to (the app's targetUrl). The signature
+    # covers it, and behind a tunnel the URL our server sees is not the one HubSpot called.
+    hubspot_webhook_url: str | None = None
+    hubspot_portal_id: int | None = None  # webhook events from any other portal are ignored
+    hubspot_api_base_url: str = "https://api.hubapi.com"
+    hubspot_api_version: str = "2026-09"  # date-based API version, in every path
+    hubspot_timeout_seconds: float = 10.0
+    hubspot_webhook_tolerance_seconds: int = 300  # HubSpot: reject requests older than 5 min
+    hubspot_max_retry_after_seconds: float = 900.0  # cap on any wait HubSpot asks for
+
+    # Outbox relay (M4): delivers approved changes to HubSpot, in order per deal.
+    outbox_relay_concurrency: int = 2
+    outbox_lease_seconds: int = 120  # a few HTTP calls at most; a dead relay's event frees up
+    outbox_max_failures: int = 12  # dead after this many failed attempts (429s don't count)
+    outbox_backoff_base_seconds: float = 2.0
+    outbox_backoff_cap_seconds: float = 600.0
+
     # Used by the simulator CLI to know where to send webhooks.
     api_base_url: str = "http://localhost:8000"
 
@@ -95,6 +118,7 @@ class Settings(BaseSettings):
         "emails_webhook_secrets",
         "internal_email_domains",
         "slack_admin_user_ids",
+        "hubspot_client_secrets",
         mode="before",
     )
     @classmethod
@@ -116,6 +140,9 @@ class Settings(BaseSettings):
         "slack_bot_token",
         "slack_signing_secret",
         "slack_default_channel",
+        "hubspot_access_token",
+        "hubspot_webhook_url",
+        "hubspot_portal_id",
         mode="before",
     )
     @classmethod
