@@ -143,8 +143,9 @@ async def _finish(session: AsyncSession, event: ClaimedEvent, **values: Any) -> 
 
 async def mark_delivered(session: AsyncSession, event: ClaimedEvent) -> bool:
     """False if we lost the lease (the caller rolls back)."""
-    return await _finish(session, event, status="delivered", delivered_at=func.now(),
-                         last_error=None)  # fmt: skip
+    return await _finish(
+        session, event, status="delivered", delivered_at=func.now(), last_error=None
+    )
 
 
 async def mark_conflict(session: AsyncSession, event: ClaimedEvent, reason: str) -> bool:
@@ -188,8 +189,14 @@ async def replay(session: AsyncSession, event_id: uuid.UUID, *, actor: str) -> b
     )
     if result.scalar_one_or_none() is None:
         return False
-    audit.record(session, actor_type="operator", actor_id=actor, action="outbox.replayed",
-                 entity_type="outbox", entity_id=event_id)  # fmt: skip
+    audit.record(
+        session,
+        actor_type="operator",
+        actor_id=actor,
+        action="outbox.replayed",
+        entity_type="outbox",
+        entity_id=event_id,
+    )
     return True
 
 
@@ -204,8 +211,15 @@ async def skip(session: AsyncSession, event_id: uuid.UUID, *, actor: str, reason
     )
     if result.scalar_one_or_none() is None:
         return False
-    audit.record(session, actor_type="operator", actor_id=actor, action="outbox.skipped",
-                 entity_type="outbox", entity_id=event_id, context={"reason": reason})  # fmt: skip
+    audit.record(
+        session,
+        actor_type="operator",
+        actor_id=actor,
+        action="outbox.skipped",
+        entity_type="outbox",
+        entity_id=event_id,
+        context={"reason": reason},
+    )
     return True
 
 
