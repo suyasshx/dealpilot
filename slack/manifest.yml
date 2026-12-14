@@ -1,0 +1,23 @@
+# Slack app manifest for DealPilot. Create the app at https://api.slack.com/apps
+# ("From an app manifest"), install it to your workspace, then copy:
+#   Bot User OAuth Token  -> SLACK_BOT_TOKEN
+#   Signing Secret        -> SLACK_SIGNING_SECRET
+display_information:
+  name: DealPilot
+  description: Review CRM updates proposed from sales calls before they reach HubSpot.
+features:
+  bot_user:
+    display_name: DealPilot
+    always_online: false
+oauth_config:
+  scopes:
+    bot:
+      - chat:write   # post and update review messages
+      - im:write     # DM the deal owner
+settings:
+  interactivity:
+    is_enabled: true
+    request_url: https://YOUR-PUBLIC-HOST/slack/interactions
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false

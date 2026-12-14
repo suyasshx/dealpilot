@@ -9,6 +9,7 @@ from dealpilot.agents.clients import build_llm_client
 from dealpilot.core.config import get_settings
 from dealpilot.core.db import make_engine, make_sessionmaker
 from dealpilot.core.logging import configure_logging
+from dealpilot.slack.client import build_slack_client
 from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.runner import Worker
 
@@ -22,7 +23,7 @@ async def main() -> None:
     worker = Worker(
         make_sessionmaker(engine),
         settings,
-        build_handlers(build_llm_client(settings)),
+        build_handlers(build_llm_client(settings), build_slack_client(settings)),
     )
 
     stop = asyncio.Event()

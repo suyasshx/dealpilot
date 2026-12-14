@@ -10,6 +10,7 @@ FIXTURES_DIR = REPO_ROOT / "data" / "synthetic" / "fixtures"
 
 CALLS_SECRET = "test-calls-secret"
 EMAILS_SECRET = "test-emails-secret"
+SLACK_SECRET = "test-slack-secret"
 
 
 def make_settings(
@@ -23,6 +24,7 @@ def make_settings(
         "job_backoff_base_seconds": 1.0,
         "job_max_attempts": 3,
         "log_level": "WARNING",
+        "slack_signing_secret": SecretStr(SLACK_SECRET),
     }
     values.update(overrides)
     # _env_file=None: tests never read the developer's .env.

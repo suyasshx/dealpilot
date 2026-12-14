@@ -81,3 +81,30 @@ class FakeLlm:
         if isinstance(item, LlmResponse):
             return item
         return reply(item, model=request.model, free=self.free)
+
+
+class FakeSlack:
+    """Records what would be sent to Slack."""
+
+    def __init__(self) -> None:
+        self.posts: list[dict[str, Any]] = []
+        self.updates: list[dict[str, Any]] = []
+        self.views: list[dict[str, Any]] = []
+        self.responses: list[str] = []
+
+    async def post_message(
+        self, channel: str, text: str, blocks: list[dict[str, Any]]
+    ) -> tuple[str, str]:
+        self.posts.append({"channel": channel, "text": text, "blocks": blocks})
+        return f"D-{channel}", f"1700000000.{len(self.posts):06d}"
+
+    async def update_message(
+        self, channel: str, ts: str, text: str, blocks: list[dict[str, Any]]
+    ) -> None:
+        self.updates.append({"channel": channel, "ts": ts, "text": text, "blocks": blocks})
+
+    async def open_view(self, trigger_id: str, view: dict[str, Any]) -> None:
+        self.views.append(view)
+
+    async def respond(self, response_url: str, text: str) -> None:
+        self.responses.append(text)
