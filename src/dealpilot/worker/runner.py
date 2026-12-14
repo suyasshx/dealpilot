@@ -22,7 +22,7 @@ from dealpilot.core.config import Settings
 from dealpilot.core.logging import correlation_id_var
 from dealpilot.worker import queue
 from dealpilot.worker.backoff import backoff_seconds
-from dealpilot.worker.types import Handler, JobContext, PermanentError
+from dealpilot.worker.types import Handler, JobContext, PermanentError, RetryLater
 
 log = logging.getLogger(__name__)
 
@@ -120,21 +120,26 @@ class Worker:
 
     async def _fail(self, job: queue.ClaimedJob, exc: Exception, extra: dict[str, object]) -> None:
         permanent = isinstance(exc, PermanentError)
-        dead = permanent or job.attempts >= job.max_attempts
-        retry_in = (
-            None
-            if dead
-            else timedelta(
+        later = isinstance(exc, RetryLater)
+        dead = permanent or (not later and job.attempts >= job.max_attempts)
+        retry_in: timedelta | None
+        if dead:
+            retry_in = None
+        elif isinstance(exc, RetryLater):
+            retry_in = timedelta(seconds=exc.delay)
+        else:
+            retry_in = timedelta(
                 seconds=backoff_seconds(
                     job.attempts,
                     base=self._settings.job_backoff_base_seconds,
                     cap=self._settings.job_backoff_cap_seconds,
                 )
             )
-        )
         error = "".join(traceback.format_exception_only(exc)).strip()
         async with self._sessionmaker() as session, session.begin():
-            ours = await queue.mark_failed(session, job, error=error, retry_in=retry_in)
+            ours = await queue.mark_failed(
+                session, job, error=error, retry_in=retry_in, refund_attempt=later
+            )
             if not ours:
                 await queue.record_lost_lease(session, job)
         log_extra = {

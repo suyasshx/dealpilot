@@ -12,6 +12,7 @@ from dealpilot.api.health import router as health_router
 from dealpilot.core.config import Settings, get_settings
 from dealpilot.core.db import make_engine, make_sessionmaker
 from dealpilot.core.logging import configure_logging, correlation_id_var, new_correlation_id
+from dealpilot.hubspot.routes import router as hubspot_router
 from dealpilot.ingestion.routes import router as webhooks_router
 from dealpilot.slack.client import SlackClient, build_slack_client
 from dealpilot.slack.routes import router as slack_router
@@ -65,4 +66,5 @@ def create_app(settings: Settings | None = None, slack: SlackClient | None = Non
     app.include_router(health_router)
     app.include_router(webhooks_router)
     app.include_router(slack_router)
+    app.include_router(hubspot_router)
     return app

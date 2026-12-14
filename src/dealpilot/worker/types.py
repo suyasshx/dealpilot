@@ -14,6 +14,15 @@ class PermanentError(Exception):
     """Retrying cannot help (bad payload, missing row). The job goes straight to dead."""
 
 
+class RetryLater(Exception):
+    """Not a failure: try again in `delay` seconds without using up an attempt (e.g. an API
+    asked us to slow down)."""
+
+    def __init__(self, delay: float, reason: str) -> None:
+        super().__init__(reason)
+        self.delay = delay
+
+
 @dataclass(frozen=True)
 class JobContext:
     job_id: uuid.UUID
