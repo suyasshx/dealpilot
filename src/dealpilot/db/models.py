@@ -169,6 +169,9 @@ class Deal(Base):
     identified_pain: Mapped[str | None] = mapped_column(Text)
     champion: Mapped[str | None] = mapped_column(Text)
     competitors: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'::text[]"))
+    # What the prospect said they can spend (BANT "B"); not the deal amount, which is ours.
+    budget_min_eur: Mapped[int | None] = mapped_column(Integer)
+    budget_max_eur: Mapped[int | None] = mapped_column(Integer)
     hubspot_deal_id: Mapped[str | None] = mapped_column(Text, unique=True)
     # Optimistic locking: SQLAlchemy adds "AND row_version = :old" to every UPDATE and
     # raises StaleDataError if someone else changed the row in between.
@@ -184,6 +187,11 @@ class Deal(Base):
             name="frameworks_valid",
         ),
         CheckConstraint("amount_cents IS NULL OR amount_cents >= 0", name="amount_non_negative"),
+        CheckConstraint(
+            "(budget_min_eur IS NULL OR budget_min_eur >= 0)"
+            " AND (budget_max_eur IS NULL OR budget_max_eur >= 0)",
+            name="budget_non_negative",
+        ),
     )
 
 
@@ -341,6 +349,21 @@ class Approval(Base):
         one_of("decision", APPROVAL_DECISIONS),
         one_of("actor_type", ("human_slack", "policy"), name="actor_type_valid"),
     )
+
+
+class ReviewMessage(Base):
+    """The Slack message that asked a rep to review one extraction's proposed changes.
+    Kept so the message can be updated in place as changes are decided."""
+
+    __tablename__ = "review_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    extraction_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("extractions.id"), unique=True)
+    deal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    channel: Mapped[str] = mapped_column(Text)
+    ts: Mapped[str] = mapped_column(Text)  # Slack's message id within the channel
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
 
 
 # --- CRM sync (M4) ---------------------------------------------------------------------------

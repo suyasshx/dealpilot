@@ -1,0 +1,58 @@
+{
+  "source": "data/synthetic/transcripts/brandt-spedition-call1.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-05. The rival vendor is unnamed in the call, so competitors is empty; its offer is captured as a price objection.",
+  "insights": {
+    "pain_points": [
+      {"value": "Security is undocumented: no risk register, no current asset list", "confidence": 0.95, "quote": "nothing is written down properly. No risk register, no asset list that's up to date"},
+      {"value": "Security rests on one person plus a helpdesk colleague", "confidence": 0.85, "quote": "Well, it's mostly me. I have one colleague for the helpdesk."},
+      {"value": "Customer worth ~40% of revenue will prefer certified partners in next tender", "confidence": 0.9, "quote": "That customer is roughly forty percent of our revenue."},
+      {"value": "Does not want a second management system next to ISO 9001", "confidence": 0.8, "quote": "I don't want two systems next to each other."}
+    ],
+    "frameworks": [
+      {"value": "iso27001", "confidence": 1.0, "quote": "They want an ISO 27001 certificate before their next supplier audit."}
+    ],
+    "compelling_event": {
+      "value": {"description": "Largest customer requires ISO 27001 before its supplier audit (audit window May 2027)", "deadline": "2027-04-30", "deadline_text": "by the end of April"},
+      "confidence": 0.9,
+      "quote": "realistically we need the certificate in our hands by the end of April"
+    },
+    "budget": {
+      "value": {"min_eur": null, "max_eur": 20000, "notes": "Roughly, first year, all-in including certification body fees"},
+      "confidence": 0.8,
+      "quote": "roughly twenty thousand euros for the first year"
+    },
+    "stakeholders": [
+      {"value": {"name": "Herr Brandt", "title": "Managing Director", "side": "prospect", "role": "economic_buyer"}, "confidence": 0.95, "quote": "Herr Brandt, our managing director, signs."},
+      {"value": {"name": "Katrin Costa", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.75, "quote": "I prepare the recommendation, and Chiara runs the project with me"},
+      {"value": {"name": "Chiara Garcia", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.7, "quote": "Chiara runs the project with me because of her ISO 9001 experience"}
+    ],
+    "meddpicc": {
+      "metrics": {"value": "Certificate delivered to the customer; Katrin's effort limited to about one day a week", "confidence": 0.7, "quote": "That I can send the customer the certificate."},
+      "economic_buyer": {"value": "Herr Brandt, Managing Director, signs", "confidence": 0.95, "quote": "Herr Brandt, our managing director, signs."},
+      "decision_criteria": {"value": "Reuse existing ISO 9001 processes; implementation help vs. a cheaper software-only offer", "confidence": 0.7, "quote": "for me it's important that we reuse what we have"},
+      "decision_process": {"value": "Katrin prepares the recommendation, the MD signs; proposal then demo with the MD", "confidence": 0.8, "quote": "I prepare the recommendation, and Chiara runs the project with me"},
+      "paper_process": null,
+      "identified_pain": {"value": "Customer-mandated ISO 27001 with undocumented security and a tight timeline", "confidence": 0.85, "quote": "They want an ISO 27001 certificate before their next supplier audit."},
+      "champion": {"value": "Katrin Costa, prepares the recommendation", "confidence": 0.65, "quote": "I prepare the recommendation, and Chiara runs the project with me"}
+    },
+    "objections": [
+      {"value": {"category": "price", "summary": "A software-only competitor offer at ~EUR 12k/year is cheaper than expected from us"}, "confidence": 0.85, "quote": "they quoted less than what I expect from you. Around twelve thousand a year"},
+      {"value": {"category": "resources", "summary": "Katrin can give the project about one day a week"}, "confidence": 0.75, "quote": "I can give this maybe one day a week."},
+      {"value": {"category": "timing", "summary": "Little time until the end-of-April deadline"}, "confidence": 0.7, "quote": "Which is, honestly, not a lot of time."}
+    ],
+    "competitors": [],
+    "next_steps": [
+      {"value": {"action": "Send proposal with two options: software only, and software plus implementation package", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-10"}, "confidence": 0.95, "quote": "I'll send you a proposal with two options"},
+      {"value": {"action": "Demo with Herr Brandt, proposed Thursday 12 Nov at 10:00", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-12"}, "confidence": 0.75, "quote": "Would Thursday the twelfth at ten work?"},
+      {"value": {"action": "Confirm the demo slot with Herr Brandt by email", "owner_name": "Katrin Costa", "owner_side": "prospect", "due_date": "2026-11-06"}, "confidence": 0.9, "quote": "I'll check with Herr Brandt and confirm by email tomorrow."},
+      {"value": {"action": "Forward the customer's requirement letter", "owner_name": "Katrin Costa", "owner_side": "prospect", "due_date": null}, "confidence": 0.9, "quote": "I'll forward you the customer letter"}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "discovery", "rationale": "First intro call; proposal and a demo with the economic buyer come next"},
+      "confidence": 0.7,
+      "quote": "And then a demo with Herr Brandt"
+    }
+  }
+}

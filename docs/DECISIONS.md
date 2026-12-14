@@ -132,5 +132,43 @@ in the M6 eval. Ollama has no request IDs, prompt caching or refusal fallback.
 
 ---
 
-_Planned: ADR-006 human-in-the-loop approvals (M3), ADR-007 outbox pattern for CRM writes
-(M4), ADR-008 deterministic pricing (M5)._
+## ADR-006: The LLM proposes, people (or an explicit policy) approve
+
+**Context.** A wrong CRM update costs trust fast, and an LLM is sometimes wrong. But asking a
+rep to approve every trivial fact means they stop reading and click "approve all".
+
+**Decision.**
+- **The model never writes to the deal.** An extraction becomes *proposed changes*, one per
+  field, each with old value, new value, evidence quote and confidence. Only `decide()`
+  writes a deal field, and only for an approved change. It writes the approval, the field,
+  the audit entry and the outbox event (for HubSpot, M4) in one transaction.
+- **Risk decides who approves.**
+  - *High risk, always a person:* overwriting an existing value, and the fields a forecast
+    or relationship depends on (stage, budget, economic buyer, champion).
+  - *Low risk:* filling an empty field, or adding to a set (a new framework or competitor).
+  - *Auto-apply:* low risk with confidence ≥ 0.85, recorded as approved by
+    `policy:auto_apply_v1`, so the audit trail looks the same as a human approval.
+- **Conservative merges.**
+  - Sets only grow: silence about a competitor is not evidence it left.
+  - Stage only moves forward, and closed deals are never moved.
+  - A newer conversation supersedes undecided proposals for the same field.
+- **Stale guard.** Approving checks that the deal still holds the proposal's `old` value.
+  If someone changed it in between, the change becomes `conflict`, not an overwrite. A
+  human CRM edit made after the conversation (from the audit log, fed by HubSpot webhooks
+  in M4) marks the proposal `conflict` up front.
+- **Slack is just a client of `decide()`.**
+  - Every request's signature is verified; only the deal owner or a configured admin can
+    decide.
+  - Decisions run inline, because Slack wants an answer within 3 s and they're pure
+    database work. Re-rendering the message is a queued job.
+  - The same `trigger_id` is processed once.
+  - Payloads are stored with Slack's legacy `token` removed, because `raw_events` is
+    append-only and a stored credential could never be deleted.
+
+**Trade-offs.** Auto-apply is a policy choice. The threshold is a setting, and auto-apply can
+be switched off entirely. The per-field risk list is in code (`changes/fields.py`), so
+changing it is a code review, which is the point.
+
+---
+
+_Planned: ADR-007 outbox pattern for CRM writes (M4), ADR-008 deterministic pricing (M5)._

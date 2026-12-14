@@ -15,7 +15,7 @@ The domain is a fictional vendor ("ComplyCo") that sells security-compliance sof
 |---|---|---|
 | M1 | Webhook ingestion, schema, job queue, simulator | ✅ done |
 | M2 | Extraction agent (Claude → validated `DealInsights` with evidence) | ✅ done |
-| M3 | Field-level change proposals + Slack approval | planned |
+| M3 | Field-level change proposals + Slack approval | ✅ done |
 | M4 | Reliable HubSpot sync (outbox, retries, DLQ, conflicts) | planned |
 | M5 | Follow-up email + proposal PDF (deterministic pricing) | planned |
 | M6 | Evals + observability | planned |
@@ -109,6 +109,47 @@ which keeps it easy to unit-test and to run in evals.
 uv run dealpilot extract file data/synthetic/fixtures/brandt_discovery_call.json  # one live run
 uv run dealpilot extract requeue <interaction-id>                                  # new version
 ```
+
+## How changes reach the CRM (M3)
+
+```mermaid
+flowchart LR
+    X[extraction<br/>facts + quotes] --> D[diff vs deal<br/>field-level]
+    D --> P{risk policy}
+    P -- "low risk, conf ≥ 0.85" --> A[auto-approve<br/>policy:auto_apply_v1]
+    P -- "high risk / unsure" --> S[Slack review<br/>Approve · Edit · Reject]
+    S --> A2[approved by rep]
+    A --> T[(one transaction:<br/>approval + deal field<br/>+ audit + outbox)]
+    A2 --> T
+    T --> O[outbox → HubSpot<br/>M4]
+```
+
+- **Proposals, not writes.** Each proposed change is one field: old → new, evidence
+  quote, confidence.
+- **Who approves.**
+  - Filling an empty field or adding a framework or competitor is low risk, and is
+    auto-applied when confident (≥ 0.85).
+  - Overwriting a value, stage, budget, economic buyer and champion always need the rep.
+- **The rep gets one Slack message per conversation.** Clicks are signature-verified, only
+  the deal owner (or an admin) can decide, and double-clicks count once. Edits are
+  validated per field type ("about thirty k" is refused, "30,000" works).
+- **Approving re-checks the deal.** If the value changed since the proposal, the change
+  becomes a `conflict` instead of an overwrite.
+
+No Slack workspace yet? `dealpilot review` sends the same signed payloads Slack would:
+
+```bash
+uv run dealpilot crm seed                                   # reps, accounts, deals
+uv run dealpilot crm link-slack jonas.weber@complyco.example U0123ABCD
+uv run dealpilot review list
+uv run dealpilot review approve 3f2a9c1e --as U0123ABCD
+uv run dealpilot review edit 7b1d0e44 "30000" --as U0123ABCD
+```
+
+To use real Slack, create an app from [`slack/manifest.yml`](slack/manifest.yml), set
+`SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET`, and point Interactivity at
+`https://<your-host>/slack/interactions`. Locally, a tunnel (for example cloudflared)
+provides that public URL.
 
 ## Synthetic data
 

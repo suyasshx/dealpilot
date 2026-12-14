@@ -1,0 +1,53 @@
+{
+  "source": "data/synthetic/transcripts/roth-zulieferer-call2.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-20. Verbal commit; order form to be signed next week. 'Next week' resolved to Friday 2026-11-27.",
+  "insights": {
+    "pain_points": [
+      {"value": "Information security is one person plus a part-time apprentice", "confidence": 0.9, "quote": "it's me and, um, a part-time apprentice"},
+      {"value": "No production staff available before March", "confidence": 0.85, "quote": "I can't give him people from production."}
+    ],
+    "frameworks": [
+      {"value": "tisax", "confidence": 1.0, "quote": "your OEM has already booked your TISAX assessment, level two"}
+    ],
+    "compelling_event": {
+      "value": {"description": "OEM-booked TISAX level 2 assessment with a fixed auditor", "deadline": "2027-03-09", "deadline_text": "the ninth of March"},
+      "confidence": 0.95,
+      "quote": "Yes, the ninth of March. It's in the calendar, it won't move."
+    },
+    "budget": {
+      "value": {"min_eur": 15000, "max_eur": 20000, "notes": "First year; our offer EUR 18.5k (platform + readiness review)"},
+      "confidence": 0.9,
+      "quote": "a budget between fifteen and twenty thousand euros"
+    },
+    "stakeholders": [
+      {"value": {"name": "Mikkel De Vries", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.9, "quote": "I can approve up to twenty thousand myself."},
+      {"value": {"name": "Olivier Rossi", "title": "CISO", "side": "prospect", "role": "champion"}, "confidence": 0.75, "quote": "CISO sounds big, but it's me"},
+      {"value": {"name": "Matteo Vogel", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.6, "quote": "The data protection part I can do"}
+    ],
+    "meddpicc": {
+      "metrics": {"value": "1 to 1.5 days/week of CISO time until February; contributors a few hours each", "confidence": 0.6, "quote": "I'd plan one to one and a half days per week for you until February"},
+      "economic_buyer": {"value": "Mikkel De Vries, approves up to EUR 20k himself", "confidence": 0.9, "quote": "I can approve up to twenty thousand myself."},
+      "decision_criteria": {"value": "Fits a one-person security team; within EUR 15-20k; readiness review", "confidence": 0.6, "quote": "How much time would I need per week, honestly?"},
+      "decision_process": {"value": "Mikkel approves within his limit; signs order form next week", "confidence": 0.85, "quote": "Send me the order form today, I'll sign it next week."},
+      "paper_process": {"value": "Order form signed by Mikkel; signed by 11 Dec for access before Christmas", "confidence": 0.85, "quote": "If we have the signed order by the eleventh of December"},
+      "identified_pain": {"value": "Fixed TISAX assessment with a one-person security function", "confidence": 0.85, "quote": "I'm the only person doing information security here."},
+      "champion": {"value": "Olivier Rossi (CISO) wants to start before Christmas", "confidence": 0.7, "quote": "Can we start before Christmas?"}
+    },
+    "objections": [
+      {"value": {"category": "resources", "summary": "Only the CISO and an apprentice; no production staff before March"}, "confidence": 0.85, "quote": "That's not possible before March."}
+    ],
+    "competitors": [],
+    "next_steps": [
+      {"value": {"action": "Send the order form", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-11-20"}, "confidence": 0.95, "quote": "I'll send it this afternoon."},
+      {"value": {"action": "Sign the order form", "owner_name": "Mikkel De Vries", "owner_side": "prospect", "due_date": "2026-11-27"}, "confidence": 0.85, "quote": "I'll sign it next week."},
+      {"value": {"action": "Kickoff with Olivier", "owner_name": "Lea Fischer", "owner_side": "us", "due_date": "2026-12-15"}, "confidence": 0.9, "quote": "how about Tuesday the fifteenth of December for the kickoff?"}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "negotiation", "rationale": "Price accepted within approval limit; order form being sent for signature"},
+      "confidence": 0.8,
+      "quote": "Send me the order form today, I'll sign it next week."
+    }
+  }
+}

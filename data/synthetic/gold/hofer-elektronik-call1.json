@@ -1,0 +1,55 @@
+{
+  "source": "data/synthetic/transcripts/hofer-elektronik-call1.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-19. No budget number exists (nothing planned yet), so budget is null. Deadline is soft and not yet confirmed in writing.",
+  "insights": {
+    "pain_points": [
+      {"value": "Two automotive customers demand TISAX and ISO 27001 respectively", "confidence": 0.9, "quote": "One of them asks for a TISAX label, the other one asks for ISO 27001."},
+      {"value": "Customer reportedly blocks new nominations for suppliers without the label", "confidence": 0.8, "quote": "they now block new nominations for suppliers without the label"},
+      {"value": "Security documentation scattered across Confluence, Word and people's heads", "confidence": 0.9, "quote": "Some in Confluence, some in Word, some only in my head."},
+      {"value": "Plants have no time for documentation work", "confidence": 0.8, "quote": "And in the plants nobody has time for documentation."}
+    ],
+    "frameworks": [
+      {"value": "tisax", "confidence": 1.0, "quote": "One of them asks for a TISAX label"},
+      {"value": "iso27001", "confidence": 0.95, "quote": "the other one asks for ISO 27001"}
+    ],
+    "compelling_event": {
+      "value": {"description": "First customer requires TISAX label by next contract renewal; nominations reportedly blocked without it", "deadline": "2027-09-30", "deadline_text": "September next year"},
+      "confidence": 0.6,
+      "quote": "which is in, I think, September next year"
+    },
+    "budget": null,
+    "stakeholders": [
+      {"value": {"name": "Dr. Wieser", "title": "CFO", "side": "prospect", "role": "economic_buyer"}, "confidence": 0.9, "quote": "Our CFO, Dr. Wieser."},
+      {"value": {"name": "Lena Jensen", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.65, "quote": "I would have to request it."},
+      {"value": {"name": "Markus Raman", "title": null, "side": "prospect", "role": "influencer"}, "confidence": 0.65, "quote": "If this takes my shift leaders off the line for weeks, that's a problem."}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "Dr. Wieser, CFO; management board above EUR 50k", "confidence": 0.9, "quote": "Anything above fifty thousand also goes to the management board."},
+      "decision_criteria": {"value": "Minimal disruption to plant production staff", "confidence": 0.5, "quote": "If this takes my shift leaders off the line for weeks, that's a problem."},
+      "decision_process": {"value": "Lena requests budget; CFO approves, management board above EUR 50k; overview then call with CFO", "confidence": 0.75, "quote": "Our CFO, Dr. Wieser. Anything above fifty thousand also goes to the management board."},
+      "paper_process": null,
+      "identified_pain": {"value": "Customer-mandated TISAX/ISO 27001 with scattered documentation", "confidence": 0.85, "quote": "they now block new nominations for suppliers without the label"},
+      "champion": {"value": "Lena Jensen is driving it internally", "confidence": 0.55, "quote": "That's what worries me."}
+    },
+    "objections": [
+      {"value": {"category": "timing", "summary": "Doubt whether the customer deadline is real (past letter had no follow-up)"}, "confidence": 0.8, "quote": "I'm not sure the deadline is real"},
+      {"value": {"category": "resources", "summary": "Plant shift leaders cannot be taken off the line for weeks"}, "confidence": 0.85, "quote": "If this takes my shift leaders off the line for weeks, that's a problem."},
+      {"value": {"category": "price", "summary": "No budget planned for next year; must be requested"}, "confidence": 0.75, "quote": "No, nothing yet. We haven't planned anything for next year"}
+    ],
+    "competitors": [],
+    "next_steps": [
+      {"value": {"action": "Ask the customer's purchasing contact for the written requirement and date", "owner_name": "Lena Jensen", "owner_side": "prospect", "due_date": null}, "confidence": 0.9, "quote": "I'll write to the purchasing contact."},
+      {"value": {"action": "Send overview of TISAX + ISO 27001 for two plants: timeline and price range", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-11-25"}, "confidence": 0.95, "quote": "By Wednesday the twenty-fifth."},
+      {"value": {"action": "Walkthrough call, ideally with Dr. Wieser, Thursday 3 Dec at 14:00", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-12-03"}, "confidence": 0.85, "quote": "Then let's say Thursday the third of December, at two."},
+      {"value": {"action": "Confirm the call with Dr. Wieser", "owner_name": "Lena Jensen", "owner_side": "prospect", "due_date": null}, "confidence": 0.85, "quote": "I'll check with Dr. Wieser and confirm."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "discovery", "rationale": "First conversation; requirement not yet confirmed, no budget yet"},
+      "confidence": 0.85,
+      "quote": "Not yet. You're the first."
+    }
+  }
+}
