@@ -1,0 +1,57 @@
+{
+  "source": "data/synthetic/transcripts/klinikverbund-sued-call1.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-12.",
+  "insights": {
+    "pain_points": [
+      {"value": "Stolen unencrypted laptop with patient data triggered a data protection authority inquiry", "confidence": 0.95, "quote": "a laptop with patient data was stolen from a car, and it was not encrypted"},
+      {"value": "GDPR documentation scattered over four hospitals", "confidence": 0.85, "quote": "scattered over four hospitals"},
+      {"value": "Consultant's ISMS offer was expensive", "confidence": 0.7, "quote": "Their offer was, eh, high. Many consulting days."}
+    ],
+    "frameworks": [
+      {"value": "iso27001", "confidence": 0.9, "quote": "an ISMS based on ISO 27001 would be the strongest answer"},
+      {"value": "gdpr", "confidence": 0.9, "quote": "we must improve the GDPR documentation anyway"}
+    ],
+    "compelling_event": {
+      "value": {"description": "Data protection authority demands evidence of measures after a breach", "deadline": "2027-01-31", "deadline_text": "by the thirty-first of January"},
+      "confidence": 0.95,
+      "quote": "they want an answer by the thirty-first of January"
+    },
+    "budget": {
+      "value": {"min_eur": 40000, "max_eur": 60000, "notes": "Whole project, next year"},
+      "confidence": 0.9,
+      "quote": "We planned between forty and sixty thousand euros for the whole thing next year."
+    },
+    "stakeholders": [
+      {"value": {"name": "Chiara Costa", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.85, "quote": "I sign up to fifty thousand."},
+      {"value": {"name": "Supervisory board", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.7, "quote": "Above that, our supervisory board, which meets in February."},
+      {"value": {"name": "Noor Keller", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.55, "quote": "Phasing could work. The authority wants to see progress, not a certificate."}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "Chiara Costa signs up to EUR 50k; supervisory board above", "confidence": 0.9, "quote": "I sign up to fifty thousand."},
+      "decision_criteria": {"value": "Answer the authority with documented measures; reuse ISO 9001 processes; format accepted by the authority", "confidence": 0.65, "quote": "I want to see if our authority would accept that format."},
+      "decision_process": {"value": "Stay under EUR 50k for phase one so Chiara can sign without the board", "confidence": 0.8, "quote": "Above that, our supervisory board, which meets in February. Too late for the authority."},
+      "paper_process": {"value": "Up to EUR 50k signed by Chiara Costa; above that the supervisory board in February", "confidence": 0.75, "quote": "I sign up to fifty thousand."},
+      "identified_pain": {"value": "Breach-driven regulator inquiry with a hard deadline", "confidence": 0.9, "quote": "now they have sent us an inquiry"},
+      "champion": null
+    },
+    "objections": [
+      {"value": {"category": "price", "summary": "Platform plus implementation list price was above the planned budget"}, "confidence": 0.9, "quote": "it was above what we planned"},
+      {"value": {"category": "authority", "summary": "Above EUR 50k needs the supervisory board in February, too late"}, "confidence": 0.8, "quote": "Too late for the authority."}
+    ],
+    "competitors": [
+      {"value": "Meyer and Partner Consulting", "confidence": 0.95, "quote": "Meyer and Partner Consulting did our first response to the authority."}
+    ],
+    "next_steps": [
+      {"value": {"action": "Send phased proposal, phase one under EUR 50k, with an example measures export", "owner_name": "Sofia Marino", "owner_side": "us", "due_date": "2026-11-20"}, "confidence": 0.95, "quote": "I send you a phased proposal by Friday the twentieth of November"},
+      {"value": {"action": "Walkthrough call, Tuesday 1 Dec at 15:00", "owner_name": "Sofia Marino", "owner_side": "us", "due_date": "2026-12-01"}, "confidence": 0.9, "quote": "Then Tuesday the first, three o'clock."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "discovery", "rationale": "First call; phased proposal to follow"},
+      "confidence": 0.7,
+      "quote": "Let me propose: I send you a phased proposal"
+    }
+  }
+}

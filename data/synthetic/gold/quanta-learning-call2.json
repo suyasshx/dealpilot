@@ -1,0 +1,54 @@
+{
+  "source": "data/synthetic/transcripts/quanta-learning-call2.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-17. Demo cut short by a board call; SOC 2 part not covered. Roles of attendees are not stated, so marked unknown. No firm date for either driver, so deadline is null. 'Speaker 3' is Lukas (product).",
+  "insights": {
+    "pain_points": [
+      {"value": "Signs school districts' DPAs without really checking them", "confidence": 0.85, "quote": "we sign everything without really checking"},
+      {"value": "German state data protection office issued new edtech guidance", "confidence": 0.85, "quote": "The state data protection office published new guidance for edtech providers in September."},
+      {"value": "US pilot districts want a SOC 2 report before wider rollout", "confidence": 0.85, "quote": "Two pilot districts in Texas have asked for a SOC 2 report"}
+    ],
+    "frameworks": [
+      {"value": "gdpr", "confidence": 0.95, "quote": "the school districts here want GDPR documentation that holds up"},
+      {"value": "soc2", "confidence": 0.95, "quote": "Two pilot districts in Texas have asked for a SOC 2 report"}
+    ],
+    "compelling_event": {
+      "value": {"description": "New state data protection guidance for edtech providers (German districts are the urgent part)", "deadline": null, "deadline_text": null},
+      "confidence": 0.6,
+      "quote": "The German school districts are the more urgent part for me."
+    },
+    "budget": {
+      "value": {"min_eur": 10000, "max_eur": 15000, "notes": "Per year; our GDPR + SOC 2 price ~EUR 14k"},
+      "confidence": 0.9,
+      "quote": "between ten and fifteen thousand euros a year"
+    },
+    "stakeholders": [
+      {"value": {"name": "Olivier Costa", "title": null, "side": "prospect", "role": "unknown"}, "confidence": 0.5, "quote": "The German school districts are the more urgent part for me."},
+      {"value": {"name": "Siobhan Kessler", "title": null, "side": "prospect", "role": "unknown"}, "confidence": 0.5, "quote": "We said last time between ten and fifteen thousand euros a year."},
+      {"value": {"name": "Mikkel Lenz", "title": null, "side": "prospect", "role": "unknown"}, "confidence": 0.5, "quote": "That's what we need for the districts."},
+      {"value": {"name": "Lukas", "title": "Product team", "side": "prospect", "role": "influencer"}, "confidence": 0.5, "quote": "That's Lukas from our product team"}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": null,
+      "decision_criteria": {"value": "Parental consent and per-school DPA handling for minors' data", "confidence": 0.6, "quote": "That's what we need for the districts."},
+      "decision_process": null,
+      "paper_process": null,
+      "identified_pain": {"value": "Edtech GDPR guidance and unchecked school DPAs; SOC 2 for US expansion", "confidence": 0.75, "quote": "we sign everything without really checking"},
+      "champion": null
+    },
+    "objections": [
+      {"value": {"category": "timing", "summary": "Doubt that the US districts' SOC 2 deadline is real"}, "confidence": 0.85, "quote": "But I'm honestly not sure that deadline is real."}
+    ],
+    "competitors": [],
+    "next_steps": [
+      {"value": {"action": "Send summary and two time options for next week to continue (SOC 2 part)", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-18"}, "confidence": 0.9, "quote": "I'll send two options for next week by tomorrow."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "demo", "rationale": "Demo in progress, cut short; continuation next week"},
+      "confidence": 0.85,
+      "quote": "Thanks for joining the demo."
+    }
+  }
+}

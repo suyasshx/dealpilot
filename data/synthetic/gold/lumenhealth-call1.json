@@ -1,0 +1,51 @@
+{
+  "source": "data/synthetic/transcripts/lumenhealth-call1.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-17. Prospect declined to give a budget, so budget is null. Lena's concern about spreadsheets is about the consultancy, not us, so no objection is recorded.",
+  "insights": {
+    "pain_points": [
+      {"value": "First US hospital contract blocked without a SOC 2 report", "confidence": 0.95, "quote": "no SOC 2 report, no contract"},
+      {"value": "GDPR records of processing out of date", "confidence": 0.9, "quote": "The records of processing are from two years ago"},
+      {"value": "Access reviews take a long time", "confidence": 0.8, "quote": "Those take us forever."},
+      {"value": "Wants SOC 2 and GDPR in one place, not separate projects", "confidence": 0.8, "quote": "One place for both would be ideal."}
+    ],
+    "frameworks": [
+      {"value": "soc2", "confidence": 1.0, "quote": "no SOC 2 report, no contract"},
+      {"value": "gdpr", "confidence": 0.8, "quote": "we don't want to do SOC 2 and then a separate GDPR project"}
+    ],
+    "compelling_event": {
+      "value": {"description": "US hospital network contract requires SOC 2 Type I to sign, targeted Q1 before their April budget year", "deadline": "2027-03-31", "deadline_text": "Q1"},
+      "confidence": 0.8,
+      "quote": "They said Q1. Ideally before their budget year starts in April."
+    },
+    "budget": null,
+    "stakeholders": [
+      {"value": {"name": "Mikkel Brenner", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.85, "quote": "Me and our CEO."},
+      {"value": {"name": "Lena Garcia", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.8, "quote": "Lena has a veto on anything technical."}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "Mikkel Brenner together with the (unnamed) CEO", "confidence": 0.6, "quote": "Me and our CEO."},
+      "decision_criteria": {"value": "AWS and GitHub integrations, access reviews, SOC 2 + GDPR in one place", "confidence": 0.85, "quote": "Integrations with AWS and GitHub"},
+      "decision_process": {"value": "Mikkel and CEO decide; Lena holds a technical veto", "confidence": 0.85, "quote": "Me and our CEO. Lena has a veto on anything technical."},
+      "paper_process": null,
+      "identified_pain": {"value": "SOC 2 is a hard gate on the first US contract", "confidence": 0.9, "quote": "no SOC 2 report, no contract"},
+      "champion": null
+    },
+    "objections": [],
+    "competitors": [
+      {"value": "Meyer and Partner Consulting", "confidence": 0.95, "quote": "We're already talking to a consultancy, Meyer and Partner Consulting."}
+    ],
+    "next_steps": [
+      {"value": {"action": "Technical demo on AWS, GitHub and access reviews with solutions engineer, Tuesday 24 Nov at 16:00", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-11-24"}, "confidence": 0.95, "quote": "How about Tuesday the twenty-fourth at four?"},
+      {"value": {"action": "Send one-pager on a Type I to Type II plan", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-11-24"}, "confidence": 0.8, "quote": "Before that I'll send you a one-pager"},
+      {"value": {"action": "Send the hospital's security requirements", "owner_name": "Mikkel Brenner", "owner_side": "prospect", "due_date": "2026-11-20"}, "confidence": 0.8, "quote": "I'll send it this week."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "discovery", "rationale": "Discovery call; technical demo scheduled next"},
+      "confidence": 0.8,
+      "quote": "I'd suggest a technical demo focused on AWS, GitHub and access reviews"
+    }
+  }
+}

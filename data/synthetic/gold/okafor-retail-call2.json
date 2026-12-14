@@ -1,0 +1,55 @@
+{
+  "source": "data/synthetic/transcripts/okafor-retail-call2.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-26. Prospect would not share numbers, so budget is null. 'Speaker 3' is Niamh (marketing, app owner).",
+  "insights": {
+    "pain_points": [
+      {"value": "Regulator guidance letter on loyalty programmes with sample inspections in H1", "confidence": 0.9, "quote": "they'll do sample inspections in the first half of next year"},
+      {"value": "Needs DPIA, consent records and processing records before app launch", "confidence": 0.9, "quote": "we want the DPIA, the consent records and the processing records in order"},
+      {"value": "Consent collected at tills in 120 stores", "confidence": 0.7, "quote": "the staff collect customer emails at the till"}
+    ],
+    "frameworks": [
+      {"value": "gdpr", "confidence": 0.95, "quote": "the DPIA, the consent records and the processing records"}
+    ],
+    "compelling_event": {
+      "value": {"description": "Loyalty app go-live with regulator inspections expected in H1 2027", "deadline": "2027-04-01", "deadline_text": "the first of April"},
+      "confidence": 0.9,
+      "quote": "before the app goes live on the first of April"
+    },
+    "budget": null,
+    "stakeholders": [
+      {"value": {"name": "Katrin Costa", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.7, "quote": "I still need a better number for the board, eh, for my CFO."},
+      {"value": {"name": "CFO (unnamed)", "title": "CFO", "side": "prospect", "role": "economic_buyer"}, "confidence": 0.7, "quote": "My CFO wants a decision before Christmas."},
+      {"value": {"name": "Niamh", "title": "Marketing, loyalty app owner", "side": "prospect", "role": "influencer"}, "confidence": 0.7, "quote": "That's Niamh, she owns the app."},
+      {"value": {"name": "Henrik Lenz", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.6, "quote": "We'd need to check if they have an API."},
+      {"value": {"name": "Daniel Kovacs", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.6, "quote": "Can I ask about the store side?"}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "The CFO, who wants a decision before Christmas", "confidence": 0.7, "quote": "My CFO wants a decision before Christmas."},
+      "decision_criteria": {"value": "Price vs. Certivo, like-for-like scope incl. DPIA work, POS consent integration, retail references", "confidence": 0.8, "quote": "show me why it's worth more"},
+      "decision_process": {"value": "Revised proposal, then decision call on 3 Dec; CFO decides before Christmas", "confidence": 0.85, "quote": "let's have a call on Thursday the third to decide"},
+      "paper_process": null,
+      "identified_pain": {"value": "Regulator scrutiny of loyalty-app profiling and consent", "confidence": 0.85, "quote": "they'll do sample inspections in the first half of next year"},
+      "champion": null
+    },
+    "objections": [
+      {"value": {"category": "price", "summary": "Certivo quoted quite a bit less"}, "confidence": 0.95, "quote": "they quoted less. Quite a bit less."},
+      {"value": {"category": "features", "summary": "POS vendor may not have an API for till consent records"}, "confidence": 0.55, "quote": "Our POS is, eh, from a small vendor."}
+    ],
+    "competitors": [
+      {"value": "Certivo", "confidence": 0.95, "quote": "we got a quote from Certivo yesterday"}
+    ],
+    "next_steps": [
+      {"value": {"action": "Send revised proposal with full and lighter options plus two retail references", "owner_name": "Sofia Marino", "owner_side": "us", "due_date": "2026-12-01"}, "confidence": 0.95, "quote": "I'll send a revised proposal by Tuesday the first of December"},
+      {"value": {"action": "Ask the POS vendor about an API", "owner_name": "Henrik Lenz", "owner_side": "prospect", "due_date": "2026-11-27"}, "confidence": 0.8, "quote": "I'll ask them this week."},
+      {"value": {"action": "Decision call, Thursday 3 Dec at 10:00", "owner_name": "Sofia Marino", "owner_side": "us", "due_date": "2026-12-03"}, "confidence": 0.9, "quote": "Thursday the third, I'll send an invite for ten o'clock."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "proposal", "rationale": "Proposal review with price pushback; revised proposal and decision call next"},
+      "confidence": 0.75,
+      "quote": "The goal today is to go through the proposal and your questions."
+    }
+  }
+}

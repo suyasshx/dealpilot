@@ -1,0 +1,59 @@
+{
+  "source": "data/synthetic/transcripts/fjord-energy-call2.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-24. NIS2 is not in the framework enum; ISO 27001 is the framework. Unlabelled 'Speaker 3' is Ole from procurement.",
+  "insights": {
+    "pain_points": [
+      {"value": "Grid-operator customer passes NIS2 supply-chain obligations down to suppliers", "confidence": 0.9, "quote": "your grid operator customer is passing down their NIS2 obligations"},
+      {"value": "Incumbent consultant proposed 80 consulting days and no tool", "confidence": 0.8, "quote": "they proposed eighty consulting days to close the gaps"}
+    ],
+    "frameworks": [
+      {"value": "iso27001", "confidence": 0.95, "quote": "they require their suppliers to show an ISO 27001 aligned ISMS"}
+    ],
+    "compelling_event": {
+      "value": {"description": "Grid operator's first supplier security assessment; ISO 27001-aligned ISMS required by end of 2027", "deadline": "2027-09-30", "deadline_text": "in September"},
+      "confidence": 0.8,
+      "quote": "The letter says the first supplier assessment is in September."
+    },
+    "budget": {
+      "value": {"min_eur": 35000, "max_eur": 45000, "notes": "Planned for this project; our year-one offer is EUR 42k"},
+      "confidence": 0.95,
+      "quote": "We planned between thirty-five and forty-five thousand euros for this."
+    },
+    "stakeholders": [
+      {"value": {"name": "Sandra Kessler", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.8, "quote": "That's the argument I'll make to the fund."},
+      {"value": {"name": "Fund investment committee", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.85, "quote": "Anything that's a new multi-year contract goes to their investment committee."},
+      {"value": {"name": "Ole", "title": "Procurement", "side": "prospect", "role": "influencer"}, "confidence": 0.75, "quote": "Ole will handle the contract later."},
+      {"value": {"name": "Mikkel Lindgren", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.7, "quote": "My only question is the OT side."},
+      {"value": {"name": "Chiara Jensen", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.55, "quote": "The gap analysis was good."}
+    ],
+    "meddpicc": {
+      "metrics": {"value": "Cheaper than 80 consulting days; three-year cost comparison requested", "confidence": 0.6, "quote": "Their approach versus yours, cost over three years."},
+      "economic_buyer": {"value": "The owning Nordic infrastructure fund's investment committee", "confidence": 0.85, "quote": "Anything that's a new multi-year contract goes to their investment committee."},
+      "decision_criteria": {"value": "Cost vs. extending Meyer and Partner; a tool at the end; remote-access controls", "confidence": 0.65, "quote": "That's more expensive than your package, and there's no tool at the end."},
+      "decision_process": {"value": "Investment committee meets 9 Dec; Sandra presents a one-page comparison", "confidence": 0.85, "quote": "They meet on the ninth of December."},
+      "paper_process": {"value": "Ole (procurement) handles the contract; needs standard contract and DPA", "confidence": 0.85, "quote": "I need your standard contract and the data processing agreement"},
+      "identified_pain": {"value": "NIS2 supply-chain requirement from the grid-operator customer", "confidence": 0.85, "quote": "your grid operator customer is passing down their NIS2 obligations"},
+      "champion": {"value": "Sandra Kessler will argue for us to the fund", "confidence": 0.8, "quote": "That's the argument I'll make to the fund."}
+    },
+    "objections": [
+      {"value": {"category": "authority", "summary": "Sandra cannot sign; fund investment committee must approve"}, "confidence": 0.9, "quote": "But I cannot sign this myself."},
+      {"value": {"category": "competitor", "summary": "Committee will ask why not extend Meyer and Partner"}, "confidence": 0.85, "quote": "they'll ask why we don't just extend Meyer and Partner"}
+    ],
+    "competitors": [
+      {"value": "Meyer and Partner", "confidence": 0.9, "quote": "why we don't just extend Meyer and Partner"}
+    ],
+    "next_steps": [
+      {"value": {"action": "Send one-page comparison vs. Meyer and Partner, three-year cost", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-12-02"}, "confidence": 0.95, "quote": "I'll send you the one-pager by Wednesday the second of December"},
+      {"value": {"action": "Send remote-access controls to Mikkel", "owner_name": "Lea Fischer", "owner_side": "us", "due_date": "2026-11-25"}, "confidence": 0.9, "quote": "I'll send them tomorrow."},
+      {"value": {"action": "Send standard contract and DPA to Ole", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-24"}, "confidence": 0.9, "quote": "Ole, I'll send both today."},
+      {"value": {"action": "Follow-up call after the investment committee", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-12-10"}, "confidence": 0.8, "quote": "The tenth in the afternoon, yes."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "proposal", "rationale": "Proposal walkthrough; price within budget, awaiting committee approval"},
+      "confidence": 0.85,
+      "quote": "Today we wanted to go through the proposal we sent on Friday."
+    }
+  }
+}

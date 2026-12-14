@@ -30,7 +30,7 @@ from dealpilot.db.models import Base
 from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.runner import Worker
 from tests.conftest import REPO_ROOT, make_settings
-from tests.fakes import FakeLlm
+from tests.fakes import FakeLlm, FakeSlack
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -99,8 +99,15 @@ def sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 
 
 @pytest.fixture
-async def client(settings: Settings, engine: AsyncEngine) -> AsyncIterator[AsyncClient]:
-    app = create_app(settings)
+def fake_slack() -> FakeSlack:
+    return FakeSlack()
+
+
+@pytest.fixture
+async def client(
+    settings: Settings, engine: AsyncEngine, fake_slack: FakeSlack
+) -> AsyncIterator[AsyncClient]:
+    app = create_app(settings, slack=fake_slack)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         yield client
     await app.state.engine.dispose()
@@ -114,6 +121,11 @@ def fake_llm() -> FakeLlm:
 
 @pytest.fixture
 def worker(
-    sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, fake_llm: FakeLlm
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    fake_llm: FakeLlm,
+    fake_slack: FakeSlack,
 ) -> Worker:
-    return Worker(sessionmaker, settings, build_handlers(fake_llm), worker_id="test-worker")
+    return Worker(
+        sessionmaker, settings, build_handlers(fake_llm, fake_slack), worker_id="test-worker"
+    )

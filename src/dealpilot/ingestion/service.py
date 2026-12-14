@@ -24,7 +24,7 @@ class StoreResult:
     duplicate: bool
 
 
-async def store_event(
+async def insert_raw_event(
     session: AsyncSession,
     *,
     source: str,
@@ -32,8 +32,12 @@ async def store_event(
     body: bytes,
     headers: dict[str, Any],
     correlation_id: str,
-    max_attempts: int,
 ) -> StoreResult:
+    """Insert once per (source, idempotency_key), inside the caller's transaction.
+
+    A duplicate returns the original event (duplicate=True); the same key with a different
+    body raises IdempotencyKeyReused. Does not commit.
+    """
     digest = hashlib.sha256(body).hexdigest()
     event_id = uuid.uuid4()
 
@@ -53,27 +57,55 @@ async def store_event(
         .on_conflict_do_nothing(index_elements=["source", "idempotency_key"])
         .returning(RawEvent.id)
     )
-    if inserted.scalar_one_or_none() is None:
-        existing = (
-            await session.execute(
-                select(RawEvent.id, RawEvent.body_sha256).where(
-                    RawEvent.source == source, RawEvent.idempotency_key == idempotency_key
-                )
+    if inserted.scalar_one_or_none() is not None:
+        return StoreResult(event_id=event_id, duplicate=False)
+    existing = (
+        await session.execute(
+            select(RawEvent.id, RawEvent.body_sha256).where(
+                RawEvent.source == source, RawEvent.idempotency_key == idempotency_key
             )
-        ).one()
+        )
+    ).one()
+    if existing.body_sha256 != digest:
+        raise IdempotencyKeyReused(idempotency_key)
+    return StoreResult(event_id=existing.id, duplicate=True)
+
+
+async def store_event(
+    session: AsyncSession,
+    *,
+    source: str,
+    idempotency_key: str,
+    body: bytes,
+    headers: dict[str, Any],
+    correlation_id: str,
+    max_attempts: int,
+) -> StoreResult:
+    """Store a webhook and queue its processing, atomically, then commit."""
+    try:
+        result = await insert_raw_event(
+            session,
+            source=source,
+            idempotency_key=idempotency_key,
+            body=body,
+            headers=headers,
+            correlation_id=correlation_id,
+        )
+    except IdempotencyKeyReused:
         await session.rollback()
-        if existing.body_sha256 != digest:
-            raise IdempotencyKeyReused(idempotency_key)
-        return StoreResult(event_id=existing.id, duplicate=True)
+        raise
+    if result.duplicate:
+        await session.rollback()
+        return result
 
     # Same transaction as the raw event: either both exist or neither does.
     await enqueue(
         session,
         kind=PROCESS_RAW_EVENT,
-        payload={"raw_event_id": str(event_id)},
+        payload={"raw_event_id": str(result.event_id)},
         correlation_id=correlation_id,
         max_attempts=max_attempts,
-        dedupe_key=f"{PROCESS_RAW_EVENT}:{event_id}",
+        dedupe_key=f"{PROCESS_RAW_EVENT}:{result.event_id}",
     )
     await session.commit()
-    return StoreResult(event_id=event_id, duplicate=False)
+    return result

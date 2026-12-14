@@ -71,11 +71,31 @@ class Settings(BaseSettings):
     # Server-side fallback model on a refusal, where the model offers one (Haiku 5.5 doesn't).
     extraction_refusal_fallback: bool = True
 
+    # Change proposals (M3). Low-risk changes (filling an empty field, adding to a set) at or
+    # above this confidence are applied without asking; everything else goes to a human.
+    auto_apply_enabled: bool = True
+    auto_apply_min_confidence: float = 0.85
+
+    # Slack (M3). Without a bot token, review requests are only logged; decisions can still
+    # be made with `dealpilot review` (which sends signed Slack payloads to our endpoint).
+    slack_bot_token: SecretStr | None = None
+    slack_signing_secret: SecretStr | None = None
+    slack_api_base_url: str = "https://slack.com/api"
+    # Where reviews go when the deal owner has no linked Slack user.
+    slack_default_channel: str | None = None
+    # May decide any deal's changes (besides the deal owner).
+    slack_admin_user_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    slack_timestamp_tolerance_seconds: int = 300
+
     # Used by the simulator CLI to know where to send webhooks.
     api_base_url: str = "http://localhost:8000"
 
     @field_validator(
-        "calls_webhook_secrets", "emails_webhook_secrets", "internal_email_domains", mode="before"
+        "calls_webhook_secrets",
+        "emails_webhook_secrets",
+        "internal_email_domains",
+        "slack_admin_user_ids",
+        mode="before",
     )
     @classmethod
     def _csv(cls, value: object) -> object:
@@ -91,11 +111,17 @@ class Settings(BaseSettings):
         """The model name to send to the active provider."""
         return self.ollama_model if self.llm_provider == "ollama" else self.extraction_model
 
-    @field_validator("anthropic_api_key", mode="before")
+    @field_validator(
+        "anthropic_api_key",
+        "slack_bot_token",
+        "slack_signing_secret",
+        "slack_default_channel",
+        mode="before",
+    )
     @classmethod
     def _empty_key_is_unset(cls, value: object) -> object:
-        # "ANTHROPIC_API_KEY=" in .env means "not set" (use the SDK's own lookup), not a key
-        # that is the empty string and fails every call.
+        # "KEY=" in .env means "not set", not a secret that is the empty string (which would
+        # fail every call, or worse, make an empty signing secret "valid").
         return None if isinstance(value, str) and not value.strip() else value
 
 
