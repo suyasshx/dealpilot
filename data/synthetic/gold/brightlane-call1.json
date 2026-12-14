@@ -1,0 +1,57 @@
+{
+  "source": "data/synthetic/transcripts/brightlane-call1.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-17. No hard date on the compelling event, so deadline is null.",
+  "insights": {
+    "pain_points": [
+      {"value": "Lost three late-stage deals for lack of a SOC 2 report", "confidence": 0.95, "quote": "in the last six months we lost, I think, three deals in the final stage"},
+      {"value": "Two more deals are stuck in procurement", "confidence": 0.9, "quote": "Three deals, and two more are stuck right now in procurement."},
+      {"value": "Cannot answer security questionnaires well enough", "confidence": 0.85, "quote": "we couldn't answer the security questionnaire well enough"}
+    ],
+    "frameworks": [
+      {"value": "soc2", "confidence": 1.0, "quote": "do you have a SOC 2 report?"}
+    ],
+    "compelling_event": {
+      "value": {"description": "SOC 2 Type I would unblock two deals stuck in procurement", "deadline": null, "deadline_text": null},
+      "confidence": 0.75,
+      "quote": "a Type I to start would already unblock the two deals that are stuck"
+    },
+    "budget": {
+      "value": {"min_eur": 15000, "max_eur": 25000, "notes": "First year, platform and support only; auditor is a separate budget"},
+      "confidence": 0.95,
+      "quote": "Between fifteen and twenty-five thousand euros for the first year."
+    },
+    "stakeholders": [
+      {"value": {"name": "Kees", "title": "CEO", "side": "prospect", "role": "economic_buyer"}, "confidence": 0.9, "quote": "I decide on the tool. Kees signs the contract."},
+      {"value": {"name": "Priya Rossi", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.9, "quote": "I decide on the tool."},
+      {"value": {"name": "Jakub Schulz", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.8, "quote": "Jakub runs the project."}
+    ],
+    "meddpicc": {
+      "metrics": {"value": "Three lost deals worth ~EUR 400k annual revenue", "confidence": 0.9, "quote": "The three we lost were together around four hundred thousand euros in annual revenue."},
+      "economic_buyer": {"value": "Kees, CEO, signs the contract", "confidence": 0.9, "quote": "Kees signs the contract."},
+      "decision_criteria": {"value": "Reporting depth, price, and Azure integrations", "confidence": 0.6, "quote": "We're on Azure, not AWS."},
+      "decision_process": {"value": "Priya picks the tool, Kees signs, Jakub runs the project", "confidence": 0.9, "quote": "I decide on the tool. Kees signs the contract. Jakub runs the project."},
+      "paper_process": null,
+      "identified_pain": {"value": "Deals lost and stuck because there is no SOC 2 report", "confidence": 0.9, "quote": "we couldn't answer the security questionnaire well enough"},
+      "champion": null
+    },
+    "objections": [
+      {"value": {"category": "timing", "summary": "Team busy with a release and January conference; heavy work only from February"}, "confidence": 0.85, "quote": "realistically the team has time from February"},
+      {"value": {"category": "competitor", "summary": "Secura Suite's price was good"}, "confidence": 0.6, "quote": "But the price was good."}
+    ],
+    "competitors": [
+      {"value": "Secura Suite", "confidence": 0.95, "quote": "We had a demo with Secura Suite last week."}
+    ],
+    "next_steps": [
+      {"value": {"action": "Send proposal in the budget range plus two analytics-company references", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-20"}, "confidence": 0.95, "quote": "I'll send you a proposal in that range by Friday the twentieth"},
+      {"value": {"action": "Demo for Jakub on evidence collection, Thursday 26 Nov at 10:00", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-26"}, "confidence": 0.95, "quote": "Thursday the twenty-sixth, ten o'clock. I'll send the invite."},
+      {"value": {"action": "Send list of integrations (Azure)", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-11-20"}, "confidence": 0.8, "quote": "I'll put it in the proposal email."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "discovery", "rationale": "First discovery call; proposal and demo scheduled"},
+      "confidence": 0.75,
+      "quote": "Jonas Weber: Okay, here's my suggestion."
+    }
+  }
+}
