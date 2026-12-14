@@ -262,7 +262,14 @@ async def decide(
             aggregate_key=f"deal:{deal.id}",
             event_type="set_deal_property",
             proposed_change_id=change.id,
-            payload={"deal_id": str(deal.id), "field": change.field, "value": final},
+            # "old" is what the CRM should still hold when this is delivered; the relay
+            # writes only if it does (a guarded write, ADR-007).
+            payload={
+                "deal_id": str(deal.id),
+                "field": change.field,
+                "old": current,
+                "value": final,
+            },
             correlation_id=correlation_id_var.get() or "",
         )
     )
