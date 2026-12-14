@@ -1,0 +1,96 @@
+{
+  "uid": "dealpilot_webhooks",
+  "type": "webhooks",
+  "config": {
+    "settings": {
+      "targetUrl": "https://YOUR-TUNNEL.trycloudflare.com/webhooks/hubspot",
+      "maxConcurrentRequests": 10
+    },
+    "subscriptions": {
+      "crmObjects": [],
+      "legacyCrmObjects": [
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealstage",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_frameworks",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_compelling_event",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_compelling_event_date",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_budget_min_eur",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_budget_max_eur",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "hs_next_step",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_next_step_date",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_competitors",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_metrics",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_economic_buyer",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_decision_criteria",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_decision_process",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_paper_process",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_identified_pain",
+          "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "dealpilot_champion",
+          "active": true
+        }
+      ],
+      "hubEvents": []
+    }
+  }
+}
