@@ -1,0 +1,126 @@
+"""Delivering one outbox event to HubSpot.
+
+The relay delivers at least once: a crash after HubSpot accepted a write but before the event
+was marked delivered means the same event is sent again. So every step here is idempotent:
+
+- Creating: the company and the deal are upserted by their unique dealpilot_* id, so a second
+  attempt updates the record the first one created. The association is a PUT.
+- Writing a property: a guarded write. HubSpot has no conditional update (no If-Match), so we
+  read the property first and compare it with the value the approval was based on:
+      HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
+      HubSpot holds the old value  -> write the new value
+      HubSpot holds anything else  -> someone changed it in HubSpot after the approval:
+                                      conflict, nothing overwritten
+  M3's stale guard (changes/service.py) does the same against our own copy of the deal.
+  What's left is the gap between the read and the write, milliseconds wide.
+
+No database access here: the relay loads a Target before any HTTP call and stores the
+result after, so no transaction stays open while HubSpot answers.
+"""
+
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from dealpilot.changes.fields import Json
+from dealpilot.db.models import Account, Deal
+from dealpilot.hubspot.client import CrmClient, CrmPermanentError
+from dealpilot.hubspot.mapping import (
+    DEAL_FIELDS,
+    company_properties,
+    deal_properties,
+    from_hubspot,
+    same,
+    to_hubspot,
+)
+
+
+@dataclass(frozen=True)
+class Target:
+    """What a delivery needs from the database, loaded before any HTTP call."""
+
+    deal: Deal
+    account: Account
+    # For each field with changes still waiting in the outbox: its value before the first of
+    # them. A deal created now gets these values, and the queued changes then apply on top,
+    # in order, each one finding exactly the value it expects.
+    before_queue: dict[str, Json] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Delivery:
+    outcome: Literal["ok", "conflict"]
+    hubspot_deal_id: str
+    hubspot_company_id: str | None
+    property: str | None = None
+    detail: dict[str, Any] = field(default_factory=dict)
+
+
+async def deliver(
+    crm: CrmClient, event_type: str, payload: dict[str, Any], target: Target
+) -> Delivery:
+    deal_id, company_id, created = await ensure_deal(crm, target)
+    if event_type == "upsert_deal":
+        return Delivery("ok", deal_id, company_id, detail={"created": created})
+    if event_type != "set_deal_property":
+        raise CrmPermanentError(f"unknown outbox event type {event_type!r}")
+    return await _guarded_write(crm, deal_id, company_id, payload, created)
+
+
+async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, bool]:
+    """The deal's HubSpot id, creating the deal (and its company) the first time.
+
+    Returns (deal id, company id, created). A deal that was linked once is never created
+    again, even if it has since disappeared from HubSpot: someone deleted or merged it there,
+    and recreating it would undo their decision.
+    """
+    deal, account = target.deal, target.account
+    if deal.hubspot_deal_id is not None:
+        return deal.hubspot_deal_id, account.hubspot_company_id, False
+    company_id = account.hubspot_company_id
+    if company_id is None:
+        company = await crm.upsert_company(str(account.id), company_properties(account))
+        company_id = company.id
+    record = await crm.upsert_deal(str(deal.id), deal_properties(deal, target.before_queue))
+    await crm.associate_deal_with_company(record.id, company_id)
+    return record.id, company_id, True
+
+
+async def _guarded_write(
+    crm: CrmClient,
+    deal_id: str,
+    company_id: str | None,
+    payload: dict[str, Any],
+    created: bool,
+) -> Delivery:
+    name = payload["field"]
+    prop = DEAL_FIELDS[name].property
+    old, new = payload["old"], payload["value"]
+
+    record = await crm.get_deal(deal_id, [prop])
+    if record is None:
+        raise CrmPermanentError(
+            f"HubSpot deal {deal_id} no longer exists (deleted or merged); not recreating it",
+            status=404,
+        )
+    raw = record.properties.get(prop)
+    try:
+        current = from_hubspot(name, raw)
+    except ValueError:
+        current = raw  # a value DealPilot can't even represent: certainly not ours
+        readable = False
+    else:
+        readable = True
+
+    detail: dict[str, Any] = {"field": name, "created": created}
+    if readable and same(name, current, new):
+        return Delivery("ok", deal_id, company_id, prop, {**detail, "already_applied": True})
+    if readable and same(name, current, old):
+        await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
+        return Delivery("ok", deal_id, company_id, prop, {**detail, "written": True})
+    return Delivery(
+        "conflict",
+        deal_id,
+        company_id,
+        prop,
+        {**detail, "expected": old, "hubspot": raw, "ours": new},
+    )

@@ -1,10 +1,21 @@
 import json
-from typing import Any
+import uuid
+from datetime import timedelta
+from typing import TYPE_CHECKING, Any
 
 from httpx import AsyncClient, Response
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from dealpilot.cli.simulate import signed_headers
+from dealpilot.db.models import Account, CrmSyncLog, Deal, OutboxEvent
 from tests.conftest import CALLS_SECRET, EMAILS_SECRET, FIXTURES_DIR
+
+if TYPE_CHECKING:
+    from dealpilot.outbox.relay import OutboxRelay
+    from tests.fakes import FakeCrm
+
+Sessions = async_sessionmaker[AsyncSession]
 
 
 def fixture_payload(name: str) -> dict[str, Any]:
@@ -72,3 +83,106 @@ async def slack_post(
         SIGNATURE_HEADER: sign(secret or SLACK_SECRET, ts, body),
     }
     return await client.post("/slack/interactions", content=body, headers=headers)
+
+
+# --- outbox / HubSpot -------------------------------------------------------------------
+
+
+async def drain_relay(relay: "OutboxRelay") -> None:
+    while await relay.run_once():
+        pass
+
+
+async def make_deal(sessions: "Sessions", name: str = "Brandt", **fields: Any) -> uuid.UUID:
+    """An account with one deal, not yet in HubSpot."""
+    async with sessions() as s, s.begin():
+        account = Account(
+            name=f"{name} GmbH", domain=f"{name.lower()}-{uuid.uuid4().hex[:6]}.example"
+        )
+        s.add(account)
+        await s.flush()
+        deal = Deal(account_id=account.id, name=f"{name} - ISO27001", **fields)
+        s.add(deal)
+        await s.flush()
+        return deal.id
+
+
+async def queue_upsert(sessions: "Sessions", deal_id: uuid.UUID) -> uuid.UUID:
+    async with sessions() as s, s.begin():
+        event = OutboxEvent(
+            aggregate_key=f"deal:{deal_id}",
+            event_type="upsert_deal",
+            payload={"deal_id": str(deal_id)},
+            correlation_id="test-corr",
+        )
+        s.add(event)
+        await s.flush()
+        return event.id
+
+
+async def queue_change(
+    sessions: "Sessions", deal_id: uuid.UUID, field: str, old: Any, new: Any
+) -> uuid.UUID:
+    """What decide() does for an approved change: set the field, add the outbox event."""
+    from dealpilot.changes.fields import FIELDS
+
+    async with sessions() as s, s.begin():
+        deal = await s.get(Deal, deal_id)
+        assert deal is not None
+        setattr(deal, field, FIELDS[field].from_json(new))
+        event = OutboxEvent(
+            aggregate_key=f"deal:{deal_id}",
+            event_type="set_deal_property",
+            payload={"deal_id": str(deal_id), "field": field, "old": old, "value": new},
+            correlation_id="test-corr",
+        )
+        s.add(event)
+        await s.flush()
+        return event.id
+
+
+async def link(
+    sessions: "Sessions", relay: "OutboxRelay", crm: "FakeCrm", deal_id: uuid.UUID
+) -> str:
+    """Create the deal in (fake) HubSpot through the outbox; returns its HubSpot id."""
+    await queue_upsert(sessions, deal_id)
+    await drain_relay(relay)
+    crm.writes.clear()
+    async with sessions() as s:
+        deal = await s.get(Deal, deal_id)
+    assert deal is not None
+    assert deal.hubspot_deal_id is not None
+    return deal.hubspot_deal_id
+
+
+async def outbox_events(sessions: "Sessions") -> list[OutboxEvent]:
+    async with sessions() as s:
+        return list((await s.execute(select(OutboxEvent).order_by(OutboxEvent.seq))).scalars())
+
+
+async def sync_rows(sessions: "Sessions", direction: str = "out") -> list[CrmSyncLog]:
+    async with sessions() as s:
+        rows = await s.execute(
+            select(CrmSyncLog).where(CrmSyncLog.direction == direction).order_by(CrmSyncLog.id)
+        )
+        return list(rows.scalars())
+
+
+async def make_due(sessions: "Sessions") -> None:
+    """Skip the wait before the next attempt."""
+    async with sessions() as s, s.begin():
+        await s.execute(
+            update(OutboxEvent)
+            .where(OutboxEvent.status == "pending")
+            .values(next_attempt_at=func.now())
+        )
+
+
+async def expire_leases(sessions: "Sessions") -> None:
+    """As if the relay holding them had died a while ago."""
+    async with sessions() as s, s.begin():
+        await s.execute(
+            update(OutboxEvent)
+            .where(OutboxEvent.status == "in_flight")
+            .values(lease_until=func.now() - timedelta(seconds=1))
+        )
