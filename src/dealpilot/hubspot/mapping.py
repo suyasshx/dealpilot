@@ -17,6 +17,7 @@ How each kind is written:
 - stage  a stage id of HubSpot's default pipeline, by position (STAGE_IDS)
 """
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -220,14 +221,20 @@ def same(field: str, a: Json, b: Json) -> bool:
     return bool(a == b)
 
 
-def deal_properties(deal: Deal) -> dict[str, str]:
+def deal_properties(deal: Deal, as_of: Mapping[str, Json] | None = None) -> dict[str, str]:
     """Everything we send when creating the deal in HubSpot: identity, name, pipeline and
-    every mapped field that has a value (the deal as DealPilot holds it right now)."""
+    every mapped field that has a value.
+
+    as_of overrides fields with the value they had before changes still waiting in the outbox
+    (hubspot/sync.py), so those changes then apply on top, in order.
+    """
     props = {DEAL_ID_PROPERTY: str(deal.id), "dealname": deal.name, "pipeline": PIPELINE}
     if deal.amount_cents is not None:
         props["amount"] = f"{Decimal(deal.amount_cents) / 100:.2f}"
+    as_of = as_of or {}
     for name, mapping in DEAL_FIELDS.items():
-        value = to_hubspot(name, FIELDS[name].to_json(getattr(deal, name)))
+        current = as_of[name] if name in as_of else FIELDS[name].to_json(getattr(deal, name))
+        value = to_hubspot(name, current)
         if value:
             props[mapping.property] = value
     return props
