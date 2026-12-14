@@ -1,0 +1,58 @@
+{
+  "source": "data/synthetic/transcripts/kessler-praezision-call2.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-30. Call cut short by a fire alarm test; workflow and pricing not covered.",
+  "insights": {
+    "pain_points": [
+      {"value": "Not on the OEM supplier list without a TISAX AL3 label", "confidence": 0.95, "quote": "Without the label we're simply not on the supplier list."},
+      {"value": "Concern about putting prototype-protection evidence into a third-party tool", "confidence": 0.75, "quote": "If you get hacked, we have a, how do you say, a bigger problem than before."}
+    ],
+    "frameworks": [
+      {"value": "tisax", "confidence": 1.0, "quote": "the OEM wants a TISAX label at assessment level three"}
+    ],
+    "compelling_event": {
+      "value": {"description": "OEM requires TISAX AL3 label before April nomination for the new platform", "deadline": "2027-03-31", "deadline_text": "end of March"},
+      "confidence": 0.9,
+      "quote": "The OEM said the label has to be there before the nomination in, um, April. So end of March, yes."
+    },
+    "budget": {
+      "value": {"min_eur": null, "max_eur": 30000, "notes": "Around EUR 30k first year, Tobias's own approval limit; more goes to the owners"},
+      "confidence": 0.85,
+      "quote": "Around thirty thousand euros for the first year, yes, that's what I can approve myself."
+    },
+    "stakeholders": [
+      {"value": {"name": "Tobias De Vries", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.8, "quote": "that's what I can approve myself"},
+      {"value": {"name": "Matteo Nieminen", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.7, "quote": "Can I start with hosting?"},
+      {"value": {"name": "Matteo Byrne", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.6, "quote": "the other tool we looked at, AuditFlow"}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "Tobias De Vries up to ~EUR 30k; owners above that", "confidence": 0.85, "quote": "If it's more, it goes to our owners."},
+      "decision_criteria": {"value": "EU hosting, vendor's own security, prototype protection coverage, no duplication of ISO 9001/IATF", "confidence": 0.75, "quote": "Where is the data, physically?"},
+      "decision_process": {"value": "Works council and IT review hosting/security; Tobias approves up to ~EUR 30k", "confidence": 0.6, "quote": "that's the first thing our works council and our IT will ask"},
+      "paper_process": null,
+      "identified_pain": {"value": "Excluded from OEM supplier list without TISAX AL3", "confidence": 0.9, "quote": "Without the label we're simply not on the supplier list."},
+      "champion": null
+    },
+    "objections": [
+      {"value": {"category": "security", "summary": "Worried about our own security holding their prototype evidence"}, "confidence": 0.85, "quote": "If you get hacked, we have a, how do you say, a bigger problem than before."},
+      {"value": {"category": "price", "summary": "Does not want to pay for quality management they already have (ISO 9001, IATF)"}, "confidence": 0.75, "quote": "I don't want to pay for something we already have."},
+      {"value": {"category": "competitor", "summary": "AuditFlow also claims TISAX coverage"}, "confidence": 0.75, "quote": "they said they also cover TISAX. What's the difference?"}
+    ],
+    "competitors": [
+      {"value": "AuditFlow", "confidence": 0.95, "quote": "And the other tool we looked at, AuditFlow"}
+    ],
+    "next_steps": [
+      {"value": {"action": "Send security pack including pen test summary", "owner_name": "Sofia Marino", "owner_side": "us", "due_date": "2026-11-30"}, "confidence": 0.9, "quote": "I'll send the security pack today"},
+      {"value": {"action": "Propose two slots next week for assessment workflow and pricing", "owner_name": "Sofia Marino", "owner_side": "us", "due_date": null}, "confidence": 0.85, "quote": "propose two slots next week for the rest, the assessment workflow and pricing"},
+      {"value": {"action": "Pick one of the proposed slots", "owner_name": "Tobias De Vries", "owner_side": "prospect", "due_date": null}, "confidence": 0.8, "quote": "Send me the slots, I'll pick one."},
+      {"value": {"action": "Check whether AuditFlow's demo covered prototype protection", "owner_name": "Matteo Byrne", "owner_side": "prospect", "due_date": null}, "confidence": 0.6, "quote": "That module was missing in their demo, I think. I need to check."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "evaluation", "rationale": "Technical session comparing against AuditFlow; pricing still to discuss"},
+      "confidence": 0.8,
+      "quote": "So the agenda for today was the technical questions from the first call"
+    }
+  }
+}

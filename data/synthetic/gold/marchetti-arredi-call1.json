@@ -1,0 +1,56 @@
+{
+  "source": "data/synthetic/transcripts/marchetti-arredi-call1.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-11-18. The Bologna consultancy is unnamed. 'Speaker 3' is a warehouse colleague (irrelevant).",
+  "insights": {
+    "pain_points": [
+      {"value": "Customer complaint to the Garante over marketing emails sent after unsubscribe", "confidence": 0.95, "quote": "a customer filed a complaint with the Garante"},
+      {"value": "Marketplace launch means processing other sellers' customer data; needs DPAs and records before launch", "confidence": 0.9, "quote": "we need, eh, data processing agreements, records, everything, properly done before the launch"},
+      {"value": "Consultant-written documents are not kept up to date afterwards", "confidence": 0.8, "quote": "But the consultant writes documents and leaves."},
+      {"value": "Warehouse team cannot read English policies", "confidence": 0.8, "quote": "Our team in the warehouse doesn't read English policies."}
+    ],
+    "frameworks": [
+      {"value": "gdpr", "confidence": 1.0, "quote": "from the form, this is about GDPR"}
+    ],
+    "compelling_event": {
+      "value": {"description": "Marketplace launch requires GDPR documentation in place", "deadline": "2027-03-15", "deadline_text": "March the fifteenth"},
+      "confidence": 0.95,
+      "quote": "March the fifteenth is the launch date."
+    },
+    "budget": {
+      "value": {"min_eur": 8000, "max_eur": 12000, "notes": "Per year, software only; consultant budget separate and approved"},
+      "confidence": 0.95,
+      "quote": "Between eight and twelve thousand euros per year for software."
+    },
+    "stakeholders": [
+      {"value": {"name": "Chiara Jensen", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.85, "quote": "I decide on the budget."},
+      {"value": {"name": "Markus Kovacs", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.85, "quote": "Markus decides on the tool, because he has to use it."},
+      {"value": {"name": "Signor Marchetti", "title": "Owner", "side": "prospect", "role": "decision_maker"}, "confidence": 0.75, "quote": "our owner, Signor Marchetti, wants to see it before we sign"}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "Chiara Jensen owns the budget; owner Signor Marchetti must see it before signing", "confidence": 0.75, "quote": "I decide on the budget."},
+      "decision_criteria": {"value": "Italian-language policies and training; keeps consultant's documents alive; price", "confidence": 0.7, "quote": "Our team in the warehouse doesn't read English policies."},
+      "decision_process": {"value": "Chiara decides budget, Markus decides tool, owner reviews before signing", "confidence": 0.85, "quote": "I decide on the budget. Markus decides on the tool, because he has to use it."},
+      "paper_process": null,
+      "identified_pain": {"value": "Regulator complaint plus marketplace launch needing GDPR compliance", "confidence": 0.85, "quote": "a customer filed a complaint with the Garante"},
+      "champion": {"value": "Markus Kovacs, will use the tool and decides on it", "confidence": 0.55, "quote": "Who keeps them, eh, alive? That's my question."}
+    },
+    "objections": [],
+    "competitors": [
+      {"value": "Secura Suite", "confidence": 0.95, "quote": "We saw Secura Suite."},
+      {"value": "Unnamed consultancy from Bologna", "confidence": 0.7, "quote": "We are already talking to a consultant for the marketplace part, a firm from Bologna."}
+    ],
+    "next_steps": [
+      {"value": {"action": "Demo in Italian with Signor Marchetti, focused on marketplace DPAs, consent and complaint handling", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-12-03"}, "confidence": 0.9, "quote": "Thursday the third. Signor Marchetti is in Milan on Thursdays."},
+      {"value": {"action": "Send invitation and a short offer within budget", "owner_name": "Amir Haddad", "owner_side": "us", "due_date": "2026-11-23"}, "confidence": 0.95, "quote": "I'll send the invitation and a short offer within the budget by Monday the twenty-third."},
+      {"value": {"action": "Send the consultant's contact details", "owner_name": "Markus Kovacs", "owner_side": "prospect", "due_date": "2026-11-18"}, "confidence": 0.9, "quote": "Yes, I'll send it today."}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "discovery", "rationale": "First call; demo with owner next"},
+      "confidence": 0.8,
+      "quote": "A demo in Italian, with Signor Marchetti"
+    }
+  }
+}
