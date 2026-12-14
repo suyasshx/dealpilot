@@ -7,3 +7,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 dist/
+
+# HubSpot CLI config (holds your personal access key)
+hubspot.config.yml
+.hscli/

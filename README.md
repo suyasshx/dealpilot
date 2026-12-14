@@ -16,7 +16,7 @@ The domain is a fictional vendor ("ComplyCo") that sells security-compliance sof
 | M1 | Webhook ingestion, schema, job queue, simulator | ✅ done |
 | M2 | Extraction agent (Claude → validated `DealInsights` with evidence) | ✅ done |
 | M3 | Field-level change proposals + Slack approval | ✅ done |
-| M4 | Reliable HubSpot sync (outbox, retries, DLQ, conflicts) | planned |
+| M4 | Reliable two-way HubSpot sync (outbox, retries, DLQ, conflicts) | ✅ done |
 | M5 | Follow-up email + proposal PDF (deterministic pricing) | planned |
 | M6 | Evals + observability | planned |
 | M7 | API + tiny UI | planned |
@@ -121,7 +121,7 @@ flowchart LR
     S --> A2[approved by rep]
     A --> T[(one transaction:<br/>approval + deal field<br/>+ audit + outbox)]
     A2 --> T
-    T --> O[outbox → HubSpot<br/>M4]
+    T --> O[outbox → HubSpot<br/>M4, below]
 ```
 
 - **Proposals, not writes.** Each proposed change is one field: old → new, evidence
@@ -150,6 +150,119 @@ To use real Slack, create an app from [`slack/manifest.yml`](slack/manifest.yml)
 `SLACK_BOT_TOKEN` and `SLACK_SIGNING_SECRET`, and point Interactivity at
 `https://<your-host>/slack/interactions`. Locally, a tunnel (for example cloudflared)
 provides that public URL.
+
+## How DealPilot and HubSpot stay in sync (M4)
+
+```mermaid
+sequenceDiagram
+    participant Rep as Rep (Slack / CLI)
+    participant API as DealPilot API
+    participant DB as Postgres
+    participant R as Outbox relay (worker)
+    participant J as Job loop (worker)
+    participant HS as HubSpot
+
+    Rep->>API: approve a change
+    API->>DB: one transaction: approval + deal field + audit + outbox event
+    R->>DB: claim the deal's next event (SKIP LOCKED, lease, in seq order)
+    R->>HS: read the property (guard)
+    alt HubSpot holds the old value
+        R->>HS: write the new value
+    else HubSpot holds the new value
+        Note over R: a redelivery: nothing to write
+    else anything else
+        Note over R: changed in HubSpot meanwhile: conflict, not overwritten
+    end
+    R->>DB: delivered / conflict + one crm_sync_log row
+
+    Note over HS: a person edits the deal in HubSpot
+    HS->>API: POST /webhooks/hubspot (signature v3)
+    API->>DB: store each event once + queue a job
+    J->>HS: read the property's current value
+    alt stale, or HubSpot holds what DealPilot holds (an echo of our write)
+        Note over J: ignored
+    else someone else's edit
+        J->>DB: deal field + human_crm audit row + pending proposals → conflict
+    end
+```
+
+- **At least once, never twice.**
+  - Approved changes leave through an outbox written in the approval's own transaction.
+  - A relay in the worker delivers them strictly in order per deal, and a crash at any
+    point means the delivery repeats.
+  - Every write is safe to repeat. Companies and deals are upserted by unique
+    `dealpilot_*` ids, so a retry finds the record it created.
+  - Property writes are guarded: HubSpot is read first, and a value someone changed since
+    the approval is never overwritten.
+- **Failures.**
+  - 429: waits for `Retry-After`, and the whole process pauses.
+  - 5xx and timeouts: exponential backoff with jitter.
+  - Any other 4xx: dead immediately, with HubSpot's reason and correlation id.
+  - A dead event holds back the later events of its deal until it is replayed or skipped.
+  - Every attempt is one `crm_sync_log` row.
+- **HubSpot edits become conflicts.**
+  - Webhooks are verified and stored once per event.
+  - The worker reads HubSpot's current value. Stale events and echoes of our own writes
+    are ignored; anything else is a person's edit.
+  - That edit updates the deal and is written to the audit log at the time it happened in
+    HubSpot. Pending proposals for that field become `conflict`, which is the check M3
+    reads.
+  - Nothing inbound writes to HubSpot, so there are no sync loops.
+
+Design and trade-offs: [ADR-007](docs/DECISIONS.md). Operating it: [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+**Field mapping** ([hubspot/mapping.py](src/dealpilot/hubspot/mapping.py)). Writes are
+strings; `""` clears a property.
+
+| DealPilot | HubSpot property | Type |
+|---|---|---|
+| deal id | `dealpilot_deal_id` (custom, unique: the upsert key) | text |
+| name, amount | `dealname`, `amount` (standard; set when the deal is created) | text, number |
+| stage | `dealstage` in the default pipeline, by position: discovery→Appointment scheduled … negotiation→Contract sent, closed won/lost | stage id |
+| frameworks | `dealpilot_frameworks`: iso27001, soc2, tisax, gdpr | multiple checkboxes, whole set: `gdpr;iso27001` |
+| competitors | `dealpilot_competitors` | text, `Certivo; Vanta` |
+| budget min/max | `dealpilot_budget_min_eur`, `dealpilot_budget_max_eur` | number |
+| next step | `hs_next_step` (standard) | text |
+| deadline, next step date | `dealpilot_compelling_event_date`, `dealpilot_next_step_date` | date, `2027-06-30` |
+| compelling event, MEDDPICC (metrics, economic buyer, decision criteria/process, paper process, pain, champion) | `dealpilot_<field>` | text |
+| account id + name, domain, country, employees | `dealpilot_account_id` (custom, unique) + standard company properties | |
+
+**Commands**
+
+```bash
+uv run dealpilot hubspot setup               # create the properties (safe to rerun)
+uv run dealpilot hubspot backfill            # queue every deal not yet in HubSpot
+uv run dealpilot outbox list                 # pending, in flight, dead
+uv run dealpilot outbox show 3f2a9c1e        # one event and every attempt
+uv run dealpilot outbox dead                 # the dead-letter queue
+uv run dealpilot outbox replay --all-dead    # after fixing the cause
+uv run dealpilot hubspot simulate scenarios  # retries, re-batching, bad signatures
+```
+
+**HubSpot setup** (a free developer test account; nothing here is needed for the tests):
+
+1. **Accounts.** Create a free developer account at developers.hubspot.com. Then, under
+   Development › Test accounts, create a developer test account. It gets a 90-day
+   Enterprise trial and expires after 90 days without API calls.
+2. **CLI.** Install Node.js 22 or later, then the HubSpot CLI: `npm install -g @hubspot/cli`.
+   Run `hs account auth` and paste a personal access key from Development › Keys.
+3. **Tunnel.** Start one: `cloudflared tunnel --url http://localhost:8000`. Put its `https://…`
+   URL + `/webhooks/hubspot` into `targetUrl` in
+   [hubspot/src/app/webhooks/webhooks-hsmeta.json](hubspot/src/app/webhooks/webhooks-hsmeta.json),
+   then run `hs project upload` in `hubspot/`. A quick tunnel gets a new URL each start:
+   update and upload again.
+4. **Install.** In HubSpot, open the project's app › Distribution › Add test install, and
+   install it into the test account.
+5. **`.env`.** Set these values (see `.env.example`):
+   - `HUBSPOT_ACCESS_TOKEN`: the app's Distribution tab › Show
+   - `HUBSPOT_CLIENT_SECRETS`: the Auth tab
+   - `HUBSPOT_WEBHOOK_URL`: the same URL as `targetUrl`
+   - `HUBSPOT_PORTAL_ID`: the test account's id
+6. **Run.** `uv run dealpilot hubspot setup`, start the API and the worker,
+   `uv run dealpilot crm seed`, `uv run dealpilot hubspot backfill`.
+
+Optional: rename the default pipeline's stage labels in HubSpot to Discovery … Negotiation.
+The ids, which the mapping uses, don't change.
 
 ## Synthetic data
 
@@ -211,9 +324,16 @@ src/dealpilot/
   db/         SQLAlchemy models (the whole schema), audit helper
   ingestion/  webhook routes, signatures, payload schemas, raw-event processing
   worker/     Postgres job queue, runner, backoff, handler registry
+  agents/     extraction (LLM clients, prompts, evidence check)
+  changes/    proposed changes, risk policy, decide()
+  slack/      review messages and interactions
+  outbox/     relay: ordered claims, retry rules, delivery loop, operator queries
+  hubspot/    CRM client, field mapping, delivery, webhook signatures, inbound events
   api/        app factory, health
-  cli/        `dealpilot` CLI (webhook simulator)
-migrations/   Alembic (0001: full schema + append-only triggers)
+  cli/        `dealpilot` CLI (simulators, review, outbox, hubspot)
+hubspot/      HubSpot app config (uploaded with `hs project upload`)
+slack/        Slack app manifest
+migrations/   Alembic (0001: full schema + append-only triggers; 0002: reviews; 0003: relay)
 tests/        unit/ (no DB), integration/ (real Postgres)
 data/synthetic/  fictional fixtures
 ```

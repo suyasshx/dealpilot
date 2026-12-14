@@ -171,4 +171,134 @@ changing it is a code review, which is the point.
 
 ---
 
-_Planned: ADR-007 outbox pattern for CRM writes (M4), ADR-008 deterministic pricing (M5)._
+## ADR-007: CRM sync through an outbox, with idempotent and guarded writes
+
+**Context.** Approved changes must reach HubSpot, and edits people make in HubSpot must
+reach DealPilot, without losing or duplicating either. Writing to HubSpot inside `decide()`
+would be a dual write: the database commit and the HTTP call can't be atomic, so a crash
+or a HubSpot outage would lose an approved change or apply an unapproved one. HubSpot
+also rate-limits (100 requests per 10 s for a private app on a free portal), may be down,
+and delivers webhooks at least once, unordered, retried for up to 24 hours.
+
+**Decision.**
+
+*Outbound: a transactional outbox, delivered by a relay in the worker.*
+- `decide()` writes the outbox event in the approval's transaction (ADR-006). A relay loop
+  in the worker claims events with `FOR UPDATE SKIP LOCKED` and a lease, calls HubSpot with
+  no transaction open, then records the outcome. A relay that dies leaves its event in
+  flight; the lease expires and the delivery repeats. So delivery is at least once.
+- **Order per deal.** An event is claimed only if no earlier event of the same
+  `aggregate_key` is pending, in flight or dead. Order is `seq`, an identity column, not
+  `created_at`: `now()` is the transaction start, so the events of one "approve all" share
+  it. Writers of a deal hold its row lock while inserting, so per deal, seq order is
+  commit order.
+- **A dead event blocks the later events of its deal.** "In order" means nothing overtakes,
+  a dead event included. Each change carries the value it expects HubSpot to hold, which is
+  only true if every earlier change was applied. Letting a later event pass would turn into
+  a false conflict, or a replay that writes an old value over a newer one. Only that deal
+  waits, and dead events are mostly systemic (token, scope, missing property), so the fix
+  is configuration, then `dealpilot outbox replay`. `dealpilot outbox skip --reason`
+  releases a deal from an event that can never succeed. Both are audited.
+
+*Idempotent writes.*
+- **Creating** goes through HubSpot's batch upsert, keyed by unique-value custom
+  properties (`dealpilot_deal_id`, `dealpilot_account_id`). If an attempt created the
+  record and died before storing its id, the retry finds it (`"new": false`) instead of
+  creating a second one. The deal-company association is a PUT.
+- **A deal is created once.** A deal that was linked and has since disappeared from
+  HubSpot (deleted or merged) is not recreated: that would undo a person's decision.
+- **A new deal starts from its values before the queued changes.** The queued changes then
+  apply on top, in order, and each finds exactly the value it expects.
+- **Property writes are guarded.** HubSpot has no conditional update (no If-Match), so the
+  relay reads the property first:
+  - HubSpot holds the new value: already done (a redelivery), so nothing is written.
+  - HubSpot holds the old value: the new value is written.
+  - HubSpot holds anything else: someone changed it after the approval. The event becomes
+    `conflict` and nothing is overwritten.
+
+  This is M3's stale guard at the CRM boundary.
+
+*Failures.* The HubSpot client classifies each error once:
+
+| Response | Class | What happens |
+|---|---|---|
+| 429, 477 | rate-limited | Wait for `Retry-After` (seconds or an HTTP date). Without it, wait for the rate-limit window header; a daily-limit 429 waits an hour. Clamped to 1 s–15 min. The client then refuses every call in the process until the wait is over. Doesn't count as a failure: it's about our request rate, not the event. |
+| 5xx, 423, timeout, connection error | transient | Exponential backoff with full jitter (2 s base, 10 min cap; at least 2 s for 423). Dead after 12 failures: about 20 minutes on average, under 40 at most. |
+| other 4xx | permanent | Dead at once, with HubSpot's status, category, message and correlationId. A revoked token makes deliveries dead too: fix it, then replay. |
+
+Every attempt is one `crm_sync_log` row: HTTP status, latency, outcome, HubSpot correlation
+id, and in `detail` every call of the attempt.
+
+*Inbound: webhooks are a doorbell.*
+- **Verification.** `POST /webhooks/hubspot` checks signature v3: base64 HMAC-SHA256 with the
+  app's client secret over method + URL + raw body + timestamp, the timestamp in
+  milliseconds, within 5 minutes. Several secrets are accepted, for rotation. The URL comes
+  from `HUBSPOT_WEBHOOK_URL`, the public URL HubSpot signed: behind a tunnel the server sees
+  `http://localhost`.
+- **Storage.** Each event in the batch is stored once through `insert_raw_event`. The key is
+  portal + type + object + property + `occurredAt` + `eventId`, because HubSpot says
+  `eventId` alone "is not guaranteed to be unique". `attemptNumber` is removed first: a
+  retry differs only there.
+- **Processing.** The worker job reads the property's *current* value from HubSpot:
+  - The event's value is no longer current: ignored as stale. Late, duplicate and
+    out-of-order deliveries become harmless.
+  - HubSpot holds DealPilot's value: an echo.
+  - HubSpot holds the value the oldest queued change for that field expects: an echo
+    (HubSpot is only behind our own queue).
+  - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
+    `human_crm` audit row at HubSpot's `occurredAt`, which is what M3's conflict check
+    compares with the time of a call. Pending proposals for that field become `conflict`.
+
+*No sync loops.* Inbound processing never writes to HubSpot, and outbound writes only come
+from approvals. Our own writes come back at most as echoes, recognized by value, so
+nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs don't list.
+
+*HubSpot specifics.*
+- **App type.** A developer-platform app with static auth, single-account distribution.
+  Legacy private apps can't be created since 26 October 2026, and service keys can't be
+  used for webhooks.
+- **API version.** The date-versioned API (`2026-09`), held in one setting.
+- **Stages.** Stages map by position onto the default pipeline's stage ids.
+
+**Trade-offs.**
+- **The guard narrows a race but can't close it.** An edit landing in the milliseconds
+  between our read and our write is overwritten. The webhook then shows it in the audit
+  log, but DealPilot keeps our value.
+- **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
+  That's fine at this volume; batch reads are the next step.
+- **Retried creation.** If a creation is retried, the upsert rewrites the properties it
+  sends. A person's edit to a brand-new deal within the lease (2 minutes) can be lost.
+- **Exception to ADR-002.** HubSpot signs the whole batch, so a stored single event can't
+  be re-verified later.
+- **Echoes by value.** A person typing the exact value DealPilot already holds looks like
+  an echo. That's harmless: the values agree.
+- **Not handled yet:**
+  - deal deletion, merge and restore events
+  - deals created in HubSpot (no import)
+  - contacts and owners
+  - non-default pipelines (a stage outside the mapping is a conflict)
+  - edits to properties DealPilot doesn't map
+- **HubSpot validation rules.** Since 2026-09, HubSpot applies admin-configured validation
+  rules to API writes. A rejected value goes dead and needs a person.
+
+**Sources (HubSpot docs, read December 2026).**
+[Legacy private apps](https://developers.hubspot.com/docs/api/private-apps) ·
+[App authentication](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/overview) ·
+[App configuration](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/app-configuration) ·
+[Configure webhooks](https://developers.hubspot.com/docs/apps/developer-platform/add-features/configure-webhooks) ·
+[Webhooks API guide](https://developers.hubspot.com/docs/api-reference/latest/webhooks/guide) ·
+[Request validation](https://developers.hubspot.com/docs/apps/developer-platform/build-apps/authentication/request-validation) ·
+[Deals batch upsert](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/batch/upsert-deals) ·
+[Companies batch upsert](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/companies/batch/upsert-companies) ·
+[Update a deal](https://developers.hubspot.com/docs/api-reference/latest/crm/objects/deals/update-deal.md) ·
+[Properties](https://developers.hubspot.com/docs/api-reference/latest/crm/properties/guide) ·
+[Associations](https://developers.hubspot.com/docs/guides/api/crm/associations/associations-v4) ·
+[Usage limits](https://developers.hubspot.com/docs/developer-tooling/platform/usage-guidelines) ·
+[Error handling](https://developers.hubspot.com/docs/api-reference/error-handling) ·
+[API versioning](https://developers.hubspot.com/docs/developer-tooling/platform/versioning.md) ·
+[Test accounts](https://developers.hubspot.com/docs/getting-started/account-types) ·
+[HubSpot CLI](https://developers.hubspot.com/docs/developer-tooling/local-development/hubspot-cli/install-the-cli)
+
+---
+
+_Planned: ADR-008 deterministic pricing (M5)._
