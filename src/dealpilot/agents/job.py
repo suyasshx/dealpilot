@@ -21,6 +21,8 @@ from dealpilot.agents.llm import LlmClient, LlmPermanentError
 from dealpilot.agents.prompts import load_prompt
 from dealpilot.db import audit
 from dealpilot.db.models import Extraction, Interaction, LlmCall
+from dealpilot.worker.kinds import PROPOSE_CHANGES
+from dealpilot.worker.queue import enqueue
 from dealpilot.worker.types import Handler, JobContext, PermanentError
 
 log = logging.getLogger(__name__)
@@ -124,5 +126,15 @@ def make_extract_handler(llm: LlmClient) -> Handler:
                 "dropped_facts": len(outcome.dropped),
             },
         )
+        if outcome.status == "succeeded":
+            # Next step: diff against the deal and propose changes (never write directly).
+            await enqueue(
+                session,
+                kind=PROPOSE_CHANGES,
+                payload={"extraction_id": str(extraction.id)},
+                correlation_id=ctx.correlation_id,
+                max_attempts=ctx.settings.job_max_attempts,
+                dedupe_key=f"{PROPOSE_CHANGES}:{extraction.id}",
+            )
 
     return extract_interaction

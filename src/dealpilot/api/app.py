@@ -13,6 +13,8 @@ from dealpilot.core.config import Settings, get_settings
 from dealpilot.core.db import make_engine, make_sessionmaker
 from dealpilot.core.logging import configure_logging, correlation_id_var, new_correlation_id
 from dealpilot.ingestion.routes import router as webhooks_router
+from dealpilot.slack.client import SlackClient, build_slack_client
+from dealpilot.slack.routes import router as slack_router
 
 log = logging.getLogger("dealpilot.http")
 
@@ -20,7 +22,7 @@ CORRELATION_HEADER = "X-Correlation-Id"
 _VALID_CORRELATION_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, slack: SlackClient | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
     engine = make_engine(settings.database_url)
@@ -34,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
+    app.state.slack = slack or build_slack_client(settings)
 
     @app.middleware("http")
     async def correlation_and_access_log(
@@ -61,4 +64,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health_router)
     app.include_router(webhooks_router)
+    app.include_router(slack_router)
     return app
