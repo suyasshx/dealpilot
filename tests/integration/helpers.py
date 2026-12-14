@@ -186,3 +186,58 @@ async def expire_leases(sessions: "Sessions") -> None:
             .where(OutboxEvent.status == "in_flight")
             .values(lease_until=func.now() - timedelta(seconds=1))
         )
+
+
+def hubspot_change(
+    hubspot_deal_id: str,
+    prop: str,
+    value: str,
+    *,
+    event_id: int = 1,
+    occurred_ms: int | None = None,
+    attempt: int = 0,
+    source_id: str = "userId:864745280",
+) -> dict[str, Any]:
+    """A deal.propertyChange event as HubSpot sends it (a person editing in the UI)."""
+    import time
+
+    from tests.conftest import HUBSPOT_PORTAL
+
+    return {
+        "eventId": event_id,
+        "subscriptionId": 42,
+        "portalId": HUBSPOT_PORTAL,
+        "appId": 7,
+        "occurredAt": occurred_ms if occurred_ms is not None else int(time.time() * 1000),
+        "subscriptionType": "deal.propertyChange",
+        "attemptNumber": attempt,
+        "objectId": int(hubspot_deal_id),
+        "propertyName": prop,
+        "propertyValue": value,
+        "changeSource": "CRM_UI",
+        "sourceId": source_id,
+    }
+
+
+async def hubspot_post(
+    client: AsyncClient,
+    events: list[dict[str, Any]],
+    *,
+    secret: str | None = None,
+    timestamp_ms: int | None = None,
+    body: bytes | None = None,
+) -> Response:
+    """POST a batch to /webhooks/hubspot, signed (v3) the way HubSpot signs it."""
+    import time
+
+    from dealpilot.hubspot.signatures import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
+    from tests.conftest import HUBSPOT_SECRET, HUBSPOT_WEBHOOK_URL
+
+    body = body if body is not None else json.dumps(events).encode()
+    ts = timestamp_ms if timestamp_ms is not None else int(time.time() * 1000)
+    headers = {
+        "Content-Type": "application/json",
+        TIMESTAMP_HEADER: str(ts),
+        SIGNATURE_HEADER: sign(secret or HUBSPOT_SECRET, "POST", HUBSPOT_WEBHOOK_URL, body, ts),
+    }
+    return await client.post("/webhooks/hubspot", content=body, headers=headers)

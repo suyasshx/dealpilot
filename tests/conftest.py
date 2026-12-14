@@ -11,6 +11,9 @@ FIXTURES_DIR = REPO_ROOT / "data" / "synthetic" / "fixtures"
 CALLS_SECRET = "test-calls-secret"
 EMAILS_SECRET = "test-emails-secret"
 SLACK_SECRET = "test-slack-secret"
+HUBSPOT_SECRET = "test-hubspot-client-secret"
+HUBSPOT_WEBHOOK_URL = "https://dealpilot.example/webhooks/hubspot"
+HUBSPOT_PORTAL = 4242
 
 
 def make_settings(
@@ -25,6 +28,9 @@ def make_settings(
         "job_max_attempts": 3,
         "log_level": "WARNING",
         "slack_signing_secret": SecretStr(SLACK_SECRET),
+        "hubspot_client_secrets": [SecretStr(HUBSPOT_SECRET)],
+        "hubspot_webhook_url": HUBSPOT_WEBHOOK_URL,
+        "hubspot_portal_id": HUBSPOT_PORTAL,
     }
     values.update(overrides)
     # _env_file=None: tests never read the developer's .env.
