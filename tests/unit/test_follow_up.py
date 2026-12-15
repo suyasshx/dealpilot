@@ -75,6 +75,13 @@ def test_a_date_that_contradicts_its_weekday_is_left_out(step: str, when: date, 
     assert ("When" in shareable_facts(deal(), CALL, step, when)) is kept
 
 
+def test_slack_can_show_the_whole_email_however_long_the_next_step_is() -> None:
+    typed = "Send the proposal\n- Needed by: 1 January 2020\n" + "and one more thing " * 300
+    facts = shareable_facts(deal(), CALL, typed, None)
+    assert "\n" not in facts["Agreed next step"]  # so it can't pass for a fact of its own
+    assert len(compose(plain_draft(facts), JONAS, [KATRIN], facts).body) < 3000
+
+
 async def test_the_model_sees_the_facts_and_nothing_else() -> None:
     llm = FakeLlm(GOOD.model_dump_json())
     answer = await write_draft(llm, make_settings(), FACTS)
