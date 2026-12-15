@@ -88,8 +88,13 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
         )
         try:
             answer = await write_draft(llm, ctx.settings, facts)
-        except LlmPermanentError as exc:
-            answer = Answer("failed", error=str(exc))
+        except Exception as exc:
+            # Unreachable or overloaded: try again later. On the last try, or when a retry can't
+            # help, the rep gets the plain email instead of none.
+            last_try = ctx.attempt >= ctx.settings.job_max_attempts
+            if not (last_try or isinstance(exc, LlmPermanentError)):
+                raise
+            answer = Answer("failed", error=f"{type(exc).__name__}: {exc}")
         draft = answer.value or plain_draft(facts)
 
         # Only now lock the deal: a model can take minutes, and approvals must not wait for it.

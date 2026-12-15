@@ -13,6 +13,9 @@ from dealpilot.changes.fields import FRAMEWORK_LABELS
 from dealpilot.documents.content import MONTHS, WEEKDAYS
 
 _NUMBER = re.compile(r"\d+(?:[.,:/-]\d+)*")
+_DATE = re.compile(
+    rf"(?:\b(\d{{1,2}})\s+)?\b({'|'.join(MONTHS)})\b(?:\s+(\d{{1,2}})\b(?!\d))?(?:,?\s+(\d{{4}})\b)?"
+)
 # Allowed only where the facts use the same words.
 _ONLY_IF_A_FACT: dict[str, re.Pattern[str]] = {
     "money": re.compile(
@@ -34,10 +37,24 @@ _GREETING = re.compile(r"^\s*(?:hi|hello|dear|good (?:morning|afternoon))\b", re
 _SIGN_OFF = re.compile(r"\b(?:best|kind|warm) regards\b|\bsincerely\b|\bbest wishes\b", re.I)
 
 
-def _months(text: str) -> set[str]:
-    # "May" counts only next to a number: "May I suggest" is not a date.
-    found = {m for m in MONTHS if m != "May" and re.search(rf"\b{m}\b", text)}
-    return found | ({"May"} if re.search(r"\d\s+May\b|\bMay\s+\d", text) else set())
+type _Date = tuple[str | None, str, str | None]  # day, month, year, as far as given
+
+
+def _dates(text: str) -> dict[str, _Date]:
+    """Every mention of a month, with the day and year next to it."""
+    out: dict[str, _Date] = {}
+    for m in _DATE.finditer(text):
+        before, month, after, year = m.groups()
+        day = before or after
+        if month == "May" and not (day or year):
+            continue  # "May I suggest" is not a date
+        out[m.group(0).strip()] = (day, month, year)
+    return out
+
+
+def _fits(said: _Date, known: _Date) -> bool:
+    """Less exact is fine ("in June 2027"), different is not."""
+    return all(s is None or s == k for s, k in zip(said, known, strict=True))
 
 
 def problems(subject: str, body: str, facts: Mapping[str, str]) -> list[str]:
@@ -49,14 +66,19 @@ def problems(subject: str, body: str, facts: Mapping[str, str]) -> list[str]:
     words = len(body.split())
     if not 25 <= words <= 150:
         out.append(f"the body has {words} words; write 40 to 110")
-    if len(subject) > 90 or "\n" in subject or not subject.strip():
+    if len(subject) > 90 or len(subject.splitlines()) != 1:
         out.append("the subject must be one line of at most 8 words")
     if _GREETING.search(body) or _SIGN_OFF.search(body):
         out.append("leave out the greeting and the sign-off")
 
     numbers = set(_NUMBER.findall(text)) - set(_NUMBER.findall(known))
     out += [f'the number "{n}" is not in the facts' for n in sorted(numbers)]
-    out += [f'the month "{m}" is not in the facts' for m in sorted(_months(text) - _months(known))]
+    real = _dates(known).values()
+    out += [
+        f'the date "{phrase}" is not in the facts'
+        for phrase, said in _dates(text).items()
+        if not any(_fits(said, date) for date in real)
+    ]
     out += [
         f'the day "{w}" is not in the facts'
         for w in WEEKDAYS
