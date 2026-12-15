@@ -96,6 +96,8 @@ OUTBOX_STATUSES = ("pending", "in_flight", "delivered", "dead", "conflict", "ski
 OUTBOX_UNFINISHED = ("pending", "in_flight", "dead")
 SYNC_DIRECTIONS = ("out", "in")
 SYNC_OUTCOMES = ("ok", "retry", "dead", "conflict", "echo_ignored", "ignored")
+DOCUMENT_KINDS = ("follow_up_email", "proposal")
+DOCUMENT_STATUSES = ("draft", "approved", "rejected", "superseded")
 JOB_STATUSES = ("queued", "running", "succeeded", "dead")
 JOB_RUN_OUTCOMES = ("succeeded", "failed", "lost_lease")
 
@@ -282,7 +284,7 @@ class Extraction(Base):
 
 
 class LlmCall(Base):
-    """One row per API request (an extraction may take several: retries, repairs)."""
+    """One row per API request (an extraction or a draft may take several: retries)."""
 
     __tablename__ = "llm_calls"
 
@@ -290,7 +292,7 @@ class LlmCall(Base):
     extraction_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("extractions.id"), index=True
     )
-    # documents (M5) adds document_id and a CHECK that exactly one owner is set.
+    document_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("documents.id"), index=True)
     purpose: Mapped[str] = mapped_column(Text)
     model: Mapped[str] = mapped_column(Text)
     request_id: Mapped[str | None] = mapped_column(Text)
@@ -302,6 +304,10 @@ class LlmCall(Base):
     stop_reason: Mapped[str | None] = mapped_column(Text)
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
+
+    __table_args__ = (
+        CheckConstraint("num_nonnulls(extraction_id, document_id) = 1", name="one_owner"),
+    )
 
 
 # --- Change proposals + human-in-the-loop (M3) ---------------------------------------------
@@ -370,6 +376,74 @@ class ReviewMessage(Base):
     ts: Mapped[str] = mapped_column(Text)  # Slack's message id within the channel
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
+
+
+# --- Documents (M5) ---------------------------------------------------------------------------
+
+
+class Document(Base):
+    """A follow-up email or a proposal: drafted by DealPilot, decided by a person.
+
+    `content` is the whole document as data (documents/content.py). Once approved, a row never
+    changes again (DB trigger), so what a customer was sent can always be shown exactly.
+    """
+
+    __tablename__ = "documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    deal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("deals.id"), index=True)
+    kind: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer)  # counts up per deal and kind
+    status: Mapped[str] = mapped_column(Text, server_default="draft")
+    # The call a follow-up email answers (the extraction whose decided changes it uses).
+    extraction_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("extractions.id"), index=True
+    )
+    content: Mapped[dict[str, Any]] = mapped_column()
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)  # only when asked for
+    pdf_sha256: Mapped[str | None] = mapped_column(Text)
+    # The model that wrote the text. None: written by code alone.
+    model: Mapped[str | None] = mapped_column(Text)
+    prompt_version: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str] = mapped_column(Text)
+    decided_by: Mapped[str | None] = mapped_column(Text)
+    decided_at: Mapped[datetime | None] = mapped_column()
+    # The Slack message that asks for the decision, to update it in place.
+    slack_channel: Mapped[str | None] = mapped_column(Text)
+    slack_ts: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = created_at_col()
+    updated_at: Mapped[datetime] = updated_at_col()
+
+    __table_args__ = (
+        UniqueConstraint("deal_id", "kind", "version"),
+        one_of("kind", DOCUMENT_KINDS),
+        one_of("status", DOCUMENT_STATUSES),
+        CheckConstraint(
+            "(kind = 'follow_up_email') = (extraction_id IS NOT NULL)", name="email_has_call"
+        ),
+        CheckConstraint(
+            "(kind = 'proposal') = (pdf IS NOT NULL AND pdf_sha256 IS NOT NULL)",
+            name="proposal_has_pdf",
+        ),
+        CheckConstraint(
+            "(status IN ('approved', 'rejected'))"
+            " = (decided_by IS NOT NULL AND decided_at IS NOT NULL)",
+            name="decided_by_someone",
+        ),
+        # At most one open proposal per deal, and one open follow-up per call.
+        Index(
+            "uq_documents_open_proposal",
+            "deal_id",
+            unique=True,
+            postgresql_where=text("kind = 'proposal' AND status = 'draft'"),
+        ),
+        Index(
+            "uq_documents_open_follow_up",
+            "extraction_id",
+            unique=True,
+            postgresql_where=text("kind = 'follow_up_email' AND status = 'draft'"),
+        ),
+    )
 
 
 # --- CRM sync (M4) ---------------------------------------------------------------------------
