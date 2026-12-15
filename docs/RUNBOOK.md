@@ -124,6 +124,8 @@ To check the endpoint without HubSpot: `uv run dealpilot hubspot simulate scenar
   (`accounts.employee_count`) or a framework on the deal.
 - **An email became `superseded`:** the customer has called again since. The newer call gets
   its own email once its changes are decided.
+- **You extract a call again:** an email already drafted stays as it was. Reject it before you
+  decide the new changes, and a new one is drafted from them.
 - **Approving does nothing:** more than 10% extra discount needs an admin
   (`SLACK_ADMIN_USER_IDS`). If the deal changed, the offer expired, or someone changed the
   amount in HubSpot, the proposal becomes `superseded`: draft a new one.

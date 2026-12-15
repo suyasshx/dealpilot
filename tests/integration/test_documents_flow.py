@@ -294,8 +294,23 @@ async def test_extracting_a_call_again_does_not_skip_its_open_changes(
 
 
 @pytest.mark.usefixtures("called")
+@pytest.mark.parametrize(
+    ("field", "value", "click", "step", "when"),
+    [
+        ("champion", "Markus Lenz", "reject", "Send ISO 27001 proposal", "4 December 2026"),
+        ("next_step", "Call Markus", "approve", "Call Markus", None),  # the date was the old step's
+    ],
+)
 async def test_a_change_found_while_the_email_is_written_is_decided_first(
-    client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_llm: FakeLlm
+    field: str,
+    value: str,
+    click: str,
+    step: str,
+    when: str | None,
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_llm: FakeLlm,
 ) -> None:
     fake_llm.script(GOOD.model_dump_json())
     complete = fake_llm.complete
@@ -320,10 +335,10 @@ async def test_a_change_found_while_the_email_is_written_is_decided_first(
                 change = ProposedChange(
                     extraction_id=again.id,
                     deal_id=deal.id,
-                    field="champion",
-                    old_value=deal.champion,
-                    new_value="Markus Lenz",
-                    evidence_quote="Markus Lenz",
+                    field=field,
+                    old_value=getattr(deal, field),
+                    new_value=value,
+                    evidence_quote=value,
                     confidence=Decimal("0.5"),
                     risk="high",
                 )
@@ -337,11 +352,11 @@ async def test_a_change_found_while_the_email_is_written_is_decided_first(
     unused = await one(sessionmaker, LlmCall, LlmCall.purpose == "follow_up")
     assert (unused.document_id, unused.extraction_id is not None) == (None, True)  # still paid for
 
-    await slack_post(client, slack_click("reject", str(found[0].id), OWNER))
+    await slack_post(client, slack_click(click, str(found[0].id), OWNER))
     await drain(worker)
     [email] = await documents(sessionmaker)
     facts = EmailContent.model_validate(email.content).facts
-    assert facts["Agreed next step"] == "Send ISO 27001 proposal"  # approved the first time
+    assert (facts["Agreed next step"], facts.get("When")) == (step, when)
 
 
 @pytest.mark.usefixtures("called")
