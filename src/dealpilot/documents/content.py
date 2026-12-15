@@ -13,6 +13,9 @@ MONTHS = (
 )  # fmt: skip
 
 
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
 def day(d: date) -> str:
     """How documents write a date: "30 June 2027", whatever the machine's language is."""
     return f"{d.day} {MONTHS[d.month - 1]} {d.year}"

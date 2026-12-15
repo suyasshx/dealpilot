@@ -61,6 +61,18 @@ def test_only_what_a_customer_may_see_becomes_a_fact() -> None:
         assert internal not in everything
 
 
+@pytest.mark.parametrize(
+    ("step", "when", "kept"),
+    [
+        ("Send the proposal by Friday", date(2026, 12, 4), True),  # a Friday
+        ("Send the proposal by Friday", date(2026, 12, 6), False),  # a Sunday: one is wrong
+        ("Send the proposal", date(2026, 12, 6), True),
+    ],
+)
+def test_a_date_that_contradicts_its_weekday_is_left_out(step: str, when: date, kept: bool) -> None:
+    assert ("When" in shareable_facts(deal(), CALL, step, when)) is kept
+
+
 async def test_the_model_sees_the_facts_and_nothing_else() -> None:
     llm = FakeLlm(GOOD.model_dump_json())
     answer = await write_draft(llm, make_settings(), FACTS)
