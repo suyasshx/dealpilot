@@ -209,6 +209,10 @@ sequenceDiagram
     reads.
   - Nothing inbound writes to HubSpot, so there are no sync loops.
 
+Checked live against a HubSpot test account on 15 December 2026: an approved budget was in
+HubSpot in under 2 seconds, and an edit made there turned the pending proposal into a
+conflict in under 5.
+
 Design and trade-offs: [ADR-007](docs/DECISIONS.md). Operating it: [docs/RUNBOOK.md](docs/RUNBOOK.md).
 
 **Field mapping** ([hubspot/mapping.py](src/dealpilot/hubspot/mapping.py)). Writes are

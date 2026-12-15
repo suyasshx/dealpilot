@@ -254,7 +254,8 @@ from approvals. Our own writes come back at most as echoes, recognized by value,
 nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs don't list.
 
 *HubSpot specifics.*
-- **App type.** A developer-platform app with static auth, single-account distribution.
+- **App type.** A developer-platform app with static auth and private distribution (one
+  standard account, up to 10 test accounts).
   Legacy private apps can't be created since 26 October 2026, and service keys can't be
   used for webhooks.
 - **API version.** The date-versioned API (`2026-09`), held in one setting.
@@ -268,6 +269,10 @@ nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs do
   That's fine at this volume; batch reads are the next step.
 - **Retried creation.** If a creation is retried, the upsert rewrites the properties it
   sends. A person's edit to a brand-new deal within the lease (2 minutes) can be lost.
+- **Edits in a new deal's first seconds.** HubSpot's webhooks for a new deal arrive before
+  DealPilot has committed its HubSpot id, so they are `ignored`. For our own values that's
+  right. A person's edit in that gap (1-2 s) is missed until the property changes again;
+  the guarded write still won't overwrite it.
 - **Exception to ADR-002.** HubSpot signs the whole batch, so a stored single event can't
   be re-verified later.
 - **Echoes by value.** A person typing the exact value DealPilot already holds looks like
@@ -280,6 +285,14 @@ nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs do
   - edits to properties DealPilot doesn't map
 - **HubSpot validation rules.** Since 2026-09, HubSpot applies admin-configured validation
   rules to API writes. A rejected value goes dead and needs a person.
+
+**Live check (HubSpot test account, 15 December 2026).** What the docs left open:
+- A static-auth app has a client secret, and signature v3 verifies with it.
+- Our own writes do come back as webhooks, with `changeSource` `INTEGRATION` and our app
+  id as `sourceId`. An edit in HubSpot's UI has `CRM_UI` and `userId:…`. Echoes are still
+  recognized by value; these two fields only go in the sync log.
+- An approved change was in HubSpot in under 2 seconds. An edit in HubSpot turned the
+  pending proposal into a conflict in under 5.
 
 **Sources (HubSpot docs, read December 2026).**
 [Legacy private apps](https://developers.hubspot.com/docs/api/private-apps) ·
