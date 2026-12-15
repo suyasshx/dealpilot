@@ -59,7 +59,7 @@ async def receive_hubspot(
         log.error("HubSpot webhooks not configured (HUBSPOT_CLIENT_SECRETS, HUBSPOT_WEBHOOK_URL)")
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "webhook receiver not configured")
     # The URL HubSpot signed: the public one it was given, plus this request's query string.
-    uri = settings.hubspot_webhook_url
+    uri = settings.hubspot_webhook_url.partition("?")[0]
     if request.url.query:
         uri = f"{uri}?{request.url.query}"
     try:

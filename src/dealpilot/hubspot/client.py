@@ -37,10 +37,12 @@ class CrmRecord:
 
 @dataclass(frozen=True)
 class PropertyValue:
-    """What a property holds now, and when it was set. Both None if it never was."""
+    """What a property holds now, when it was set, and by whom: "userId:123" for a person, or
+    the id of the app that wrote it. All None if it never was set."""
 
     value: str | None
     changed_at: datetime | None
+    source: str | None
 
 
 @dataclass(frozen=True)
@@ -109,7 +111,8 @@ class CrmClient(Protocol):
         ...
 
     async def get_deal_property(self, deal_id: str, name: str) -> PropertyValue | None:
-        """One property, with the time it was last set. None if HubSpot has no such deal."""
+        """One property: its value, when it was last set and by whom. None if HubSpot has no
+        such deal."""
         ...
 
     async def update_deal(self, deal_id: str, properties: dict[str, str]) -> CrmRecord: ...
@@ -220,10 +223,11 @@ class HttpHubSpotClient:
             return None
         history = (data.get("propertiesWithHistory") or {}).get(name) or []
         if not history:
-            return PropertyValue(None, None)
-        changes = [(datetime.fromisoformat(h["timestamp"]), h.get("value")) for h in history]
-        changed_at, value = max(changes, key=lambda change: change[0])
-        return PropertyValue(value, changed_at)
+            return PropertyValue(None, None, None)
+        last = max(history, key=lambda h: datetime.fromisoformat(h["timestamp"]))
+        return PropertyValue(
+            last.get("value"), datetime.fromisoformat(last["timestamp"]), last.get("sourceId")
+        )
 
     async def update_deal(self, deal_id: str, properties: dict[str, str]) -> CrmRecord:
         data = await self._request(

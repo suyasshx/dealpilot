@@ -69,6 +69,7 @@ class OutboxRelay:
         """Deliver one event. False if there was nothing to do (or HubSpot asked us to wait)."""
         if self._crm.paused_for() > 0:
             return False  # don't claim events only to put them back
+        lease_ends = time.monotonic() + self._settings.outbox_lease_seconds
         async with self._sessionmaker() as session, session.begin():
             event = await queue.claim(
                 session,
@@ -79,7 +80,7 @@ class OutboxRelay:
             return False
         token = correlation_id_var.set(event.correlation_id or None)
         try:
-            await self._attempt(event)
+            await self._attempt(event, lease_ends)
         finally:
             correlation_id_var.reset(token)
         return True
@@ -96,12 +97,12 @@ class OutboxRelay:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), timeout=min(wait, 30))
 
-    async def _attempt(self, event: queue.ClaimedEvent) -> None:
+    async def _attempt(self, event: queue.ClaimedEvent, lease_ends: float) -> None:
         calls: list[CallRecord] = []
         token = crm_calls.set(calls)  # the HubSpot client appends every request it makes
         started = time.perf_counter()
         try:
-            target, payload = await self._load(event)
+            target, payload = await self._load(event, lease_ends)
             result = await deliver(self._crm, event.event_type, payload, target)
         except Exception as exc:
             await self._failed(event, exc, calls, started)
@@ -110,7 +111,9 @@ class OutboxRelay:
             crm_calls.reset(token)
         await self._done(event, result, calls, started)
 
-    async def _load(self, event: queue.ClaimedEvent) -> tuple[Target, dict[str, Any]]:
+    async def _load(
+        self, event: queue.ClaimedEvent, lease_ends: float
+    ) -> tuple[Target, dict[str, Any]]:
         async with self._sessionmaker() as session:
             deal = await session.get(Deal, uuid.UUID(event.payload["deal_id"]))
             if deal is None:
@@ -139,7 +142,8 @@ class OutboxRelay:
                         if "old" in queued_payload
                         else await _old_from_proposal(session, change_id)
                     )
-        return Target(deal, account, before_queue), payload
+        target = Target(deal, account, before_queue, lambda: time.monotonic() < lease_ends)
+        return target, payload
 
     async def _done(
         self, event: queue.ClaimedEvent, result: Delivery, calls: list[CallRecord], started: float

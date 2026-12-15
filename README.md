@@ -178,8 +178,8 @@ sequenceDiagram
     Note over HS: a person edits the deal in HubSpot
     HS->>API: POST /webhooks/hubspot (signature v3)
     API->>DB: store each event once + queue a job
-    J->>HS: read the property's current value
-    alt stale, or HubSpot holds what DealPilot holds (an echo of our write)
+    J->>HS: read the property: value, when it was set, by whom
+    alt our own write, or an edit already applied
         Note over J: ignored
     else someone else's edit
         J->>DB: deal field + human_crm audit row + pending proposals → conflict
@@ -202,8 +202,8 @@ sequenceDiagram
   - Every attempt is one `crm_sync_log` row.
 - **HubSpot edits become conflicts.**
   - Webhooks are verified and stored once per event.
-  - The worker reads HubSpot's current value. Stale events and echoes of our own writes
-    are ignored; anything else is a person's edit.
+  - The worker asks HubSpot what the field holds now, since when, and who set it. Our own
+    writes and edits already applied are ignored; anything else is a person's edit.
   - That edit updates the deal and is written to the audit log at the time it happened in
     HubSpot. Pending proposals for that field become `conflict`, which is the check M3
     reads.

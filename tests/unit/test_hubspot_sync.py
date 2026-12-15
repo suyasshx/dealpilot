@@ -1,12 +1,13 @@
 """Delivering one outbox event to (a fake) HubSpot: creation, guarded writes, conflicts."""
 
 import uuid
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from dealpilot.db.models import Account, Deal
-from dealpilot.hubspot.client import CrmPermanentError
+from dealpilot.hubspot.client import CrmPermanentError, CrmTransientError
 from dealpilot.hubspot.mapping import ACCOUNT_ID_PROPERTY, DEAL_ID_PROPERTY
 from dealpilot.hubspot.sync import Target, deliver
 from tests.fakes import FakeCrm
@@ -98,6 +99,16 @@ async def test_writes_when_hubspot_holds_the_expected_value() -> None:
                            target(deal_id="77", company_id="55"))  # fmt: skip
     assert result.outcome == "ok"
     assert crm.deals["77"]["dealpilot_budget_max_eur"] == "30000"
+
+
+async def test_a_relay_whose_lease_ran_out_writes_nothing() -> None:
+    # It stalled after claiming the event; another relay may have delivered newer ones since.
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID)}
+    linked = replace(target(deal_id="77", company_id="55"), still_ours=lambda: False)
+    with pytest.raises(CrmTransientError, match="lease ran out"):
+        await deliver(crm, "set_deal_property", set_event("next_step", None, "x"), linked)
+    assert crm.writes == []
 
 
 async def test_a_redelivery_writes_nothing() -> None:

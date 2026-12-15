@@ -72,11 +72,11 @@ async def test_update_deal_patches_properties() -> None:
 
 
 @respx.mock
-async def test_a_property_comes_with_the_time_it_was_last_set() -> None:
-    def entry(value: str, timestamp: str) -> dict[str, str]:
-        return {"value": value, "timestamp": timestamp, "sourceType": "CRM_UI"}
-
-    history = [entry("B", "2026-12-15T18:24:31Z"), entry("A", "2026-12-15T18:24:31.350Z")]
+async def test_a_property_comes_with_when_it_was_last_set_and_by_whom() -> None:
+    history = [
+        {"value": "B", "timestamp": "2026-12-15T18:24:31Z", "sourceId": "67139988"},
+        {"value": "A", "timestamp": "2026-12-15T18:24:31.350Z", "sourceId": "userId:1"},
+    ]
     route = respx.get(f"{DEAL}/123").mock(
         side_effect=[
             httpx.Response(200, json={"id": "123", "propertiesWithHistory": {"x": history}}),
@@ -84,10 +84,12 @@ async def test_a_property_comes_with_the_time_it_was_last_set() -> None:
             error(404, category="OBJECT_NOT_FOUND"),
         ]
     )
-    newest = PropertyValue("A", datetime(2026, 12, 15, 18, 24, 31, 350_000, tzinfo=UTC))
+    when = datetime(2026, 12, 15, 18, 24, 31, 350_000, tzinfo=UTC)
+    newest = PropertyValue("A", when, "userId:1")
     assert await client().get_deal_property("123", "x") == newest
     assert route.calls.last.request.url.params["propertiesWithHistory"] == "x"
-    assert await client().get_deal_property("123", "x") == PropertyValue(None, None)  # never set
+    never_set = PropertyValue(None, None, None)
+    assert await client().get_deal_property("123", "x") == never_set
     assert await client().get_deal_property("123", "x") is None  # no such deal
 
 

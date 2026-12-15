@@ -207,13 +207,13 @@ def hubspot_change(
     """A deal.propertyChange event as HubSpot sends it (a person editing in the UI)."""
     import time
 
-    from tests.conftest import HUBSPOT_PORTAL
+    from tests.conftest import HUBSPOT_APP, HUBSPOT_PORTAL
 
     return {
         "eventId": event_id,
         "subscriptionId": 42,
         "portalId": HUBSPOT_PORTAL,
-        "appId": 7,
+        "appId": HUBSPOT_APP,
         "occurredAt": occurred_ms if occurred_ms is not None else int(time.time() * 1000),
         "subscriptionType": "deal.propertyChange",
         "attemptNumber": attempt,
