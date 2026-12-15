@@ -221,7 +221,9 @@ async def test_approving_a_proposal_takes_its_total_to_hubspot(
     await drain(worker)
     assert fake_slack.posts[-1]["text"].startswith("Proposal for Brandt")
     content = ProposalContent.model_validate(proposal.content)
-    assert (content.quote.total_cents, content.prepared_for) == (26_500_00, content.prepared_for)
+    assert content.quote.total_cents == 26_500_00
+    assert content.prepared_for is not None
+    assert (content.prepared_for.name, content.prepared_by.name) == ("Katrin Vogel", "Jonas Weber")
     assert content.valid_until == TODAY + timedelta(days=30)
     assert (await one(sessionmaker, Deal)).amount_cents is None  # a draft changes nothing
 
