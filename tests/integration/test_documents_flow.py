@@ -12,6 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import undefer
 
 from dealpilot.api.app import create_app
+from dealpilot.changes.settled import draft_follow_up_if_settled
 from dealpilot.core.config import Settings
 from dealpilot.db.models import (
     Account,
@@ -142,6 +143,44 @@ async def test_the_follow_up_is_drafted_once_every_change_is_decided(
     cost = await one(sessionmaker, LlmCall, LlmCall.document_id == email.id)
     assert (cost.purpose, cost.extraction_id) == ("follow_up", None)
     assert fake_slack.posts[-1]["text"].startswith("Follow-up email for Brandt")
+
+
+@pytest.mark.usefixtures("called")
+async def test_only_the_customers_people_on_the_call_are_addressed(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions
+) -> None:
+    async with sessionmaker() as s, s.begin():
+        call = (await s.execute(select(Interaction))).scalar_one()
+        consultant = {"name": "Eva Extern", "email": "eva@consulting.example", "internal": False}
+        call.participants = [*call.participants, consultant]
+    await settle(client, sessionmaker, worker)
+    [email] = await documents(sessionmaker)
+    to = EmailContent.model_validate(email.content).to
+    assert [p.name for p in to] == ["Katrin Vogel", "Markus Lenz"]
+
+
+@pytest.mark.usefixtures("called")
+async def test_a_call_gets_one_follow_up_even_if_it_is_extracted_again(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions, settings: Settings
+) -> None:
+    await settle(client, sessionmaker, worker)
+    first = await one(sessionmaker, Extraction)
+    async with sessionmaker() as s, s.begin():
+        again = Extraction(
+            interaction_id=first.interaction_id,
+            version=2,
+            status="succeeded",
+            model="m",
+            prompt_version="p",
+            schema_version="s",
+        )
+        s.add(again)
+        await s.flush()
+        await draft_follow_up_if_settled(
+            s, again.id, correlation_id="again", max_attempts=settings.job_max_attempts
+        )
+    await drain(worker)
+    assert len(await documents(sessionmaker)) == 1
 
 
 @pytest.mark.usefixtures("called")
@@ -283,6 +322,8 @@ async def test_only_the_owner_or_an_admin_decides(
     [
         (update(Deal).values(frameworks=["gdpr", "iso27001"]), TODAY),
         (update(Account).values(employee_count=300), TODAY),
+        (update(Account).values(employee_count=None), TODAY),  # can't be priced at all now
+        (update(Deal).values(compelling_event_date=date(2027, 3, 31)), TODAY),  # on the PDF
         (None, TODAY - timedelta(days=31)),  # drafted a month ago
     ],
 )

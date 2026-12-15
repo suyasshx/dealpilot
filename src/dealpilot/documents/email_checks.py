@@ -16,7 +16,8 @@ _NUMBER = re.compile(r"\d+(?:[.,:/-]\d+)*")
 # Allowed only where the facts use the same words.
 _ONLY_IF_A_FACT: dict[str, re.Pattern[str]] = {
     "money": re.compile(
-        r"[€$£%]|\b(?:eur|euros?|prices?|pricing|costs?|budgets?|discounts?|percent|fees?|free)\b",
+        r"[€$£%]|\b(?:eur|euros?|prices?|pricing|costs?|budgets?|discounts?|percent|fees?)\b"
+        r"|(?<!feel )\bfree\b",
         re.I,
     ),
     "a time": re.compile(

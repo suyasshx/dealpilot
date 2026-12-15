@@ -13,6 +13,7 @@ from dealpilot.changes.fields import FIELDS, Json
 from dealpilot.changes.service import lock_deal
 from dealpilot.db import audit
 from dealpilot.db.models import (
+    Account,
     Approval,
     Deal,
     Document,
@@ -55,14 +56,23 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
         interaction = await session.get(Interaction, extraction.interaction_id)
         if interaction is None or interaction.deal_id is None or interaction.kind != "call":
             return  # an email doesn't need a follow-up email
+        # One per call, also when the call is extracted again. A rejected one may be replaced.
         already = await session.scalar(
-            select(Document.id).where(Document.extraction_id == extraction.id).limit(1)
+            select(Document.id)
+            .join(Extraction, Extraction.id == Document.extraction_id)
+            .where(
+                Extraction.interaction_id == interaction.id,
+                Document.status.in_(("draft", "approved")),
+            )
+            .limit(1)
         )
-        customers = customers_on(interaction)
-        if already is not None or not customers:
-            return
         deal = await session.get(Deal, interaction.deal_id)
         assert deal is not None
+        account = await session.get(Account, deal.account_id)
+        assert account is not None
+        customers = customers_on(interaction, account)
+        if already is not None or not customers:
+            return
         try:
             seller = await seller_of(session, deal)
         except DraftError as exc:

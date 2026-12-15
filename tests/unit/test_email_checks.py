@@ -56,6 +56,10 @@ def test_a_word_is_fine_where_the_facts_use_it() -> None:
     assert problems(SUBJECT, body, facts) == []
 
 
+def test_feel_free_is_not_a_price() -> None:
+    assert problems(SUBJECT, f"{BODY} Please feel free to reply.", FACTS) == []
+
+
 def test_may_is_a_month_only_next_to_a_number() -> None:
     assert problems(SUBJECT, f"{BODY} May I ask who should join?", FACTS) == []
     assert 'the month "May" is not in the facts' in problems(SUBJECT, f"{BODY} By 30 May.", FACTS)
