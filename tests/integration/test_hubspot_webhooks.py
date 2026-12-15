@@ -1,5 +1,6 @@
 """M4 inbound: HubSpot webhooks -> stored once -> echo / stale / someone's edit -> conflicts."""
 
+import asyncio
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -19,18 +20,20 @@ from dealpilot.db.models import (
     RawEvent,
     User,
 )
-from dealpilot.hubspot.client import CrmRateLimited
+from dealpilot.hubspot.client import CrmPermanentError, CrmRateLimited, CrmTransientError
 from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.worker import queue as jobs
+from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.kinds import EXTRACT_INTERACTION, PROCESS_HUBSPOT_EVENT
 from dealpilot.worker.runner import Worker
-from tests.fakes import FakeCrm, FakeSlack
+from tests.fakes import FakeCrm, FakeLlm, FakeSlack
 from tests.integration.helpers import (
     Sessions,
     drain_relay,
     fixture_payload,
     hubspot_change,
     hubspot_post,
+    make_jobs_due,
     post_payload,
     queue_change,
     slack_click,
@@ -65,8 +68,19 @@ async def proposal(sessions: Sessions, field: str) -> ProposedChange:
 
 async def crm_edits(sessions: Sessions) -> list[AuditLog]:
     async with sessions() as s:
-        rows = await s.execute(select(AuditLog).where(AuditLog.action == "crm.edit"))
+        rows = await s.execute(
+            select(AuditLog).where(AuditLog.action == "crm.edit").order_by(AuditLog.id)
+        )
         return list(rows.scalars())
+
+
+async def hubspot_job(sessions: Sessions) -> tuple[Job, float]:
+    """The one HubSpot job, and how many seconds until it may run again."""
+    async with sessions() as s:
+        job = (await s.execute(select(Job).where(Job.kind == PROCESS_HUBSPOT_EVENT))).scalar_one()
+        now = await s.scalar(select(func.now()))
+    assert now is not None
+    return job, (job.run_after - now).total_seconds()
 
 
 async def count(sessions: Sessions, model: Any, *where: Any) -> int:
@@ -293,10 +307,176 @@ async def test_a_rate_limited_lookup_waits_without_using_an_attempt(
     fake_crm.edit(synced, "hs_next_step", "Waiting for legal")
     await hubspot_post(client, [hubspot_change(synced, "hs_next_step", "Waiting for legal")])
     await worker.run_once()
-    async with sessionmaker() as s:
-        job = (await s.execute(select(Job).where(Job.kind == PROCESS_HUBSPOT_EVENT))).scalar_one()
-        now = await s.scalar(select(func.now()))
-    assert now is not None
+    job, wait = await hubspot_job(sessionmaker)
     assert (job.status, job.attempts) == ("queued", 0)  # the attempt was given back
-    assert (job.run_after - now).total_seconds() > 15
+    assert wait > 15
     assert await count(sessionmaker, CrmSyncLog, CrmSyncLog.direction == "in") == 0
+
+
+@pytest.mark.parametrize(
+    ("error", "at_least"),
+    [
+        (CrmPermanentError("401 INVALID_AUTHENTICATION", status=401), 240),  # token revoked
+        (CrmPermanentError("403 MISSING_SCOPES", status=403), 240),
+        (CrmTransientError("503"), 20),  # HubSpot is down
+    ],
+)
+async def test_an_edit_waits_for_as_long_as_hubspot_cannot_be_read(
+    error: Exception,
+    at_least: float,
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+    settings: Any,
+) -> None:
+    tries = settings.job_max_attempts + 1  # a job that failed this often would be dead
+    fake_crm.fail("get_deal", error, times=tries)
+    fake_crm.edit(synced, "hs_next_step", "Waiting for legal")
+    await hubspot_post(client, [hubspot_change(synced, "hs_next_step", "Waiting for legal")])
+    for _ in range(tries):
+        await worker.run_once()
+        job, wait = await hubspot_job(sessionmaker)
+        assert (job.status, job.attempts) == ("queued", 0)
+        assert wait > at_least
+        await make_jobs_due(sessionmaker)
+    await drain(worker)  # the token is replaced, or HubSpot is back
+    assert (await deal_now(sessionmaker)).next_step == "Waiting for legal"
+
+
+async def test_a_worker_without_a_token_keeps_the_edit_for_later(
+    synced: str,
+    client: AsyncClient,
+    sessionmaker: Sessions,
+    settings: Any,
+    fake_llm: FakeLlm,
+    fake_slack: FakeSlack,
+) -> None:
+    no_token = Worker(
+        sessionmaker, settings, build_handlers(fake_llm, fake_slack, None), worker_id="no-token"
+    )
+    await hubspot_post(client, [hubspot_change(synced, "hs_next_step", "Waiting for legal")])
+    await no_token.run_once()
+    job, wait = await hubspot_job(sessionmaker)
+    assert (job.status, job.attempts) == ("queued", 0)
+    assert wait > 240
+
+
+# --- two things at the same moment ------------------------------------------------------
+
+
+async def test_two_quick_edits_end_with_the_newer_one(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    settings: Any,
+    fake_crm: FakeCrm,
+    fake_llm: FakeLlm,
+    fake_slack: FakeSlack,
+) -> None:
+    prop = "dealpilot_budget_max_eur"
+    other = Worker(
+        sessionmaker, settings, build_handlers(fake_llm, fake_slack, fake_crm), worker_id="other"
+    )
+    second: list[asyncio.Task[bool]] = []
+
+    async def edited_again() -> None:
+        # HubSpot just told our worker "40000". Before it can act on that, the value changes
+        # and another worker takes the new event.
+        fake_crm.edit(synced, prop, "50000")
+        await hubspot_post(client, [hubspot_change(synced, prop, "50000", event_id=2)])
+        second.append(asyncio.create_task(other.run_once()))
+        await asyncio.wait(second, timeout=0.5)  # it should still be waiting for the deal
+
+    fake_crm.edit(synced, prop, "40000")
+    await hubspot_post(client, [hubspot_change(synced, prop, "40000", event_id=1)])
+    fake_crm.meanwhile("get_deal", edited_again)
+    await worker.run_once()
+    await asyncio.gather(*second)
+
+    assert (await deal_now(sessionmaker)).budget_max_eur == 50000
+    assert [e.new_value for e in await crm_edits(sessionmaker)] == [40000, 50000]
+
+
+async def test_our_write_is_an_echo_even_before_it_is_marked_delivered(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    deal = await deal_now(sessionmaker)
+    await queue_change(
+        sessionmaker, deal.id, "next_step", "Send ISO 27001 proposal", "Book the audit"
+    )
+    await queue_change(sessionmaker, deal.id, "next_step", "Book the audit", "Audit booked")
+
+    async def its_webhook_arrives() -> None:
+        await hubspot_post(client, [hubspot_change(synced, "hs_next_step", "Book the audit")])
+        await drain(worker)
+
+    fake_crm.meanwhile("update_deal", its_webhook_arrives)
+    await relay.run_once()  # writes "Book the audit"; HubSpot reports it before we record it
+    [row] = await sync_rows(sessionmaker, "in")
+    assert row.outcome == "echo_ignored"
+    assert await crm_edits(sessionmaker) == []
+    assert (await deal_now(sessionmaker)).next_step == "Audit booked"  # not set back
+
+    await drain_relay(relay)
+    assert fake_crm.deals[synced]["hs_next_step"] == "Audit booked"
+
+
+async def test_a_write_that_finishes_while_we_read_hubspot_is_not_an_edit(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    deal = await deal_now(sessionmaker)
+    sent = "Send ISO 27001 proposal"
+    await queue_change(sessionmaker, deal.id, "next_step", sent, "Book the audit")
+    # HubSpot answers with our earlier value; then the relay delivers the next one, so nothing
+    # is queued any more by the time the worker compares.
+    fake_crm.meanwhile("get_deal", lambda: asyncio.wait_for(drain_relay(relay), timeout=10))
+    await hubspot_post(client, [hubspot_change(synced, "hs_next_step", sent)])
+    await drain(worker)
+
+    [row] = await sync_rows(sessionmaker, "in")
+    assert row.outcome == "echo_ignored"
+    assert await crm_edits(sessionmaker) == []
+    assert (await deal_now(sessionmaker)).next_step == "Book the audit"
+    assert fake_crm.deals[synced]["hs_next_step"] == "Book the audit"
+
+
+async def test_an_approval_and_an_edit_at_the_same_moment_do_not_deadlock(
+    synced: str, client: AsyncClient, sessionmaker: Sessions
+) -> None:
+    change = await proposal(sessionmaker, "budget_max_eur")
+    async with sessionmaker() as edit, edit.begin():
+        # What an edit from HubSpot does: lock the deal...
+        deal = await edit.get(Deal, change.deal_id, with_for_update=True)
+        assert deal is not None
+        approval = asyncio.create_task(
+            slack_post(client, slack_click("approve", str(change.id), OWNER))
+        )
+        await asyncio.wait([approval], timeout=0.5)  # ...while an approval comes in...
+        assert not approval.done()
+        # ...then lock the proposal. nowait fails if the waiting approval already holds it.
+        locked = (
+            await edit.execute(
+                select(ProposedChange)
+                .where(ProposedChange.id == change.id)
+                .with_for_update(nowait=True)
+            )
+        ).scalar_one()
+        deal.budget_max_eur = 45000
+        locked.status = "conflict"
+
+    assert (await approval).status_code == 200  # it sees what changed while it waited
+    assert (await deal_now(sessionmaker)).budget_max_eur == 45000
+    assert (await proposal(sessionmaker, "budget_max_eur")).status == "conflict"

@@ -8,7 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from dealpilot.cli.simulate import signed_headers
-from dealpilot.db.models import Account, CrmSyncLog, Deal, OutboxEvent
+from dealpilot.db.models import Account, CrmSyncLog, Deal, Job, OutboxEvent
 from tests.conftest import CALLS_SECRET, EMAILS_SECRET, FIXTURES_DIR
 
 if TYPE_CHECKING:
@@ -176,6 +176,12 @@ async def make_due(sessions: "Sessions") -> None:
             .where(OutboxEvent.status == "pending")
             .values(next_attempt_at=func.now())
         )
+
+
+async def make_jobs_due(sessions: "Sessions") -> None:
+    """Skip the wait before waiting jobs run again."""
+    async with sessions() as s, s.begin():
+        await s.execute(update(Job).where(Job.status == "queued").values(run_after=func.now()))
 
 
 async def expire_leases(sessions: "Sessions") -> None:

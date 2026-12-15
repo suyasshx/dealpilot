@@ -201,10 +201,11 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
   releases a deal from an event that can never succeed. Both are audited.
 
 *Idempotent writes.*
-- **Creating** goes through HubSpot's batch upsert, keyed by unique-value custom
-  properties (`dealpilot_deal_id`, `dealpilot_account_id`). If an attempt created the
-  record and died before storing its id, the retry finds it (`"new": false`) instead of
-  creating a second one. The deal-company association is a PUT.
+- **Creating** first looks the record up by its unique DealPilot id (the custom properties
+  `dealpilot_deal_id` and `dealpilot_account_id`). If an earlier attempt created it and
+  died before storing its HubSpot id, the retry links it as it is: HubSpot may hold newer
+  values by now, ours or a person's. Otherwise a batch upsert keyed by that id creates it,
+  so two attempts can't make two records. The deal-company association is a PUT.
 - **A deal is created once.** A deal that was linked and has since disappeared from
   HubSpot (deleted or merged) is not recreated: that would undo a person's decision.
 - **A new deal starts from its values before the queued changes.** The queued changes then
@@ -239,15 +240,22 @@ id, and in `detail` every call of the attempt.
   portal + type + object + property + `occurredAt` + `eventId`, because HubSpot says
   `eventId` alone "is not guaranteed to be unique". `attemptNumber` is removed first: a
   retry differs only there.
-- **Processing.** The worker job reads the property's *current* value from HubSpot:
+- **Processing.** The worker job locks the deal, reads our own unfinished changes, and only
+  then reads the property's *current* value from HubSpot. In any other order, a newer edit
+  or a finishing write could slip in between and make an old value look like an edit.
   - The event's value is no longer current: ignored as stale. Late, duplicate and
     out-of-order deliveries become harmless.
   - HubSpot holds DealPilot's value: an echo.
-  - HubSpot holds the value the oldest queued change for that field expects: an echo
-    (HubSpot is only behind our own queue).
+  - HubSpot holds a value that one of our unfinished changes for that field starts from or
+    sets: an echo (HubSpot is only behind our own queue).
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
     `human_crm` audit row at HubSpot's `occurredAt`, which is what M3's conflict check
     compares with the time of a call. Pending proposals for that field become `conflict`.
+- **No edit is given up.** While HubSpot rejects the token or is down, the job waits (5
+  minutes or 30 seconds) and tries again, without a limit. HubSpot already got its 200, so
+  it wouldn't send the event again.
+- **One lock order.** Approvals and inbound edits both lock the deal, then the proposal, so
+  they wait for each other instead of deadlocking.
 
 *No sync loops.* Inbound processing never writes to HubSpot, and outbound writes only come
 from approvals. Our own writes come back at most as echoes, recognized by value, so
@@ -267,8 +275,8 @@ nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs do
   log, but DealPilot keeps our value.
 - **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
   That's fine at this volume; batch reads are the next step.
-- **Retried creation.** If a creation is retried, the upsert rewrites the properties it
-  sends. A person's edit to a brand-new deal within the lease (2 minutes) can be lost.
+- **The deal is locked while HubSpot answers** an inbound read: usually well under a second,
+  10 seconds at worst (the timeout). An approval for that deal waits that long.
 - **Edits in a new deal's first seconds.** HubSpot's webhooks for a new deal arrive before
   DealPilot has committed its HubSpot id, so they are `ignored`. For our own values that's
   right. A person's edit in that gap (1-2 s) is missed until the property changes again;

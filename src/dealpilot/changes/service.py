@@ -181,13 +181,31 @@ async def decide(
 ) -> DecisionResult:
     """Record a decision and, if approved, apply it. Safe to call twice (a double click):
     the second call returns already_decided and changes nothing."""
+    deal_id = await session.scalar(
+        select(ProposedChange.deal_id).where(ProposedChange.id == change_id)
+    )
+    if deal_id is None:
+        return DecisionResult("not_found", None)
+    # Deal first, then the proposal: the order an edit from HubSpot locks them in too, so the
+    # two wait for each other instead of deadlocking. populate_existing: the caller may have
+    # loaded both already, and they can have changed while we waited for the locks.
+    # (session.get() with a lock would raise StaleDataError then, instead of refreshing.)
+    deal = (
+        await session.execute(
+            select(Deal)
+            .where(Deal.id == deal_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     change = (
         await session.execute(
-            select(ProposedChange).where(ProposedChange.id == change_id).with_for_update()
+            select(ProposedChange)
+            .where(ProposedChange.id == change_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-    ).scalar_one_or_none()
-    if change is None:
-        return DecisionResult("not_found", None)
+    ).scalar_one()
     if change.status != "pending":
         return DecisionResult("already_decided", change)
 
@@ -216,8 +234,6 @@ async def decide(
 
     spec = FIELDS[change.field]
     final = edited_value if decision == "edit" else change.new_value
-    deal = await session.get(Deal, change.deal_id, with_for_update=True)
-    assert deal is not None
     current = spec.to_json(getattr(deal, change.field))
     if not _same(current, change.old_value):
         # The field changed after this proposal was made (another approval, or a person).
