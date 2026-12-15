@@ -448,7 +448,9 @@ async def test_a_new_draft_replaces_the_open_one(
     await drain(worker)
     first, second = await documents(sessionmaker)
     assert [(d.version, d.status) for d in (first, second)] == [(1, "superseded"), (2, "draft")]
-    assert "Out of date" in str(fake_slack.updates[-1]["blocks"])
+    last_look = {update["ts"]: str(update["blocks"]) for update in fake_slack.updates}
+    assert "Out of date" in last_look[first.slack_ts or ""]
+    assert "Approve" in last_look[second.slack_ts or ""]
 
 
 @pytest.mark.usefixtures("called")
