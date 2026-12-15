@@ -297,6 +297,7 @@ async def test_extracting_a_call_again_does_not_skip_its_open_changes(
 async def test_a_change_found_while_the_email_is_written_is_decided_first(
     client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_llm: FakeLlm
 ) -> None:
+    fake_llm.script(GOOD.model_dump_json())
     complete = fake_llm.complete
     found: list[ProposedChange] = []
 

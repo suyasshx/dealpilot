@@ -299,7 +299,7 @@ sequenceDiagram
 
 - **The model never sets a price, picks a recipient or sends anything.** It rephrases a few
   approved facts. It never sees the transcript, or our notes on budget, buyer and rivals.
-- **Code checks every draft.** A number, date, weekday, price, framework or guarantee that
+- **Code checks every draft.** A number, date, weekday, price, framework or promise that
   isn't in the facts sends it back with the reason. If no draft passes, code writes a plain
   email.
 - **Prices are calculated.** A versioned price list, whole cents, one rounding rule. More than

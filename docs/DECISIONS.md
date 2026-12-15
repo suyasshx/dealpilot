@@ -379,7 +379,7 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
 - **One follow-up per call, and only for the latest.** After a newer call, an email about
   the one before it would only confuse. So none is drafted, and one still open can't be
   approved any more.
-- **Code checks the text.** Any number, date, weekday, deadline, price, framework, guarantee
+- **Code checks the text.** Any number, date, weekday, deadline, price, framework, promise
   or link that isn't in the facts sends the draft back with the reason, like an evidence
   error in ADR-004. If no draft passes, code writes a plain email by the same rules, so there
   is always something to review.
