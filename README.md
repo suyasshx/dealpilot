@@ -241,11 +241,12 @@ uv run dealpilot hubspot simulate scenarios  # retries, re-batching, bad signatu
 
 **HubSpot setup** (a free developer test account; nothing here is needed for the tests):
 
-1. **Accounts.** Create a free developer account at developers.hubspot.com. Then, under
-   Development › Test accounts, create a developer test account. It gets a 90-day
-   Enterprise trial and expires after 90 days without API calls.
+1. **Accounts.** Create a free HubSpot account; every account includes the developer tools.
+   In it, under Development › Testing › Test Accounts, create a developer test account. It
+   gets a 90-day Enterprise trial and expires after 90 days without API calls.
 2. **CLI.** Install Node.js 22 or later, then the HubSpot CLI: `npm install -g @hubspot/cli`.
-   Run `hs account auth` and paste a personal access key from Development › Keys.
+   Run `hs account auth` and paste the main account's key from Development › Keys › Personal
+   Access Key. The app is uploaded to the main account and installed in the test account.
 3. **Tunnel.** Start one: `cloudflared tunnel --url http://localhost:8000`. Put its `https://…`
    URL + `/webhooks/hubspot` into `targetUrl` in
    [hubspot/src/app/webhooks/webhooks-hsmeta.json](hubspot/src/app/webhooks/webhooks-hsmeta.json),
