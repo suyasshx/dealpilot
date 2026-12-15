@@ -14,6 +14,7 @@ SLACK_SECRET = "test-slack-secret"
 HUBSPOT_SECRET = "test-hubspot-client-secret"
 HUBSPOT_WEBHOOK_URL = "https://dealpilot.example/webhooks/hubspot"
 HUBSPOT_PORTAL = 4242
+HUBSPOT_APP = 7  # the app whose token we use; HubSpot names it as the source of our writes
 
 
 def make_settings(

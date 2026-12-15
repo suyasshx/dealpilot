@@ -186,7 +186,8 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
 - `decide()` writes the outbox event in the approval's transaction (ADR-006). A relay loop
   in the worker claims events with `FOR UPDATE SKIP LOCKED` and a lease, calls HubSpot with
   no transaction open, then records the outcome. A relay that dies leaves its event in
-  flight; the lease expires and the delivery repeats. So delivery is at least once.
+  flight; the lease expires and the delivery repeats. So delivery is at least once. A relay
+  that stalled past its lease checks the clock before each write, and stops.
 - **Order per deal.** An event is claimed only if no earlier event of the same
   `aggregate_key` is pending, in flight or dead. Order is `seq`, an identity column, not
   `created_at`: `now()` is the transaction start, so the events of one "approve all" share
@@ -240,24 +241,18 @@ id, and in `detail` every call of the attempt.
   portal + type + object + property + `occurredAt` + `eventId`, because HubSpot says
   `eventId` alone "is not guaranteed to be unique". `attemptNumber` is removed first: a
   retry differs only there.
-- **Processing.** The worker job notes our own unfinished changes, then reads the property's
-  *current* value from HubSpot, and when it was set. In the other order, the relay could
-  finish a write in between and make an old value of ours look like an edit.
-  - The event's value is no longer current: ignored as stale. Late, duplicate and
-    out-of-order deliveries become harmless.
-  - HubSpot holds DealPilot's value: an echo.
-  - HubSpot holds a value that one of our unfinished changes for that field starts from or
-    sets: an echo (HubSpot is only behind our own queue).
+- **Processing.** An event only says which property of which deal to look at. The worker job
+  asks HubSpot for that property: its current value, when it was set, and by whom (the newest
+  entry of its history). Then:
+  - Our own app set it: an echo of our write.
+  - An edit from that moment is already applied: a late, repeated or out-of-order event.
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
-    `human_crm` audit row at the time the value was last set in HubSpot, which is what M3's
-    conflict check compares with the time of a call. Pending proposals for that field
-    become `conflict`, and so do approved changes still in the outbox: they were based on
-    the value this edit replaced.
-  - Changed and changed back is an edit too. If the last change we know of was a person's
-    and HubSpot's is newer, the same value counts from that newer time.
-- **No lock while HubSpot answers.** An approval must not wait for HubSpot, because Slack
-  gives up after 3 seconds. So the deal is locked only to apply the edit. If its
-  `row_version` moved in the meantime, the job starts over a second later.
+    `human_crm` audit row with HubSpot's time and user. M3's conflict check compares that
+    time with the time of a call. Pending proposals for that field become `conflict`, and so
+    do approved changes still in the outbox: they were based on the value this edit replaced.
+- **One event per deal at a time.** Otherwise an older answer from HubSpot could be applied
+  after a newer one. This is an advisory lock, not the deal's row lock: an approval needs the
+  row and can't wait for HubSpot, because Slack gives up after 3 seconds.
 - **Deals still being created.** HubSpot's events for a new deal can arrive before its
   HubSpot id is stored here. While a creation is under way, an event for an unknown deal
   makes the job look up that deal's `dealpilot_deal_id`; if it's ours, the event waits.
@@ -268,8 +263,7 @@ id, and in `detail` every call of the attempt.
   they wait for each other instead of deadlocking.
 
 *No sync loops.* Inbound processing never writes to HubSpot, and outbound writes only come
-from approvals. Our own writes come back at most as echoes, recognized by value, so
-nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs don't list.
+from approvals. Our own writes come back at most as echoes.
 
 *HubSpot specifics.*
 - **App type.** A developer-platform app with static auth and private distribution (one
@@ -289,8 +283,11 @@ nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs do
   values. A person's edit to it within those milliseconds would be lost.
 - **Exception to ADR-002.** HubSpot signs the whole batch, so a stored single event can't
   be re-verified later.
-- **Echoes by value.** A person typing the exact value DealPilot already holds looks like
-  an echo. That's harmless: the values agree.
+- **Echoes by source.** Our writes are recognized by our app's id in the property's history.
+  HubSpot returns it, but doesn't promise it. Comparing values instead, the first version,
+  kept mistaking one for the other: a person can type a value we have queued, or put back
+  the one an approval started from. If HubSpot ever dropped the id, our own writes would
+  look like edits: false conflicts, but never a wrong value.
 - **Not handled yet:**
   - deal deletion, merge and restore events
   - deals created in HubSpot (no import)
@@ -303,8 +300,8 @@ nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs do
 **Live check (HubSpot test account, 15 December 2026).** What the docs left open:
 - A static-auth app has a client secret, and signature v3 verifies with it.
 - Our own writes do come back as webhooks, with `changeSource` `INTEGRATION` and our app
-  id as `sourceId`. An edit in HubSpot's UI has `CRM_UI` and `userId:…`. Echoes are still
-  recognized by value; these two fields only go in the sync log.
+  id as `sourceId`. An edit in HubSpot's UI has `CRM_UI` and `userId:…`. A property's
+  history has the same ids, with the same times as the webhooks.
 - An approved change was in HubSpot in under 2 seconds. An edit in HubSpot turned the
   pending proposal into a conflict in under 5.
 

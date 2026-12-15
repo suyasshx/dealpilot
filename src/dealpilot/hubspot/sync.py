@@ -20,12 +20,13 @@ No database access here: the relay loads a Target before any HTTP call and store
 result after, so no transaction stays open while HubSpot answers.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from dealpilot.changes.fields import Json
 from dealpilot.db.models import Account, Deal
-from dealpilot.hubspot.client import CrmClient, CrmPermanentError
+from dealpilot.hubspot.client import CrmClient, CrmPermanentError, CrmTransientError
 from dealpilot.hubspot.mapping import (
     DEAL_FIELDS,
     company_properties,
@@ -46,6 +47,9 @@ class Target:
     # them. A deal created now gets these values, and the queued changes then apply on top,
     # in order, each one finding exactly the value it expects.
     before_queue: dict[str, Json] = field(default_factory=dict)
+    # Asked right before each write. After a long stall our lease has run out, and another
+    # relay may have delivered this event and later ones: then we must not write any more.
+    still_ours: Callable[[], bool] = lambda: True
 
 
 @dataclass(frozen=True)
@@ -65,7 +69,7 @@ async def deliver(
         return Delivery("ok", deal_id, company_id, detail={"created": created})
     if event_type != "set_deal_property":
         raise CrmPermanentError(f"unknown outbox event type {event_type!r}")
-    return await _guarded_write(crm, deal_id, company_id, payload, created)
+    return await _guarded_write(crm, deal_id, company_id, payload, created, target)
 
 
 async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, bool]:
@@ -88,9 +92,15 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, 
     record = await crm.find_deal(str(deal.id))
     created = record is None
     if record is None:
+        _check_lease(target)
         record = await crm.upsert_deal(str(deal.id), deal_properties(deal, target.before_queue))
     await crm.associate_deal_with_company(record.id, company_id)
     return record.id, company_id, created
+
+
+def _check_lease(target: Target) -> None:
+    if not target.still_ours():
+        raise CrmTransientError("the lease ran out before the write")
 
 
 async def _guarded_write(
@@ -99,6 +109,7 @@ async def _guarded_write(
     company_id: str | None,
     payload: dict[str, Any],
     created: bool,
+    target: Target,
 ) -> Delivery:
     name = payload["field"]
     prop = DEAL_FIELDS[name].property
@@ -123,6 +134,7 @@ async def _guarded_write(
     if readable and same(name, current, new):
         return Delivery("ok", deal_id, company_id, prop, {**detail, "already_applied": True})
     if readable and same(name, current, old):
+        _check_lease(target)
         await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
         return Delivery("ok", deal_id, company_id, prop, {**detail, "written": True})
     return Delivery(

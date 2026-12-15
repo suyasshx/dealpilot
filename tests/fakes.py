@@ -18,7 +18,7 @@ from dealpilot.hubspot.client import (
     record_call,
 )
 from dealpilot.hubspot.mapping import ACCOUNT_ID_PROPERTY, DEAL_ID_PROPERTY
-from tests.conftest import REPO_ROOT
+from tests.conftest import HUBSPOT_APP, REPO_ROOT
 
 T = TypeVar("T")
 
@@ -143,7 +143,7 @@ class FakeCrm:
         self.writes: list[tuple[str, str, dict[str, str]]] = []  # (method, record id, props)
         self.reads = 0
         self.paused = 0.0
-        self._changed_at: dict[tuple[str, str], datetime] = {}
+        self._last_set: dict[tuple[str, str], tuple[datetime, str]] = {}  # when, by whom
         self._failures: list[tuple[str, Exception, bool]] = []
         self._meanwhile: dict[str, Callable[[], Awaitable[None]]] = {}
         self._ids = itertools.count(1001)
@@ -158,10 +158,18 @@ class FakeCrm:
         answer, run `action`: something else getting in between."""
         self._meanwhile[method] = action
 
-    def edit(self, deal_id: str, prop: str, value: str, *, at: datetime | None = None) -> None:
+    def edit(
+        self,
+        deal_id: str,
+        prop: str,
+        value: str,
+        *,
+        at: datetime | None = None,
+        by: str = "userId:864745280",
+    ) -> None:
         """Someone editing the deal in HubSpot's UI."""
         self.deals[deal_id][prop] = value
-        self._set_time(deal_id, [prop], at)
+        self._last_set[(deal_id, prop)] = (at or datetime.now(UTC), by)
 
     def deal_for(self, dealpilot_id: object) -> tuple[str, dict[str, str]]:
         [(deal_id, props)] = [
@@ -188,9 +196,8 @@ class FakeCrm:
             self.reads += 1
             if deal_id not in self.deals:
                 return None
-            return PropertyValue(
-                self.deals[deal_id].get(name), self._changed_at.get((deal_id, name))
-            )
+            when, by = self._last_set.get((deal_id, name), (None, None))
+            return PropertyValue(self.deals[deal_id].get(name), when, by)
 
         answer = self._run("get_deal_property", "GET", read)
         await self._let_others_run("get_deal_property")
@@ -213,7 +220,7 @@ class FakeCrm:
             if deal_id not in self.deals:
                 raise CrmPermanentError(f"deal {deal_id} not found", status=404)
             self.deals[deal_id].update(properties)
-            self._set_time(deal_id, properties)
+            self._written_by_us(deal_id, properties)
             self.writes.append(("update_deal", deal_id, dict(properties)))
             return CrmRecord(deal_id, dict(self.deals[deal_id]))
 
@@ -240,9 +247,9 @@ class FakeCrm:
 
     # --- plumbing -----------------------------------------------------------------------
 
-    def _set_time(self, record_id: str, props: Iterable[str], at: datetime | None = None) -> None:
+    def _written_by_us(self, record_id: str, props: Iterable[str]) -> None:
         for prop in props:
-            self._changed_at[(record_id, prop)] = at or datetime.now(UTC)
+            self._last_set[(record_id, prop)] = (datetime.now(UTC), str(HUBSPOT_APP))
 
     async def _let_others_run(self, method: str) -> None:
         action = self._meanwhile.pop(method, None)
@@ -259,7 +266,7 @@ class FakeCrm:
         found = [i for i, p in table.items() if p.get(key) == value]
         record_id = found[0] if found else str(next(self._ids))
         table.setdefault(record_id, {key: value}).update(properties)
-        self._set_time(record_id, properties)
+        self._written_by_us(record_id, properties)
         self.writes.append(("upsert", record_id, dict(properties)))
         return CrmRecord(record_id, dict(table[record_id]), new=not found)
 

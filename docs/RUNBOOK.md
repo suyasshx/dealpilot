@@ -104,7 +104,7 @@ mismatch`): HubSpot retries for 24 hours, so nothing is lost if you act within a
   minutes.
 - **Stored but `ignored`:** `crm_sync_log.detail->>'reason'` says why: a deal DealPilot didn't
   create (normal in the seconds after it creates one), a property it doesn't map, another
-  portal (`HUBSPOT_PORTAL_ID`), or a stale event (HubSpot changed it again since).
+  portal (`HUBSPOT_PORTAL_ID`), or an edit that is already applied (a late or repeated event).
 
 To check the endpoint without HubSpot: `uv run dealpilot hubspot simulate scenarios`.
 
