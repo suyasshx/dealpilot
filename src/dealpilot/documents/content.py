@@ -7,6 +7,16 @@ from pydantic import BaseModel, ConfigDict
 
 from dealpilot.pricing.calculator import Quote
 
+MONTHS = (
+    "January", "February", "March", "April", "May", "June", "July", "August", "September",
+    "October", "November", "December",
+)  # fmt: skip
+
+
+def day(d: date) -> str:
+    """How documents write a date: "30 June 2027", whatever the machine's language is."""
+    return f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+
 
 class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
