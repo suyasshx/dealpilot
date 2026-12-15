@@ -6,7 +6,6 @@ creation time), so the stored hash identifies exactly what was approved.
 """
 
 import io
-from datetime import date
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -19,7 +18,7 @@ from reportlab.platypus import Flowable, Paragraph, SimpleDocTemplate, Spacer, T
 
 from dealpilot.changes.fields import FRAMEWORK_LABELS
 from dealpilot.core.money import euros
-from dealpilot.documents.content import ProposalContent
+from dealpilot.documents.content import ProposalContent, day
 from dealpilot.pricing.calculator import Line
 
 INK, MUTED, RULE = HexColor("#1b2430"), HexColor("#5d6875"), HexColor("#c9d0d8")
@@ -32,10 +31,6 @@ TITLE = ParagraphStyle("title", parent=TEXT, fontName="Helvetica-Bold", fontSize
 HEADING = ParagraphStyle(
     "heading", parent=TEXT, fontName="Helvetica-Bold", fontSize=11.5, spaceBefore=14, spaceAfter=4
 )
-
-
-def day(d: date) -> str:
-    return f"{d.day} {d:%B %Y}"
 
 
 def unprintable(text: str) -> str:

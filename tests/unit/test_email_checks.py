@@ -1,0 +1,73 @@
+from datetime import date
+
+import pytest
+
+from dealpilot.documents.content import day
+from dealpilot.documents.email_checks import problems
+
+FACTS = {
+    "Call": "1 December 2026",
+    "What they need": "ISO 27001",
+    "Why now": "Their largest customer's supplier audit requires it",
+    "Needed by": "30 June 2027",
+    "Agreed next step": "We send the ISO 27001 proposal by Friday",
+}
+SUBJECT = "Your path to ISO 27001"
+BODY = (
+    "Thank you for the call on 1 December 2026. You told us that your largest customer's "
+    "supplier audit requires ISO 27001, and that you need it by 30 June 2027.\n\n"
+    "As agreed, we will send you the ISO 27001 proposal by Friday, so that you can go through "
+    "it with your colleagues."
+)
+
+
+def test_a_draft_that_only_uses_the_facts_passes() -> None:
+    assert problems(SUBJECT, BODY, FACTS) == []
+
+
+@pytest.mark.parametrize(
+    ("added", "problem"),
+    [
+        ("It costs €26,500.", '"€" is money'),
+        ("The subscription is 12000 a year.", 'the number "12000" is not in the facts'),
+        ("We can offer you a discount.", '"discount" is money'),
+        ("The first month is free.", '"free" is money'),
+        ("We meet on 11 December 2026.", 'the number "11" is not in the facts'),
+        ("The audit is in January.", 'the month "January" is not in the facts'),
+        ("Let's talk on Tuesday.", 'the day "Tuesday" is not in the facts'),
+        ("You will have it tomorrow.", '"tomorrow" is a time'),
+        ("We start within two weeks.", '"within two weeks" is a time'),
+        ("We will also cover SOC 2.", '"SOC 2" is not in the facts'),
+        ("It also covers ISO 9001.", 'the number "9001" is not in the facts'),
+        ("We guarantee that you will pass.", '"guarantee" is a guarantee'),
+        ("See https://complyco.example.", '"https:" is a link'),
+        ("Write to [name].", '"[" is a placeholder'),
+        ("Best regards", "leave out the greeting and the sign-off"),
+    ],
+)
+def test_what_the_facts_do_not_say_is_found(added: str, problem: str) -> None:
+    found = problems(SUBJECT, f"{BODY} {added}", FACTS)
+    assert any(problem in p for p in found), found
+
+
+def test_a_word_is_fine_where_the_facts_use_it() -> None:
+    facts = {**FACTS, "Agreed next step": "We send the pricing within two weeks"}
+    body = BODY.replace("the ISO 27001 proposal by Friday", "the pricing within two weeks")
+    assert problems(SUBJECT, body, facts) == []
+
+
+def test_may_is_a_month_only_next_to_a_number() -> None:
+    assert problems(SUBJECT, f"{BODY} May I ask who should join?", FACTS) == []
+    assert 'the month "May" is not in the facts' in problems(SUBJECT, f"{BODY} By 30 May.", FACTS)
+
+
+def test_the_parts_code_adds_and_the_length_are_checked() -> None:
+    assert problems(SUBJECT, f"Hi Katrin, {BODY}", FACTS) == [
+        "leave out the greeting and the sign-off"
+    ]
+    assert problems(SUBJECT, "Thank you.", FACTS) == ["the body has 2 words; write 40 to 110"]
+    assert problems("", BODY, FACTS) == ["the subject must be one line of at most 8 words"]
+
+
+def test_dates_are_written_one_way() -> None:
+    assert day(date(2027, 5, 3)) == "3 May 2027"
