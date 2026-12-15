@@ -39,7 +39,7 @@ _ONLY_IF_A_FACT: dict[str, re.Pattern[str]] = {
         r"|(?:with)?in (?:a|the|\w+) (?:few )?(?:hours?|days?|weeks?|months?))\b",
         re.I,
     ),
-    "a guarantee": re.compile(r"\bguarante\w*", re.I),
+    "a promise": re.compile(r"\b(?:guarante|ensur|assur|promis)\w*|\bwithout delays?\b", re.I),
     "a link or an address": re.compile(r"https?:|www\.|@", re.I),
     "a placeholder": re.compile(r"[\[\]{}<>]|\b(?:TBD|XXX)\b"),
 }
@@ -109,5 +109,5 @@ def problems(subject: str, body: str, facts: Mapping[str, str]) -> list[str]:
     for what, pattern in _ONLY_IF_A_FACT.items():
         for match in sorted({m.group(0) for m in pattern.finditer(text)}):
             if match.lower() not in known.lower():
-                out.append(f'"{match}" is {what}, and it is not in the facts')
+                out.append(f'"{match}" is {what} that is not in the facts: leave it out')
     return out
