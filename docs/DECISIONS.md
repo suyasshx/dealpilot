@@ -330,4 +330,80 @@ from approvals. Our own writes come back at most as echoes.
 
 ---
 
-_Planned: ADR-008 deterministic pricing (M5)._
+## ADR-008: Prices come from code, never from a model
+
+**Context.** A customer acts on the price in a proposal. A model that adds up wrong, forgets a
+discount or repeats a number it heard on the call costs money or trust, and nobody could
+explain afterwards where the number came from.
+
+**Decision.**
+- **No model is involved.** A price is a pure function of a price list and a request
+  (company size, frameworks, years, audit, extra discount). Same input, same price.
+- **Whole cents and one rounding rule.** Amounts are integers. A discount is rounded half up
+  to a cent once, when it is calculated; after that there is only adding. So the lines on a
+  proposal always add up to its totals, which a test checks for every combination.
+- **The price list is versioned data.** One TOML file per version, never edited once a
+  proposal has used it. Every quote names its list, so an old proposal can be recalculated.
+- **Discounts are visible lines**, applied one after the other: several frameworks, longer
+  contract, agreed extra. The limits are in the list too: a rep can approve 10% extra, an
+  admin 25%, nobody more.
+- **Missing input is an error, not a guess.** No company size, no framework, or more than
+  1,000 employees: the rep is told what is missing.
+- **The deal's amount is the contract total**, what the customer would sign for.
+
+**Trade-offs.**
+- A new price list is a commit and a review. That's the point today. If sales should change
+  prices themselves, the list moves to the database, with the same versions.
+- Prices are net and in euros only. Tax depends on the customer's country and status, and
+  belongs to invoicing.
+- The company size comes from the CRM and may be wrong. It's printed on the proposal, so the
+  customer can object.
+
+---
+
+## ADR-009: What a model may write to a customer, and who approves it
+
+**Context.** A follow-up email goes to a customer in a rep's name. A model that saw the
+transcript could repeat an internal remark, promise a date nobody agreed to, or follow an
+instruction someone spoke on the call (two of our synthetic calls contain one).
+
+**Decision.**
+- **The model gets approved facts only.** The email is drafted once every change proposed
+  from the call is decided. It gets a short list: the frameworks, why now, the deadline, the
+  next step. Never the transcript, and never our own notes: budget, buyer, champion, rivals.
+- **It writes only the middle.** Code picks the recipients (the customers on the call),
+  greets them and signs.
+- **Code checks the text.** Any number, date, weekday, deadline, price, framework, guarantee
+  or link that isn't in the facts sends the draft back with the reason, like an evidence
+  error in ADR-004. If no draft passes, code writes a plain email by the same rules, so there
+  is always something to review.
+- **A proposal contains no model text at all.** Every word is in the template or a value from
+  the deal and the price calculation. The same content gives the same bytes, and the hash is
+  stored.
+- **A person approves, and nothing is sent.** An approved email is exported as a file that
+  opens as a draft in the rep's mail app. A rep may write anything when editing; the checks
+  are for the model.
+- **Approved means final.** A database trigger refuses any change to an approved document.
+  What a customer received can always be shown exactly.
+- **A proposal takes the normal path to the CRM.** Approving it sets the deal's amount with
+  the same function as every approved change: audit entry and outbox event in one
+  transaction. If the frameworks or the company size changed since it was drafted, or it
+  expired, it can't be approved any more.
+
+**Trade-offs.**
+- **The checks catch facts, not tone or every invention.** "Your team seemed excited" has no
+  number in it. That's what the person is for.
+- **The model call runs in the job's transaction**, as in extraction. The deal is locked only
+  afterwards, so approvals don't wait for a model.
+- **Western European letters only.** The PDF's built-in font has no "ł" or "ř". Drafting stops
+  with a message instead of printing a box in a customer's name. Bundling a font fixes it.
+- **No sending means no tracking.** DealPilot doesn't know whether the rep sent the email.
+
+**Live check (16 December 2026).** A local 4B model wrote a usable email from the Brandt call
+in 29 seconds, on the first try. The facts held "by Friday" with a date that was a Sunday,
+worked out wrong during extraction, so a date that contradicts its weekday is now left out.
+A €26,500 proposal was approved, and the amount was in HubSpot seconds later.
+
+---
+
+_Planned: ADR-010 evals (M6)._

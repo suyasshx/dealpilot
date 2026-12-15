@@ -112,6 +112,22 @@ mismatch`): HubSpot retries for 24 hours, so nothing is lost if you act within a
 
 To check the endpoint without HubSpot: `uv run dealpilot hubspot simulate scenarios`.
 
+## Follow-up emails and proposals
+
+- **No follow-up appeared after a call:** it's drafted only once every change from that call is
+  decided (`uv run dealpilot review list`). Emails don't get one, and neither does a call
+  without a customer on it. The worker logs `no follow-up drafted` if the deal has no owner.
+- **"Written without a model":** no draft passed the checks, or the model failed. The audit log
+  (`document.drafted`, `context->>'model_problem'`) says why. The text is still correct.
+- **A proposal can't be drafted:** the message says what is missing, usually the company size
+  (`accounts.employee_count`) or a framework on the deal.
+- **Approving does nothing:** more than 10% extra discount needs an admin
+  (`SLACK_ADMIN_USER_IDS`). If the deal changed or the offer expired, the proposal becomes
+  `superseded`: draft a new one.
+- **New prices:** add `src/dealpilot/pricing/books/<version>.toml`, set `CURRENT` in
+  `price_list.py`, and never edit an old list. Open proposals keep their prices until they are
+  drafted again.
+
 ## Conflicts
 
 A conflict means DealPilot did not overwrite something a person did. Two kinds:
