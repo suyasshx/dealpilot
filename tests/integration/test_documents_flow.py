@@ -1,6 +1,7 @@
 """M5 end to end: decided changes -> follow-up email; priced deal -> proposal -> HubSpot amount."""
 
 import hashlib
+import json
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -30,12 +31,15 @@ from dealpilot.documents.follow_up import Draft
 from dealpilot.documents.service import DraftError, draft_proposal
 from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.slack.documents import APPROVE, BODY, EDIT, EDIT_CALLBACK, REJECT, SUBJECT
+from dealpilot.worker import queue as jobs
+from dealpilot.worker.kinds import EXTRACT_INTERACTION
 from dealpilot.worker.runner import Worker
-from tests.fakes import FakeCrm, FakeLlm, FakeSlack
+from tests.fakes import BRANDT_INSIGHTS, FakeCrm, FakeLlm, FakeSlack
 from tests.integration.helpers import (
     Sessions,
     drain_relay,
     fixture_payload,
+    make_jobs_due,
     post_payload,
     slack_click,
     slack_post,
@@ -181,6 +185,95 @@ async def test_a_call_gets_one_follow_up_even_if_it_is_extracted_again(
         )
     await drain(worker)
     assert len(await documents(sessionmaker)) == 1
+
+
+@pytest.fixture
+def nothing_new() -> str:
+    """What the model says about a call without a single new fact."""
+    empty: dict[str, Any] = {
+        key: [] if isinstance(value, list) else None for key, value in BRANDT_INSIGHTS.items()
+    }
+    empty["meddpicc"] = dict.fromkeys(BRANDT_INSIGHTS["meddpicc"])
+    return json.dumps(empty)
+
+
+@pytest.mark.usefixtures("called")
+async def test_a_call_that_changes_nothing_still_gets_a_follow_up(
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_llm: FakeLlm,
+    nothing_new: str,
+) -> None:
+    fake_llm.script(nothing_new)
+    second_call = {**fixture_payload("brandt_discovery_call"), "call_id": "rec_second"}
+    await post_payload(client, second_call, key="k2")
+    await drain(worker)
+    [email] = await documents(sessionmaker)  # for the second call; the first is still open
+    latest = await one(sessionmaker, Interaction, Interaction.source_ref == "rec_second")
+    extraction = await one(sessionmaker, Extraction, Extraction.id == email.extraction_id)
+    assert extraction.interaction_id == latest.id
+
+
+@pytest.mark.usefixtures("called")
+async def test_extracting_a_call_again_does_not_skip_its_open_changes(
+    worker: Worker,
+    sessionmaker: Sessions,
+    settings: Settings,
+    fake_llm: FakeLlm,
+    nothing_new: str,
+) -> None:
+    fake_llm.script(nothing_new)
+    async with sessionmaker() as s, s.begin():
+        call = (await s.execute(select(Interaction))).scalar_one()
+        await jobs.enqueue(
+            s,
+            kind=EXTRACT_INTERACTION,
+            payload={"interaction_id": str(call.id)},
+            correlation_id="second look",
+            max_attempts=settings.job_max_attempts,
+        )
+    await drain(worker)
+    assert await documents(sessionmaker) == []  # six changes from the first look are undecided
+
+
+@pytest.mark.usefixtures("called")
+async def test_an_unreachable_model_still_leaves_an_email_to_review(
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_llm: FakeLlm,
+    settings: Settings,
+) -> None:
+    fake_llm.script(ConnectionError("model host is down"))
+    await settle(client, sessionmaker, worker)
+    for _ in range(settings.job_max_attempts):
+        await make_jobs_due(sessionmaker)
+        await drain(worker)
+    [email] = await documents(sessionmaker)
+    assert (email.status, email.model) == ("draft", None)
+    drafted = await one(sessionmaker, AuditLog, AuditLog.action == "document.drafted")
+    assert "model host is down" in drafted.context["model_problem"]
+
+
+@pytest.mark.usefixtures("called")
+async def test_approving_while_the_slack_message_is_being_posted(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_slack: FakeSlack
+) -> None:
+    post = fake_slack.post_message
+
+    async def slow_post(channel: str, text: str, blocks: list[dict[str, Any]]) -> tuple[str, str]:
+        sent = await post(channel, text, blocks)
+        if text.startswith("Follow-up"):  # approved in the terminal before Slack has answered
+            [email] = await documents(sessionmaker)
+            await slack_post(client, slack_click(APPROVE, str(email.id), OWNER))
+        return sent
+
+    fake_slack.post_message = slow_post  # type: ignore[method-assign]
+    await settle(client, sessionmaker, worker)
+    [email] = await documents(sessionmaker)
+    assert (email.status, email.slack_ts is not None) == ("approved", True)
+    assert "Approved by" in str(fake_slack.updates[-1]["blocks"])  # no buttons left behind
 
 
 @pytest.mark.usefixtures("called")

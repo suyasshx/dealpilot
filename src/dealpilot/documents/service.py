@@ -233,10 +233,8 @@ async def decide_document(
     elif decision == "edit":
         assert edited is not None
         subject, body = edited
-        email = EmailContent.model_validate(document.content)
-        document.content = email.model_copy(update={"subject": subject, "body": body}).model_dump(
-            mode="json"
-        )
+        changed = {**document.content, "subject": subject, "body": body}
+        document.content = EmailContent.model_validate(changed).model_dump(mode="json")
     _decided(document, "approved", actor_id)
     _audit(session, document, actor_id, "document.approved", edited=decision == "edit", **event)
     await session.flush()

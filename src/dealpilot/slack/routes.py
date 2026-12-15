@@ -17,10 +17,12 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from urllib.parse import parse_qs
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from dealpilot.api.deps import get_session, get_settings, get_slack
 from dealpilot.changes.fields import FIELDS
@@ -88,18 +90,23 @@ async def _deal_for(session: AsyncSession, change: ProposedChange) -> Deal:
     return deal
 
 
-async def _reply(slack: SlackClient | None, payload: dict[str, Any], text: str) -> None:
-    """A short answer only the person who clicked can see."""
-    if slack is not None and payload.get("response_url"):
-        try:
-            await slack.respond(payload["response_url"], text)
-        except SlackError:
-            log.exception("could not reply to the click")
+def _tell(slack: SlackClient | None, payload: dict[str, Any], text: str) -> Response:
+    """200 for Slack, plus a short message only the person who clicked can see. It is sent
+    after the response, so after the commit: no lock waits for Slack."""
+
+    async def reply() -> None:
+        if slack is not None and payload.get("response_url"):
+            try:
+                await slack.respond(payload["response_url"], text)
+            except (SlackError, httpx.HTTPError):
+                log.exception("could not reply to the click")
+
+    return Response(status_code=200, background=BackgroundTask(reply))
 
 
-async def _deny(slack: SlackClient | None, payload: dict[str, Any], user: str) -> None:
+def _deny(slack: SlackClient | None, payload: dict[str, Any], user: str) -> Response:
     log.warning("slack decision by non-approver", extra={"slack_user": user})
-    await _reply(slack, payload, NOT_ALLOWED)
+    return _tell(slack, payload, NOT_ALLOWED)
 
 
 @router.post("/interactions")
@@ -195,8 +202,7 @@ async def _block_action(
             entity_type="deal",
             entity_id=deal.id,
         )
-        await _deny(slack, payload, user)
-        return Response(status_code=200)
+        return _deny(slack, payload, user)
 
     if action_id == "edit":
         if slack is not None and changes[0].status == "pending":
@@ -279,8 +285,7 @@ async def _document_action(
     if document is None:
         return Response(status_code=200)
     if not await _may_decide(session, settings, document, user):
-        await _deny(slack, payload, user)
-        return Response(status_code=200)
+        return _deny(slack, payload, user)
 
     if action["action_id"] == documents.EDIT:
         if slack is not None and document.status == "draft":
@@ -302,7 +307,7 @@ async def _document_action(
     log.info("document decision", extra={"document_id": action["value"], "outcome": result.outcome})
     await tell_slack(session, REFRESH_DOCUMENT, document.id, settings)
     if result.outcome in NOT_DECIDED:
-        await _reply(slack, payload, NOT_DECIDED[result.outcome])
+        return _tell(slack, payload, NOT_DECIDED[result.outcome])
     return Response(status_code=200)
 
 

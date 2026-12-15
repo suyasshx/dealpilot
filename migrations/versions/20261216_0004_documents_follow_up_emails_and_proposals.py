@@ -116,9 +116,18 @@ def upgrade() -> None:
         op.f("ck_llm_calls_one_owner"), "llm_calls", "num_nonnulls(extraction_id, document_id) = 1"
     )
     # What was approved stays exactly as it was. forbid_mutation() is from migration 0001.
+    # Where its Slack message is may still be filled in: the two can happen at the same time.
+    frozen = "deal_id, kind, version, status, extraction_id, content, pdf, pdf_sha256, model, "
+    frozen += "prompt_version, created_by, decided_by, decided_at, created_at"
+    old, new = (", ".join(f"{r}.{c}" for c in frozen.split(", ")) for r in ("OLD", "NEW"))
     op.execute(
-        "CREATE TRIGGER documents_approved_frozen BEFORE UPDATE OR DELETE ON documents "
-        "FOR EACH ROW WHEN (OLD.status = 'approved') EXECUTE FUNCTION forbid_mutation();"
+        "CREATE TRIGGER documents_approved_frozen BEFORE UPDATE ON documents FOR EACH ROW "
+        f"WHEN (OLD.status = 'approved' AND ({old}) IS DISTINCT FROM ({new})) "
+        "EXECUTE FUNCTION forbid_mutation();"
+    )
+    op.execute(
+        "CREATE TRIGGER documents_approved_kept BEFORE DELETE ON documents FOR EACH ROW "
+        "WHEN (OLD.status = 'approved') EXECUTE FUNCTION forbid_mutation();"
     )
 
 

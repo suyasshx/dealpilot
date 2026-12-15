@@ -13,6 +13,8 @@ from dealpilot.documents.content import EmailContent, ProposalContent, day
 from dealpilot.slack.blocks import escape
 from dealpilot.slack.client import SlackClient, SlackError
 from dealpilot.slack.review import raise_for_job, recipient_for
+from dealpilot.worker.kinds import REFRESH_DOCUMENT
+from dealpilot.worker.queue import enqueue
 from dealpilot.worker.types import Handler, JobContext
 
 log = logging.getLogger(__name__)
@@ -156,6 +158,14 @@ def make_document_handlers(slack: SlackClient | None) -> tuple[Handler, Handler]
             )
         except SlackError as exc:
             raise_for_job(exc)
+        # Decided while we were posting? Then that refresh found no message yet. This one will.
+        await enqueue(
+            session,
+            kind=REFRESH_DOCUMENT,
+            payload={"document_id": str(document.id)},
+            correlation_id=ctx.correlation_id,
+            max_attempts=ctx.settings.job_max_attempts,
+        )
 
     async def refresh_document(
         session: AsyncSession, payload: dict[str, Any], ctx: JobContext

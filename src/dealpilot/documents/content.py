@@ -3,7 +3,7 @@ the exported email are all rendered from it."""
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from dealpilot.pricing.calculator import Quote
 
@@ -44,6 +44,6 @@ class ProposalContent(_Model):
 class EmailContent(_Model):
     sender: Person
     to: tuple[Person, ...]
-    subject: str
+    subject: str = Field(pattern=r"^[^\r\n]+$")  # one line: it becomes a mail header
     body: str
     facts: dict[str, str]  # everything the text was allowed to use

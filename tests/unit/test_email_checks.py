@@ -33,7 +33,10 @@ def test_a_draft_that_only_uses_the_facts_passes() -> None:
         ("We can offer you a discount.", '"discount" is money'),
         ("The first month is free.", '"free" is money'),
         ("We meet on 11 December 2026.", 'the number "11" is not in the facts'),
-        ("The audit is in January.", 'the month "January" is not in the facts'),
+        ("The audit is in January.", 'the date "January" is not in the facts'),
+        ("We meet on 1 June 2027.", 'the date "1 June 2027" is not in the facts'),
+        ("We meet on June 1, 2027.", 'the date "June 1, 2027" is not in the facts'),
+        ("It ends in June 2026.", 'the date "June 2026" is not in the facts'),
         ("Let's talk on Tuesday.", 'the day "Tuesday" is not in the facts'),
         ("You will have it tomorrow.", '"tomorrow" is a time'),
         ("We start within two weeks.", '"within two weeks" is a time'),
@@ -56,13 +59,17 @@ def test_a_word_is_fine_where_the_facts_use_it() -> None:
     assert problems(SUBJECT, body, facts) == []
 
 
+def test_a_less_exact_date_is_fine() -> None:
+    assert problems(SUBJECT, f"{BODY} So June 2027 is the goal, 30 June to be exact.", FACTS) == []
+
+
 def test_feel_free_is_not_a_price() -> None:
     assert problems(SUBJECT, f"{BODY} Please feel free to reply.", FACTS) == []
 
 
 def test_may_is_a_month_only_next_to_a_number() -> None:
     assert problems(SUBJECT, f"{BODY} May I ask who should join?", FACTS) == []
-    assert 'the month "May" is not in the facts' in problems(SUBJECT, f"{BODY} By 30 May.", FACTS)
+    assert 'the date "30 May" is not in the facts' in problems(SUBJECT, f"{BODY} By 30 May.", FACTS)
 
 
 def test_the_parts_code_adds_and_the_length_are_checked() -> None:
@@ -70,7 +77,8 @@ def test_the_parts_code_adds_and_the_length_are_checked() -> None:
         "leave out the greeting and the sign-off"
     ]
     assert problems(SUBJECT, "Thank you.", FACTS) == ["the body has 2 words; write 40 to 110"]
-    assert problems("", BODY, FACTS) == ["the subject must be one line of at most 8 words"]
+    for subject in ("", "Two\nlines", "Two\rlines"):
+        assert problems(subject, BODY, FACTS) == ["the subject must be one line of at most 8 words"]
 
 
 def test_dates_are_written_one_way() -> None:

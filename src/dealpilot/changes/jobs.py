@@ -25,9 +25,10 @@ async def propose_changes(session: AsyncSession, payload: dict[str, Any], ctx: J
             max_attempts=ctx.settings.job_max_attempts,
             dedupe_key=f"{NOTIFY_REVIEW}:{extraction_id}",
         )
-        await draft_follow_up_if_settled(
-            session,
-            extraction_id,
-            correlation_id=ctx.correlation_id,
-            max_attempts=ctx.settings.job_max_attempts,
-        )
+    # Also when the call changed nothing: the customer still gets a follow-up.
+    await draft_follow_up_if_settled(
+        session,
+        extraction_id,
+        correlation_id=ctx.correlation_id,
+        max_attempts=ctx.settings.job_max_attempts,
+    )
