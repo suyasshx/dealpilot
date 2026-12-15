@@ -400,7 +400,7 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
 
 **Trade-offs.**
 - **The checks catch facts, not tone or every invention.** "Your team seemed excited" has no
-  number in it. That's what the person is for.
+  number in it, and a right date can stand in the wrong sentence. That's what the person is for.
 - **The model call runs in the job's transaction**, as in extraction. The deal is locked only
   afterwards, so approvals don't wait for a model.
 - **Western European letters only.** The PDF's built-in font has no "ł" or "ř". Drafting stops

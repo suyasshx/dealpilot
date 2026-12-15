@@ -9,6 +9,7 @@ start from.
 """
 
 from datetime import date
+from textwrap import shorten
 
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -42,6 +43,12 @@ class Draft(BaseModel):
 OUTPUT_SCHEMA = transform_schema(Draft)
 
 
+def _short(text: str | None) -> str:
+    """One line of at most 500 characters, as extraction allows. A person can type more, and
+    Slack cuts a message at 3,000: then someone would approve an email they can't see in full."""
+    return shorten(text or "", 500, placeholder=" …").rstrip(".")
+
+
 def shareable_facts(
     deal: Deal, call: date, next_step: str | None, next_step_date: date | None
 ) -> dict[str, str]:
@@ -55,9 +62,9 @@ def shareable_facts(
     facts = {
         CALL: day(call),
         NEED: ", ".join(label for f, label in FRAMEWORK_LABELS.items() if f in deal.frameworks),
-        WHY: (deal.compelling_event or "").strip().rstrip("."),
+        WHY: _short(deal.compelling_event),
         BY: day(deal.compelling_event_date) if deal.compelling_event_date else "",
-        NEXT: (next_step or "").strip().rstrip("."),
+        NEXT: _short(next_step),
         WHEN: day(next_step_date) if next_step and next_step_date else "",
     }
     return {name: value for name, value in facts.items() if value}
