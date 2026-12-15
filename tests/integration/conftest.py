@@ -7,6 +7,7 @@ it is wiped and migrated at the start of the run.
 
 import asyncio
 import os
+import random
 import shutil
 from collections.abc import AsyncIterator, Iterator
 
@@ -27,10 +28,11 @@ from dealpilot.api.app import create_app
 from dealpilot.core.config import Settings
 from dealpilot.core.db import make_engine, make_sessionmaker
 from dealpilot.db.models import Base
+from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.runner import Worker
 from tests.conftest import REPO_ROOT, make_settings
-from tests.fakes import FakeLlm, FakeSlack
+from tests.fakes import FakeCrm, FakeLlm, FakeSlack
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -120,12 +122,28 @@ def fake_llm() -> FakeLlm:
 
 
 @pytest.fixture
+def fake_crm() -> FakeCrm:
+    return FakeCrm()
+
+
+@pytest.fixture
 def worker(
     sessionmaker: async_sessionmaker[AsyncSession],
     settings: Settings,
     fake_llm: FakeLlm,
     fake_slack: FakeSlack,
+    fake_crm: FakeCrm,
 ) -> Worker:
     return Worker(
-        sessionmaker, settings, build_handlers(fake_llm, fake_slack), worker_id="test-worker"
+        sessionmaker,
+        settings,
+        build_handlers(fake_llm, fake_slack, fake_crm),
+        worker_id="test-worker",
     )
+
+
+@pytest.fixture
+def relay(
+    sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, fake_crm: FakeCrm
+) -> OutboxRelay:
+    return OutboxRelay(sessionmaker, settings, fake_crm, worker_id="test", rng=random.Random(7))

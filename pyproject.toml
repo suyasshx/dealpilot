@@ -70,6 +70,8 @@ ignore_missing_imports = true
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# Production's level, so a log call that raises (a reserved name in extra=) fails a test.
+log_level = "INFO"
 markers = ["integration: needs Docker (testcontainers Postgres)"]
 filterwarnings = [
     # third-party: fastapi telemetry imports a deprecated opentelemetry module

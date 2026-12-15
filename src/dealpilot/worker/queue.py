@@ -157,9 +157,15 @@ async def mark_succeeded(session: AsyncSession, job: ClaimedJob) -> bool:
 
 
 async def mark_failed(
-    session: AsyncSession, job: ClaimedJob, *, error: str, retry_in: timedelta | None
+    session: AsyncSession,
+    job: ClaimedJob,
+    *,
+    error: str,
+    retry_in: timedelta | None,
+    refund_attempt: bool = False,
 ) -> bool:
-    """retry_in=None means dead. Returns False if we lost the lease."""
+    """retry_in=None means dead. refund_attempt: this attempt doesn't count toward
+    max_attempts (RetryLater). Returns False if we lost the lease."""
     values: dict[str, Any] = {
         "lease_until": None,
         "locked_by": None,
@@ -170,6 +176,8 @@ async def mark_failed(
         values |= {"status": "dead", "finished_at": func.now()}
     else:
         values |= {"status": "queued", "run_after": func.now() + retry_in}
+    if refund_attempt:
+        values["attempts"] = Job.attempts - 1
     result = await session.execute(
         update(Job).where(_still_ours(job)).values(**values).returning(Job.id)
     )
