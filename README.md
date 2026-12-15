@@ -275,7 +275,7 @@ The ids, which the mapping uses, don't change.
 ```mermaid
 sequenceDiagram
     participant Rep as Rep (Slack / CLI)
-    participant API as DealPilot API
+    participant API as DealPilot (API / CLI)
     participant W as Worker
     participant LLM as Model
     participant HS as HubSpot
