@@ -1,0 +1,37 @@
+"""What a document says, as data. Stored in documents.content; the PDF, the Slack message and
+the exported email are all rendered from it."""
+
+from datetime import date
+
+from pydantic import BaseModel, ConfigDict
+
+from dealpilot.pricing.calculator import Quote
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Person(_Model):
+    name: str
+    email: str
+    title: str | None = None
+
+
+class ProposalContent(_Model):
+    reference: str
+    customer: str
+    prepared_for: Person | None
+    prepared_by: Person
+    needed_by: date | None  # the deal's approved deadline
+    issued_on: date
+    valid_until: date
+    quote: Quote
+
+
+class EmailContent(_Model):
+    sender: Person
+    to: tuple[Person, ...]
+    subject: str
+    body: str
+    facts: dict[str, str]  # everything the text was allowed to use
