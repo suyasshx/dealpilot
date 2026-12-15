@@ -23,7 +23,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from dealpilot.changes.fields import FIELDS, Json
+from dealpilot.changes.fields import FIELDS, FRAMEWORK_LABELS, Json
 from dealpilot.db.models import FRAMEWORKS, Account, Deal
 
 GROUP = "dealpilot"  # property group for our custom properties, on deals and companies
@@ -48,8 +48,6 @@ STAGE_IDS: dict[str, str] = {
     "closed_lost": "closedlost",
 }
 STAGES_BY_ID = {hubspot: ours for ours, hubspot in STAGE_IDS.items()}
-
-FRAMEWORK_LABELS = {"iso27001": "ISO 27001", "soc2": "SOC 2", "tisax": "TISAX", "gdpr": "GDPR"}
 
 
 @dataclass(frozen=True)
