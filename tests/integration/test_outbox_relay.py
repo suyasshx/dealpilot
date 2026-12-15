@@ -43,6 +43,7 @@ async def test_approved_changes_reach_hubspot(
     relay: OutboxRelay,
     sessionmaker: Sessions,
     fake_crm: FakeCrm,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     async with sessionmaker() as s, s.begin():
         s.add(User(name="Jonas Weber", email="jonas.weber@complyco.example", slack_user_id=OWNER))
@@ -87,6 +88,8 @@ async def test_approved_changes_reach_hubspot(
     await drain_relay(relay)
     assert props["dealpilot_budget_max_eur"] == "30000"
     assert (await outbox_events(sessionmaker))[-1].status == "delivered"
+    # Production's log lines ran too: a bad one (a reserved name in extra=) raises.
+    assert {"changes proposed", "outbox event delivered"} <= set(caplog.messages)
 
 
 async def test_a_new_deal_replays_its_queued_changes_in_order(
