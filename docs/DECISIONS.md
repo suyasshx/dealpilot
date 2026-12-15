@@ -407,10 +407,14 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
   with a message instead of printing a box in a customer's name. Bundling a font fixes it.
 - **No sending means no tracking.** DealPilot doesn't know whether the rep sent the email.
 
-**Live check (16 December 2026).** A local 4B model wrote a usable email from the Brandt call
-in 29 seconds, on the first try. The facts held "by Friday" with a date that was a Sunday,
-worked out wrong during extraction, so a date that contradicts its weekday is now left out.
-A €26,500 proposal was approved, and the amount was in HubSpot seconds later.
+**Live check (16 December 2026).** Two calls, a local 4B model and a HubSpot test account.
+- **Brandt.** A usable email in 29 seconds, on the first try. The facts held "by Friday" with a
+  date that was a Sunday, worked out wrong during extraction, so a date that contradicts its
+  weekday is now left out. A €26,500 proposal was approved, and the amount was in HubSpot
+  seconds later.
+- **Kessler.** The model wrote "thank you for the call today" three times, so the rep got the
+  plain email. The prompt now asks for the call's date, and 8 of 8 test drafts passed. A 15%
+  discount could only be approved by an admin, and €29,850 was in HubSpot 3 seconds later.
 
 ---
 
