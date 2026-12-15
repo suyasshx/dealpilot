@@ -1,0 +1,134 @@
+"""Job handler: draft the follow-up email for a call whose changes have all been decided."""
+
+import logging
+import uuid
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dealpilot.agents.ask import Answer
+from dealpilot.agents.llm import LlmClient, LlmPermanentError
+from dealpilot.changes.fields import FIELDS, Json
+from dealpilot.changes.service import lock_deal
+from dealpilot.db import audit
+from dealpilot.db.models import (
+    Approval,
+    Deal,
+    Document,
+    Extraction,
+    Interaction,
+    LlmCall,
+    ProposedChange,
+)
+from dealpilot.documents.follow_up import compose, plain_draft, shareable_facts, write_draft
+from dealpilot.documents.service import (
+    DraftError,
+    customers_on,
+    next_version,
+    seller_of,
+    tell_slack,
+)
+from dealpilot.worker.kinds import NOTIFY_DOCUMENT
+from dealpilot.worker.types import Handler, JobContext, PermanentError
+
+log = logging.getLogger(__name__)
+
+
+async def _approved_values(session: AsyncSession, extraction_id: uuid.UUID) -> dict[str, Json]:
+    """What was approved from this call, as it was applied (a rep may have edited it)."""
+    rows = await session.execute(
+        select(ProposedChange.field, Approval.final_value)
+        .join(Approval, Approval.proposed_change_id == ProposedChange.id)
+        .where(ProposedChange.extraction_id == extraction_id, ProposedChange.status == "approved")
+    )
+    return {field: FIELDS[field].from_json(value) for field, value in rows}
+
+
+def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
+    async def draft_follow_up(
+        session: AsyncSession, payload: dict[str, Any], ctx: JobContext
+    ) -> None:
+        extraction = await session.get(Extraction, uuid.UUID(payload["extraction_id"]))
+        if extraction is None:
+            raise PermanentError(f"extraction {payload['extraction_id']} not found")
+        interaction = await session.get(Interaction, extraction.interaction_id)
+        if interaction is None or interaction.deal_id is None or interaction.kind != "call":
+            return  # an email doesn't need a follow-up email
+        already = await session.scalar(
+            select(Document.id).where(Document.extraction_id == extraction.id).limit(1)
+        )
+        customers = customers_on(interaction)
+        if already is not None or not customers:
+            return
+        deal = await session.get(Deal, interaction.deal_id)
+        assert deal is not None
+        try:
+            seller = await seller_of(session, deal)
+        except DraftError as exc:
+            log.warning("no follow-up drafted", extra={"deal_id": str(deal.id), "why": str(exc)})
+            return
+
+        approved = await _approved_values(session, extraction.id)
+        facts = shareable_facts(
+            deal,
+            interaction.occurred_at.date(),
+            approved.get("next_step"),
+            approved.get("next_step_date"),
+        )
+        try:
+            answer = await write_draft(llm, ctx.settings, facts)
+        except LlmPermanentError as exc:
+            answer = Answer("failed", error=str(exc))
+        draft = answer.value or plain_draft(facts)
+
+        # Only now lock the deal: a model can take minutes, and approvals must not wait for it.
+        await lock_deal(session, deal.id)
+        document = Document(
+            deal_id=deal.id,
+            kind="follow_up_email",
+            version=await next_version(session, deal.id, "follow_up_email"),
+            extraction_id=extraction.id,
+            content=compose(draft, seller, customers, facts).model_dump(mode="json"),
+            model=answer.calls[-1].model if answer.value else None,
+            prompt_version=ctx.settings.follow_up_prompt_version if answer.value else None,
+            created_by="dealpilot",
+        )
+        session.add(document)
+        await session.flush()
+        for call in answer.calls:
+            session.add(
+                LlmCall(
+                    document_id=document.id,
+                    purpose="follow_up",
+                    model=call.model,
+                    request_id=call.request_id,
+                    input_tokens=call.usage.input_tokens,
+                    output_tokens=call.usage.output_tokens,
+                    cache_read_tokens=call.usage.cache_read_input_tokens,
+                    cost_usd=call.cost_usd,
+                    latency_ms=call.latency_ms,
+                    stop_reason=call.stop_reason,
+                )
+            )
+        audit.record(
+            session,
+            actor_type="llm" if answer.value else "system",
+            actor_id=document.model or "dealpilot",
+            action="document.drafted",
+            entity_type="document",
+            entity_id=document.id,
+            context={
+                "kind": document.kind,
+                "version": document.version,
+                "attempts": len(answer.calls),
+                "model_problem": answer.error,
+            },
+        )
+        await tell_slack(session, NOTIFY_DOCUMENT, document.id, ctx.settings)
+        log.info(
+            "follow-up drafted",
+            extra={"document_id": str(document.id), "written_by": document.model or "code"},
+        )
+
+    return draft_follow_up

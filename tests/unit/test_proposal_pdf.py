@@ -16,9 +16,7 @@ def proposal(customer: str = "Brandt Spedition GmbH", **request: object) -> Prop
         reference="4553B648-1",
         customer=customer,
         prepared_for=Person(name="Katrin Vogel", email="k.vogel@brandt-spedition.example"),
-        prepared_by=Person(
-            name="Jonas Weber", email="jonas.weber@complyco.example", title="Account Executive"
-        ),
+        prepared_by=Person(name="Jonas Weber", email="jonas.weber@complyco.example"),
         needed_by=date(2027, 6, 30),
         issued_on=date(2026, 12, 16),
         valid_until=date(2027, 1, 15),
@@ -45,7 +43,7 @@ def test_the_pdf_says_what_the_quote_says() -> None:
         "ISO 27001 certification audit (external auditor) €8,500.00",
         "First year €26,500.00",
         "price list 2026-12",
-        "write to Jonas Weber, Account Executive: jonas.weber@complyco.example",
+        "write to Jonas Weber: jonas.weber@complyco.example",
         "ComplyCo is a fictional company",
     ):
         assert expected in text

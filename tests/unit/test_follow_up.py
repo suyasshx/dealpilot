@@ -18,7 +18,7 @@ from tests.conftest import make_settings
 from tests.fakes import FakeLlm
 
 CALL = date(2026, 12, 1)
-JONAS = Person(name="Jonas Weber", email="jonas.weber@complyco.example", title="Account Executive")
+JONAS = Person(name="Jonas Weber", email="jonas.weber@complyco.example")
 KATRIN = Person(name="Katrin Vogel", email="k.vogel@brandt-spedition.example")
 MARKUS = Person(name="Markus Lenz", email="m.lenz@brandt-spedition.example")
 GOOD = Draft(
@@ -116,5 +116,5 @@ def test_the_plain_email_follows_the_same_rules(facts: dict[str, str]) -> None:
 def test_code_greets_and_signs(to: list[Person], greeting: str) -> None:
     email = compose(GOOD, JONAS, to, FACTS)
     assert email.body.startswith(f"{greeting}\n\n{GOOD.body}")
-    assert email.body.endswith("Best regards\nJonas Weber\nAccount Executive, ComplyCo")
+    assert email.body.endswith("Best regards\nJonas Weber\nComplyCo")
     assert email.to == tuple(to)

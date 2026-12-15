@@ -116,11 +116,10 @@ def compose(draft: Draft, sender: Person, to: list[Person], facts: dict[str, str
         greeting = f"Hi {first_names[0]},"
     else:
         greeting = f"Hi {', '.join(first_names[:-1])} and {first_names[-1]},"
-    role = f"{sender.title}, ComplyCo" if sender.title else "ComplyCo"
     return EmailContent(
         sender=sender,
         to=tuple(to),
         subject=draft.subject,
-        body=f"{greeting}\n\n{draft.body}\n\nBest regards\n{sender.name}\n{role}",
+        body=f"{greeting}\n\n{draft.body}\n\nBest regards\n{sender.name}\nComplyCo",
         facts=facts,
     )
