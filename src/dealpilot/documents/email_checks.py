@@ -10,9 +10,8 @@ import re
 from collections.abc import Mapping
 
 from dealpilot.changes.fields import FRAMEWORK_LABELS
-from dealpilot.documents.content import MONTHS
+from dealpilot.documents.content import MONTHS, WEEKDAYS
 
-WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _NUMBER = re.compile(r"\d+(?:[.,:/-]\d+)*")
 # Allowed only where the facts use the same words.
 _ONLY_IF_A_FACT: dict[str, re.Pattern[str]] = {
