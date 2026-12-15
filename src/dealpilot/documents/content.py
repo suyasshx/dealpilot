@@ -25,7 +25,6 @@ class _Model(BaseModel):
 class Person(_Model):
     name: str
     email: str
-    title: str | None = None
 
 
 class ProposalContent(_Model):

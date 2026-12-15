@@ -131,8 +131,8 @@ def render_proposal(content: ProposalContent) -> bytes:
         ),
         Spacer(1, 3 * mm),
         Paragraph(
-            f"To accept, or with any question, write to {escape(seller.name)}"
-            f"{f', {escape(seller.title)}' if seller.title else ''}: {escape(seller.email)}.",
+            f"To accept, or with any question, write to {escape(seller.name)}: "
+            f"{escape(seller.email)}.",
             TEXT,
         ),
     ]

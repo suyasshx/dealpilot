@@ -169,6 +169,59 @@ async def propose_from_extraction(
     return summary
 
 
+async def lock_deal(session: AsyncSession, deal_id: uuid.UUID) -> Deal:
+    """Lock the deal and see it as it is now. Every decision about a deal starts here, before
+    it locks anything else: an edit from HubSpot locks in the same order, so the two wait for
+    each other instead of deadlocking."""
+    # populate_existing: the caller may have loaded the deal already, and it can have changed
+    # while we waited. (session.get() with a lock would raise StaleDataError then.)
+    stmt = select(Deal).where(Deal.id == deal_id).with_for_update()
+    result = await session.execute(stmt.execution_options(populate_existing=True))
+    return result.scalar_one()
+
+
+async def write_field(
+    session: AsyncSession,
+    deal: Deal,
+    field: str,
+    value: Json,
+    *,
+    actor_type: ActorType,
+    actor_id: str,
+    context: dict[str, Json],
+    proposed_change_id: uuid.UUID | None = None,
+) -> None:
+    """Write an approved value to a (locked) deal, with the audit entry and the outbox event
+    that takes it to HubSpot, in the caller's transaction."""
+    spec = FIELDS[field]
+    old = spec.to_json(getattr(deal, field))
+    setattr(deal, field, spec.from_json(value))
+    audit.record(
+        session,
+        actor_type=actor_type,
+        actor_id=actor_id,
+        action="deal.field_updated",
+        entity_type="deal",
+        entity_id=deal.id,
+        field=field,
+        old=old,
+        new=value,
+        context=context,
+    )
+    session.add(
+        OutboxEvent(
+            aggregate_key=f"deal:{deal.id}",
+            event_type="set_deal_property",
+            proposed_change_id=proposed_change_id,
+            # "old" is what the CRM should still hold when this is delivered; the relay
+            # writes only if it does (a guarded write, ADR-007).
+            payload={"deal_id": str(deal.id), "field": field, "old": old, "value": value},
+            correlation_id=correlation_id_var.get() or "",
+        )
+    )
+    await session.flush()  # surfaces a concurrent deal update (row_version) right here
+
+
 async def decide(
     session: AsyncSession,
     change_id: uuid.UUID,
@@ -186,18 +239,7 @@ async def decide(
     )
     if deal_id is None:
         return DecisionResult("not_found", None)
-    # Deal first, then the proposal: the order an edit from HubSpot locks them in too, so the
-    # two wait for each other instead of deadlocking. populate_existing: the caller may have
-    # loaded both already, and they can have changed while we waited for the locks.
-    # (session.get() with a lock would raise StaleDataError then, instead of refreshing.)
-    deal = (
-        await session.execute(
-            select(Deal)
-            .where(Deal.id == deal_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    ).scalar_one()
+    deal = await lock_deal(session, deal_id)
     change = (
         await session.execute(
             select(ProposedChange)
@@ -253,7 +295,6 @@ async def decide(
         )
         return DecisionResult("conflict", change)
 
-    setattr(deal, change.field, spec.from_json(final))
     session.add(
         Approval(
             proposed_change_id=change.id,
@@ -265,33 +306,14 @@ async def decide(
         )
     )
     change.status = "approved"
-    audit.record(
+    await write_field(
         session,
+        deal,
+        change.field,
+        final,
         actor_type=actor_type,
         actor_id=actor_id,
-        action="deal.field_updated",
-        entity_type="deal",
-        entity_id=deal.id,
-        field=change.field,
-        old=current,
-        new=final,
         context={"proposed_change_id": str(change.id), "decision": decision},
+        proposed_change_id=change.id,
     )
-    session.add(
-        OutboxEvent(
-            aggregate_key=f"deal:{deal.id}",
-            event_type="set_deal_property",
-            proposed_change_id=change.id,
-            # "old" is what the CRM should still hold when this is delivered; the relay
-            # writes only if it does (a guarded write, ADR-007).
-            payload={
-                "deal_id": str(deal.id),
-                "field": change.field,
-                "old": current,
-                "value": final,
-            },
-            correlation_id=correlation_id_var.get() or "",
-        )
-    )
-    await session.flush()  # surfaces a concurrent deal update (row_version) right here
     return DecisionResult("edited" if decision == "edit" else "approved", change)

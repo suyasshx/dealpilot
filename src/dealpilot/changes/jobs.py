@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.service import propose_from_extraction
+from dealpilot.changes.settled import draft_follow_up_if_settled
 from dealpilot.worker.kinds import NOTIFY_REVIEW
 from dealpilot.worker.queue import enqueue
 from dealpilot.worker.types import JobContext
@@ -23,4 +24,10 @@ async def propose_changes(session: AsyncSession, payload: dict[str, Any], ctx: J
             correlation_id=ctx.correlation_id,
             max_attempts=ctx.settings.job_max_attempts,
             dedupe_key=f"{NOTIFY_REVIEW}:{extraction_id}",
+        )
+        await draft_follow_up_if_settled(
+            session,
+            extraction_id,
+            correlation_id=ctx.correlation_id,
+            max_attempts=ctx.settings.job_max_attempts,
         )

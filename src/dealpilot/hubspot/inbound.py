@@ -33,6 +33,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.fields import FIELDS, Json
+from dealpilot.changes.settled import draft_follow_up_if_settled
 from dealpilot.db import audit
 from dealpilot.db.models import (
     OUTBOX_UNFINISHED,
@@ -326,6 +327,12 @@ async def _apply_edit(
             session,
             kind=REFRESH_REVIEW,
             payload={"extraction_id": str(extraction_id)},
+            correlation_id=ctx.correlation_id,
+            max_attempts=ctx.settings.job_max_attempts,
+        )
+        await draft_follow_up_if_settled(
+            session,
+            extraction_id,
             correlation_id=ctx.correlation_id,
             max_attempts=ctx.settings.job_max_attempts,
         )

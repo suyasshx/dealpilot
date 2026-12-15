@@ -71,7 +71,7 @@ async def approvers(session: AsyncSession, deal: Deal, settings: Settings) -> se
     return allowed
 
 
-async def _recipient(session: AsyncSession, deal: Deal, settings: Settings) -> str | None:
+async def recipient_for(session: AsyncSession, deal: Deal, settings: Settings) -> str | None:
     if deal.owner_id is not None:
         owner = await session.get(User, deal.owner_id)
         if owner is not None and owner.slack_user_id:
@@ -79,7 +79,7 @@ async def _recipient(session: AsyncSession, deal: Deal, settings: Settings) -> s
     return settings.slack_default_channel
 
 
-def _raise(exc: SlackError) -> None:
+def raise_for_job(exc: SlackError) -> None:
     if exc.permanent:
         raise PermanentError(str(exc)) from exc
     raise exc  # rate limit / transient: the job retries with backoff
@@ -97,7 +97,7 @@ def make_review_handlers(slack: SlackClient | None) -> tuple[Handler, Handler]:
         )
         if existing is not None:
             return  # already sent (job re-run)
-        recipient = await _recipient(session, review.deal, ctx.settings)
+        recipient = await recipient_for(session, review.deal, ctx.settings)
         if slack is None or recipient is None:
             log.warning(
                 "review not sent to Slack (no bot token or no recipient); "
@@ -108,7 +108,7 @@ def make_review_handlers(slack: SlackClient | None) -> tuple[Handler, Handler]:
         try:
             channel, ts = await slack.post_message(recipient, review.text(), review.blocks())
         except SlackError as exc:
-            _raise(exc)
+            raise_for_job(exc)
         session.add(
             ReviewMessage(
                 extraction_id=review.extraction.id, deal_id=review.deal.id, channel=channel, ts=ts
@@ -129,6 +129,6 @@ def make_review_handlers(slack: SlackClient | None) -> tuple[Handler, Handler]:
         try:
             await slack.update_message(message.channel, message.ts, review.text(), review.blocks())
         except SlackError as exc:
-            _raise(exc)
+            raise_for_job(exc)
 
     return notify_review, refresh_review
