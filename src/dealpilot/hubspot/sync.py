@@ -3,8 +3,10 @@
 The relay delivers at least once: a crash after HubSpot accepted a write but before the event
 was marked delivered means the same event is sent again. So every step here is idempotent:
 
-- Creating: the company and the deal are upserted by their unique dealpilot_* id, so a second
-  attempt updates the record the first one created. The association is a PUT.
+- Creating: the company and the deal are looked up by their unique dealpilot_* id first. If
+  an earlier attempt created them, they are linked as they are: HubSpot may hold newer
+  values by now, ours or a person's. Otherwise they are upserted by that id, so two
+  attempts can never make two records. The association is a PUT.
 - Writing a property: a guarded write. HubSpot has no conditional update (no If-Match), so we
   read the property first and compare it with the value the approval was based on:
       HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
@@ -78,11 +80,17 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, 
         return deal.hubspot_deal_id, account.hubspot_company_id, False
     company_id = account.hubspot_company_id
     if company_id is None:
-        company = await crm.upsert_company(str(account.id), company_properties(account))
+        company = await crm.find_company(str(account.id))
+        if company is None:
+            company = await crm.upsert_company(str(account.id), company_properties(account))
         company_id = company.id
-    record = await crm.upsert_deal(str(deal.id), deal_properties(deal, target.before_queue))
+    # Not linked yet, but an attempt that died before storing the id may have created it.
+    record = await crm.find_deal(str(deal.id))
+    created = record is None
+    if record is None:
+        record = await crm.upsert_deal(str(deal.id), deal_properties(deal, target.before_queue))
     await crm.associate_deal_with_company(record.id, company_id)
-    return record.id, company_id, True
+    return record.id, company_id, created
 
 
 async def _guarded_write(

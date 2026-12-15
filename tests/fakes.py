@@ -3,7 +3,7 @@
 import copy
 import itertools
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from decimal import Decimal
 from typing import Any, TypeVar
 
@@ -137,12 +137,18 @@ class FakeCrm:
         self.reads = 0
         self.paused = 0.0
         self._failures: list[tuple[str, Exception, bool]] = []
+        self._meanwhile: dict[str, Callable[[], Awaitable[None]]] = {}
         self._ids = itertools.count(1001)
 
     # --- test controls ------------------------------------------------------------------
 
     def fail(self, method: str, error: Exception, *, applied: bool = False, times: int = 1) -> None:
         self._failures += [(method, error, applied)] * times
+
+    def meanwhile(self, method: str, action: Callable[[], Awaitable[None]]) -> None:
+        """Once, after HubSpot handled the next `method` call but before our code sees the
+        answer, run `action`: something else getting in between."""
+        self._meanwhile[method] = action
 
     def edit(self, deal_id: str, prop: str, value: str) -> None:
         """Someone editing the deal in HubSpot's UI."""
@@ -166,7 +172,21 @@ class FakeCrm:
                 return None
             return CrmRecord(deal_id, {p: self.deals[deal_id].get(p) for p in properties})
 
-        return self._run("get_deal", "GET", read)
+        record = self._run("get_deal", "GET", read)
+        await self._let_others_run("get_deal")
+        return record
+
+    async def find_deal(self, dealpilot_id: str) -> CrmRecord | None:
+        return self._run(
+            "find_deal", "GET", lambda: self._find(self.deals, DEAL_ID_PROPERTY, dealpilot_id)
+        )
+
+    async def find_company(self, dealpilot_id: str) -> CrmRecord | None:
+        return self._run(
+            "find_company",
+            "GET",
+            lambda: self._find(self.companies, ACCOUNT_ID_PROPERTY, dealpilot_id),
+        )
 
     async def update_deal(self, deal_id: str, properties: dict[str, str]) -> CrmRecord:
         def update() -> CrmRecord:
@@ -176,7 +196,9 @@ class FakeCrm:
             self.writes.append(("update_deal", deal_id, dict(properties)))
             return CrmRecord(deal_id, dict(self.deals[deal_id]))
 
-        return self._run("update_deal", "PATCH", update)
+        record = self._run("update_deal", "PATCH", update)
+        await self._let_others_run("update_deal")
+        return record
 
     async def upsert_deal(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
         return self._run(
@@ -196,6 +218,15 @@ class FakeCrm:
         self._run("associate", "PUT", lambda: self.associations.add((deal_id, company_id)))
 
     # --- plumbing -----------------------------------------------------------------------
+
+    async def _let_others_run(self, method: str) -> None:
+        action = self._meanwhile.pop(method, None)
+        if action is not None:
+            await action()
+
+    def _find(self, table: dict[str, dict[str, str]], key: str, value: str) -> CrmRecord | None:
+        found = next((i for i, p in table.items() if p.get(key) == value), None)
+        return None if found is None else CrmRecord(found, {})
 
     def _upsert(
         self, table: dict[str, dict[str, str]], key: str, value: str, properties: dict[str, str]

@@ -71,6 +71,22 @@ async def test_update_deal_patches_properties() -> None:
 
 
 @respx.mock
+async def test_finding_records_by_their_dealpilot_id() -> None:
+    deal = respx.get(f"{DEAL}/d-uuid").mock(
+        return_value=httpx.Response(200, json={"id": "987", "properties": {}})
+    )
+    company = respx.get(f"{API}/crm/objects/2026-09/companies/a-uuid").mock(
+        return_value=error(404, category="OBJECT_NOT_FOUND")
+    )
+    found = await client().find_deal("d-uuid")
+    assert found is not None
+    assert found.id == "987"
+    assert deal.calls.last.request.url.params["idProperty"] == "dealpilot_deal_id"
+    assert await client().find_company("a-uuid") is None
+    assert company.calls.last.request.url.params["idProperty"] == "dealpilot_account_id"
+
+
+@respx.mock
 async def test_upsert_deal_uses_the_unique_dealpilot_id() -> None:
     route = respx.post(f"{DEAL}/batch/upsert").mock(
         return_value=httpx.Response(

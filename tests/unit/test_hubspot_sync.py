@@ -7,7 +7,7 @@ import pytest
 
 from dealpilot.db.models import Account, Deal
 from dealpilot.hubspot.client import CrmPermanentError
-from dealpilot.hubspot.mapping import DEAL_ID_PROPERTY
+from dealpilot.hubspot.mapping import ACCOUNT_ID_PROPERTY, DEAL_ID_PROPERTY
 from dealpilot.hubspot.sync import Target, deliver
 from tests.fakes import FakeCrm
 
@@ -52,6 +52,25 @@ async def test_a_linked_deal_is_not_created_again() -> None:
                            target(deal_id="77", company_id="55"))  # fmt: skip
     assert (result.hubspot_deal_id, result.hubspot_company_id) == ("77", "55")
     assert crm.writes == []
+
+
+async def test_a_repeated_creation_links_what_exists_without_touching_it() -> None:
+    # The first attempt created both records and wrote "B", then died before storing the ids.
+    # Meanwhile someone filled in the champion and corrected the company name.
+    crm = FakeCrm()
+    crm.companies["55"] = {ACCOUNT_ID_PROPERTY: str(ACCOUNT_ID), "name": "Brandt SE"}
+    crm.deals["77"] = {
+        DEAL_ID_PROPERTY: str(DEAL_ID),
+        "hs_next_step": "B",
+        "dealpilot_champion": "Petra Brandt",
+    }
+    t = target(next_step="B", champion="Katrin Vogel", before_queue={"next_step": "A"})
+    result = await deliver(crm, "set_deal_property", set_event("next_step", "A", "B"), t)
+
+    assert (result.hubspot_deal_id, result.hubspot_company_id) == ("77", "55")
+    assert result.detail == {"field": "next_step", "created": False, "already_applied": True}
+    assert crm.writes == []  # next_step wasn't reset to "A", the person's edits are intact
+    assert crm.associations == {("77", "55")}  # the first attempt may have died before this
 
 
 async def test_a_new_deal_gets_its_values_from_before_the_queued_changes() -> None:

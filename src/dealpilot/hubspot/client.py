@@ -102,6 +102,14 @@ class CrmClient(Protocol):
 
     async def update_deal(self, deal_id: str, properties: dict[str, str]) -> CrmRecord: ...
 
+    async def find_deal(self, dealpilot_id: str) -> CrmRecord | None:
+        """The deal whose dealpilot_deal_id is dealpilot_id, if HubSpot has one."""
+        ...
+
+    async def find_company(self, dealpilot_id: str) -> CrmRecord | None:
+        """The company whose dealpilot_account_id is dealpilot_id, if HubSpot has one."""
+        ...
+
     async def upsert_deal(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
         """Create or update the deal whose dealpilot_deal_id is dealpilot_id."""
         ...
@@ -195,6 +203,12 @@ class HttpHubSpotClient:
         )
         return _record(data)
 
+    async def find_deal(self, dealpilot_id: str) -> CrmRecord | None:
+        return await self._find(DEALS, DEAL_ID_PROPERTY, dealpilot_id)
+
+    async def find_company(self, dealpilot_id: str) -> CrmRecord | None:
+        return await self._find("companies", ACCOUNT_ID_PROPERTY, dealpilot_id)
+
     async def upsert_deal(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
         return await self._upsert(DEALS, DEAL_ID_PROPERTY, dealpilot_id, properties)
 
@@ -237,6 +251,15 @@ class HttpHubSpotClient:
         return results
 
     # --- plumbing ---------------------------------------------------------------------------
+
+    async def _find(self, object_type: str, id_property: str, value: str) -> CrmRecord | None:
+        data = await self._request(
+            "GET",
+            f"/crm/objects/{self._v}/{object_type}/{value}",
+            params={"idProperty": id_property},
+            allow_404=True,
+        )
+        return None if data is None else _record(data)
 
     async def _upsert(
         self, object_type: str, id_property: str, value: str, properties: dict[str, str]
