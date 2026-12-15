@@ -64,7 +64,8 @@ CALLS = _Source(
 EMAILS = _Source(name="email", payload_model=EmailMessage, secrets_attr="emails_webhook_secrets")
 
 
-async def _read_body(request: Request, limit: int) -> bytes:
+async def read_body(request: Request, limit: int) -> bytes:
+    """The request body, refusing (413) anything over `limit` bytes before it is all read."""
     declared = request.headers.get("content-length")
     if declared and declared.isdigit() and int(declared) > limit:
         raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "body too large")
@@ -80,7 +81,7 @@ async def _read_body(request: Request, limit: int) -> bytes:
 async def _ingest(
     source: _Source, request: Request, session: AsyncSession, settings: Settings
 ) -> WebhookAccepted:
-    body = await _read_body(request, settings.webhook_max_body_bytes)
+    body = await read_body(request, settings.webhook_max_body_bytes)
 
     secrets = [s.get_secret_value() for s in getattr(settings, source.secrets_attr)]
     if not secrets:

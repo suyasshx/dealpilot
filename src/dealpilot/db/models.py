@@ -85,11 +85,17 @@ EXTRACTION_STATUSES = ("succeeded", "invalid", "budget_exceeded", "failed")
 CHANGE_STATUSES = ("pending", "approved", "rejected", "superseded", "conflict")
 CHANGE_RISKS = ("low", "high")
 APPROVAL_DECISIONS = ("approve", "edit", "reject")
-ACTOR_TYPES = ("system", "llm", "policy", "human_slack", "human_crm")
-OUTBOX_EVENT_TYPES = ("upsert_company", "upsert_deal", "set_deal_property")
-OUTBOX_STATUSES = ("pending", "in_flight", "delivered", "dead")
+# human_crm: an edit someone made in HubSpot. operator: a person running the CLI
+# (replaying or skipping an outbox event).
+ACTOR_TYPES = ("system", "llm", "policy", "human_slack", "human_crm", "operator")
+OUTBOX_EVENT_TYPES = ("upsert_deal", "set_deal_property")
+# conflict: not written, because HubSpot no longer held the value the approval was based on.
+# skipped: given up on by an operator. Neither blocks later events for the same deal.
+OUTBOX_STATUSES = ("pending", "in_flight", "delivered", "dead", "conflict", "skipped")
+# Statuses that hold back later events of the same aggregate (strict order per deal).
+OUTBOX_UNFINISHED = ("pending", "in_flight", "dead")
 SYNC_DIRECTIONS = ("out", "in")
-SYNC_OUTCOMES = ("ok", "retry", "dead", "conflict", "echo_ignored")
+SYNC_OUTCOMES = ("ok", "retry", "dead", "conflict", "echo_ignored", "ignored")
 JOB_STATUSES = ("queued", "running", "succeeded", "dead")
 JOB_RUN_OUTCOMES = ("succeeded", "failed", "lost_lease")
 
@@ -370,20 +376,32 @@ class ReviewMessage(Base):
 
 
 class OutboxEvent(Base):
-    """Side effects owed to the CRM, written in the same transaction as the approval."""
+    """Side effects owed to the CRM, written in the same transaction as the approval.
+
+    The relay (outbox/relay.py) delivers them at least once, strictly in `seq` order per
+    aggregate_key: an event waits while an earlier one for the same deal is unfinished.
+    """
 
     __tablename__ = "outbox"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    # Delivery order. Not created_at: now() is the transaction's start time, so all events
+    # written by one "approve all" share it. Writers for a deal hold its row lock while they
+    # insert, so for one deal, seq order is also commit order.
+    seq: Mapped[int] = mapped_column(BigInteger, Identity())
     # Events with the same key are delivered strictly in order (e.g. "deal:<uuid>").
     aggregate_key: Mapped[str] = mapped_column(Text)
     event_type: Mapped[str] = mapped_column(Text)
     proposed_change_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("proposed_changes.id"))
     payload: Mapped[dict[str, Any]] = mapped_column()
     status: Mapped[str] = mapped_column(Text, server_default="pending")
-    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")  # every claim
+    # Failed attempts that count toward the dead-letter limit. A 429 doesn't count: it is
+    # about our request rate, not about this event.
+    failures: Mapped[int] = mapped_column(Integer, server_default="0")
     next_attempt_at: Mapped[datetime] = mapped_column(server_default=func.now())
     lease_until: Mapped[datetime | None] = mapped_column()
+    locked_by: Mapped[str | None] = mapped_column(Text)
     last_error: Mapped[str | None] = mapped_column(Text)
     correlation_id: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at_col()
@@ -392,16 +410,26 @@ class OutboxEvent(Base):
     __table_args__ = (
         one_of("event_type", OUTBOX_EVENT_TYPES),
         one_of("status", OUTBOX_STATUSES),
+        # "Is there an earlier unfinished event for this deal?" Dead rows are included:
+        # a dead event holds back the events behind it until it is replayed or skipped.
         Index(
-            "ix_outbox_deliverable",
+            "ix_outbox_unfinished",
             "aggregate_key",
-            "created_at",
+            "seq",
+            postgresql_where=text("status IN ('pending', 'in_flight', 'dead')"),
+        ),
+        # The claim scans only rows that can be claimed.
+        Index(
+            "ix_outbox_claimable",
+            "next_attempt_at",
             postgresql_where=text("status IN ('pending', 'in_flight')"),
         ),
     )
 
 
 class CrmSyncLog(Base):
+    """One row per delivery attempt (out) and per processed HubSpot event (in)."""
+
     __tablename__ = "crm_sync_log"
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -414,6 +442,8 @@ class CrmSyncLog(Base):
     http_status: Mapped[int | None] = mapped_column(Integer)
     outcome: Mapped[str] = mapped_column(Text)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
+    # HubSpot's correlationId from an error response: what their support asks for.
+    hubspot_correlation_id: Mapped[str | None] = mapped_column(Text)
     detail: Mapped[dict[str, Any]] = mapped_column(server_default=text("'{}'::jsonb"))
     occurred_at: Mapped[datetime] = created_at_col()
 

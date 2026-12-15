@@ -8,7 +8,7 @@ so the CRM sync (outbox, M4) can never miss an approved change or send an unappr
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import Literal
 
@@ -161,7 +161,11 @@ async def propose_from_extraction(
             auto += result.outcome == "approved"
 
     summary = ProposalSummary(created, auto, created - auto - conflicts, conflicts)
-    log.info("changes proposed", extra={"extraction_id": str(extraction_id), **summary.__dict__})
+    # Nested, because logging refuses an extra called "created" (a LogRecord attribute).
+    log.info(
+        "changes proposed",
+        extra={"extraction_id": str(extraction_id), "changes": asdict(summary)},
+    )
     return summary
 
 
@@ -177,13 +181,31 @@ async def decide(
 ) -> DecisionResult:
     """Record a decision and, if approved, apply it. Safe to call twice (a double click):
     the second call returns already_decided and changes nothing."""
+    deal_id = await session.scalar(
+        select(ProposedChange.deal_id).where(ProposedChange.id == change_id)
+    )
+    if deal_id is None:
+        return DecisionResult("not_found", None)
+    # Deal first, then the proposal: the order an edit from HubSpot locks them in too, so the
+    # two wait for each other instead of deadlocking. populate_existing: the caller may have
+    # loaded both already, and they can have changed while we waited for the locks.
+    # (session.get() with a lock would raise StaleDataError then, instead of refreshing.)
+    deal = (
+        await session.execute(
+            select(Deal)
+            .where(Deal.id == deal_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
     change = (
         await session.execute(
-            select(ProposedChange).where(ProposedChange.id == change_id).with_for_update()
+            select(ProposedChange)
+            .where(ProposedChange.id == change_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-    ).scalar_one_or_none()
-    if change is None:
-        return DecisionResult("not_found", None)
+    ).scalar_one()
     if change.status != "pending":
         return DecisionResult("already_decided", change)
 
@@ -212,8 +234,6 @@ async def decide(
 
     spec = FIELDS[change.field]
     final = edited_value if decision == "edit" else change.new_value
-    deal = await session.get(Deal, change.deal_id, with_for_update=True)
-    assert deal is not None
     current = spec.to_json(getattr(deal, change.field))
     if not _same(current, change.old_value):
         # The field changed after this proposal was made (another approval, or a person).
@@ -262,7 +282,14 @@ async def decide(
             aggregate_key=f"deal:{deal.id}",
             event_type="set_deal_property",
             proposed_change_id=change.id,
-            payload={"deal_id": str(deal.id), "field": change.field, "value": final},
+            # "old" is what the CRM should still hold when this is delivered; the relay
+            # writes only if it does (a guarded write, ADR-007).
+            payload={
+                "deal_id": str(deal.id),
+                "field": change.field,
+                "old": current,
+                "value": final,
+            },
             correlation_id=correlation_id_var.get() or "",
         )
     )
