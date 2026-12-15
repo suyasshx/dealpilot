@@ -1,0 +1,328 @@
+"""M5 end to end: decided changes -> follow-up email; priced deal -> proposal -> HubSpot amount."""
+
+import hashlib
+from collections.abc import AsyncIterator
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import undefer
+
+from dealpilot.api.app import create_app
+from dealpilot.core.config import Settings
+from dealpilot.db.models import (
+    Account,
+    AuditLog,
+    Deal,
+    Document,
+    Extraction,
+    Interaction,
+    LlmCall,
+    OutboxEvent,
+    User,
+)
+from dealpilot.documents.content import EmailContent, ProposalContent
+from dealpilot.documents.follow_up import Draft
+from dealpilot.documents.service import DraftError, draft_proposal
+from dealpilot.outbox.relay import OutboxRelay
+from dealpilot.slack.documents import APPROVE, BODY, EDIT, EDIT_CALLBACK, REJECT, SUBJECT
+from dealpilot.worker.runner import Worker
+from tests.fakes import FakeCrm, FakeLlm, FakeSlack
+from tests.integration.helpers import (
+    Sessions,
+    drain_relay,
+    fixture_payload,
+    post_payload,
+    slack_click,
+    slack_post,
+)
+
+OWNER, ADMIN = "UJONAS", "UADMIN"
+TODAY = datetime.now(UTC).date()
+GOOD = Draft(
+    subject="Your path to ISO 27001",
+    body="Thank you for the call on 1 December 2026. You need ISO 27001 by 30 June 2027, because "
+    "a retail customer's supplier audit requires it.\n\nOur next step is to send you the ISO "
+    "27001 proposal on 4 December 2026. Please reply if you have any questions until then.",
+)
+
+
+async def drain(worker: Worker) -> None:
+    while await worker.run_once():
+        pass
+
+
+async def documents(sessions: Sessions) -> list[Document]:
+    async with sessions() as s:
+        rows = select(Document).order_by(Document.created_at).options(undefer(Document.pdf))
+        return list((await s.execute(rows)).scalars())
+
+
+async def one(sessions: Sessions, model: Any, *where: Any) -> Any:
+    async with sessions() as s:
+        return (await s.execute(select(model).where(*where))).scalar_one()
+
+
+async def draft(sessions: Sessions, settings: Settings, **options: Any) -> Document:
+    deal = await one(sessions, Deal)
+    async with sessions() as s, s.begin():
+        values = {"created_by": OWNER, "today": TODAY, **options}
+        return await draft_proposal(s, deal.id, settings=settings, **values)
+
+
+@pytest.fixture
+async def called(client: AsyncClient, worker: Worker, sessionmaker: Sessions) -> None:
+    """The Brandt call, processed: 4 changes applied by policy, 6 waiting for Jonas."""
+    async with sessionmaker() as s, s.begin():
+        s.add(User(name="Jonas Weber", email="jonas.weber@complyco.example", slack_user_id=OWNER))
+    await post_payload(client, fixture_payload("brandt_discovery_call"), key="k1")
+    await drain(worker)
+
+
+@pytest.fixture
+async def sized(called: None, sessionmaker: Sessions) -> None:
+    """The deal can be priced: its company size is known."""
+    async with sessionmaker() as s, s.begin():
+        await s.execute(update(Account).values(employee_count=140))
+
+
+@pytest.fixture
+async def admin(settings: Settings, fake_slack: FakeSlack) -> AsyncIterator[AsyncClient]:
+    """The same API, where UADMIN is an admin."""
+    app = create_app(
+        settings.model_copy(update={"slack_admin_user_ids": [ADMIN]}), slack=fake_slack
+    )
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+        yield c
+    await app.state.engine.dispose()
+
+
+async def settle(client: AsyncClient, sessions: Sessions, worker: Worker) -> None:
+    extraction = await one(sessions, Extraction)
+    await slack_post(client, slack_click("approve_all", str(extraction.id), OWNER))
+    await drain(worker)
+
+
+# --- follow-up email --------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("called")
+async def test_the_follow_up_is_drafted_once_every_change_is_decided(
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_llm: FakeLlm,
+    fake_slack: FakeSlack,
+) -> None:
+    assert await documents(sessionmaker) == []  # six changes are still open
+    fake_llm.script(GOOD.model_dump_json())
+    await settle(client, sessionmaker, worker)
+
+    [email] = await documents(sessionmaker)
+    assert (email.kind, email.version, email.status) == ("follow_up_email", 1, "draft")
+    content = EmailContent.model_validate(email.content)
+    assert [p.name for p in content.to] == ["Katrin Vogel", "Markus Lenz"]  # not our own people
+    assert content.body.startswith("Hi Katrin and Markus,\n\nThank you for the call")
+    assert content.facts == {
+        "Call": "1 December 2026",
+        "What they need": "ISO 27001",
+        "Why now": "Retail customer's supplier audit requires ISO 27001",
+        "Needed by": "30 June 2027",
+        "Agreed next step": "Send ISO 27001 proposal",
+        "When": "4 December 2026",
+    }
+
+    asked = fake_llm.requests[-1].user
+    call = await one(sessionmaker, Interaction)
+    assert call.content[:200] not in asked  # never the transcript...
+    assert "30000" not in asked  # ...nor our own notes
+    cost = await one(sessionmaker, LlmCall, LlmCall.document_id == email.id)
+    assert (cost.purpose, cost.extraction_id) == ("follow_up", None)
+    assert fake_slack.posts[-1]["text"].startswith("Follow-up email for Brandt")
+
+
+@pytest.mark.usefixtures("called")
+async def test_an_approved_email_is_final(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_slack: FakeSlack
+) -> None:
+    await settle(client, sessionmaker, worker)  # the model answers nonsense here...
+    [email] = await documents(sessionmaker)
+    assert email.model is None  # ...so code wrote it, and there is something to decide
+    await slack_post(client, slack_click(APPROVE, str(email.id), OWNER))
+    await drain(worker)
+    [email] = await documents(sessionmaker)
+    assert (email.status, email.decided_by) == ("approved", OWNER)
+    assert "Approved by" in str(fake_slack.updates[-1]["blocks"])
+
+    await slack_post(client, slack_click(REJECT, str(email.id), OWNER, trigger="too-late"))
+    assert (await documents(sessionmaker))[0].status == "approved"
+    with pytest.raises(DBAPIError, match="append-only"):  # not even by hand
+        async with sessionmaker() as s, s.begin():
+            await s.execute(text("UPDATE documents SET content = '{}'"))
+
+
+@pytest.mark.usefixtures("called")
+async def test_a_rep_can_change_the_email_before_approving(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_slack: FakeSlack
+) -> None:
+    await settle(client, sessionmaker, worker)
+    [email] = await documents(sessionmaker)
+    await slack_post(client, slack_click(EDIT, str(email.id), OWNER))
+    assert fake_slack.views[-1]["callback_id"] == EDIT_CALLBACK
+
+    def typed(subject: str, body: str, trigger: str) -> dict[str, Any]:
+        return {
+            "type": "view_submission",
+            "trigger_id": trigger,
+            "user": {"id": OWNER},
+            "view": {
+                "callback_id": EDIT_CALLBACK,
+                "private_metadata": str(email.id),
+                "state": {
+                    "values": {
+                        SUBJECT: {"input": {"value": subject}},
+                        BODY: {"input": {"value": body}},
+                    }
+                },
+            },
+        }
+
+    refused = await slack_post(client, typed("Two\nlines", "Text", "t1"))
+    assert SUBJECT in refused.json()["errors"]
+    done = await slack_post(client, typed("See you Friday", "Hi Katrin, it costs €5.", "t2"))
+    assert done.json() == {"response_action": "clear"}
+    [email] = await documents(sessionmaker)
+    content = EmailContent.model_validate(email.content)
+    assert (email.status, content.subject, content.body) == (
+        "approved",
+        "See you Friday",
+        "Hi Katrin, it costs €5.",  # a person may write what the model may not
+    )
+    assert len(content.to) == 2  # the recipients stay
+
+
+# --- proposal ---------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("sized")
+async def test_approving_a_proposal_takes_its_total_to_hubspot(
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    settings: Settings,
+    fake_crm: FakeCrm,
+    fake_slack: FakeSlack,
+) -> None:
+    proposal = await draft(sessionmaker, settings, include_audit=True)
+    await drain(worker)
+    assert fake_slack.posts[-1]["text"].startswith("Proposal for Brandt")
+    content = ProposalContent.model_validate(proposal.content)
+    assert (content.quote.total_cents, content.prepared_for) == (26_500_00, content.prepared_for)
+    assert content.valid_until == TODAY + timedelta(days=30)
+    assert (await one(sessionmaker, Deal)).amount_cents is None  # a draft changes nothing
+
+    await slack_post(client, slack_click(APPROVE, str(proposal.id), OWNER))
+    await drain(worker)
+    await drain_relay(relay)
+    [stored] = await documents(sessionmaker)
+    assert stored.status == "approved"
+    assert stored.pdf == proposal.pdf  # exactly what was drafted and looked at
+    assert stored.pdf_sha256 == hashlib.sha256(stored.pdf or b"").hexdigest()
+    deal = await one(sessionmaker, Deal)
+    assert deal.amount_cents == 26_500_00
+    _, in_hubspot = fake_crm.deal_for(deal.id)
+    assert in_hubspot["amount"] == "26500.00"
+    event = await one(
+        sessionmaker, OutboxEvent, OutboxEvent.payload["field"].astext == "amount_cents"
+    )
+    assert (event.payload["old"], event.payload["value"], event.status) == (
+        None,
+        26_500_00,
+        "delivered",
+    )
+
+
+@pytest.mark.usefixtures("sized")
+async def test_a_large_discount_needs_an_admin(
+    admin: AsyncClient, sessionmaker: Sessions, settings: Settings, fake_slack: FakeSlack
+) -> None:
+    proposal = await draft(sessionmaker, settings, discount_percent=15)
+    await slack_post(admin, slack_click(APPROVE, str(proposal.id), OWNER))
+    [stored] = await documents(sessionmaker)
+    assert stored.status == "draft"  # the rep asked, nothing happened
+    assert fake_slack.responses == [
+        "This discount is more than a rep can approve. Ask a DealPilot admin."
+    ]
+    refused = await one(sessionmaker, AuditLog, AuditLog.action == "document.decision_refused")
+    assert refused.actor_id == OWNER
+
+    await slack_post(admin, slack_click(APPROVE, str(proposal.id), ADMIN))
+    [stored] = await documents(sessionmaker)
+    assert (stored.status, stored.decided_by) == ("approved", ADMIN)
+
+
+@pytest.mark.usefixtures("sized")
+async def test_only_the_owner_or_an_admin_decides(
+    client: AsyncClient, sessionmaker: Sessions, settings: Settings
+) -> None:
+    proposal = await draft(sessionmaker, settings)
+    await slack_post(client, slack_click(APPROVE, str(proposal.id), "USTRANGER"))
+    assert (await documents(sessionmaker))[0].status == "draft"
+    assert (await one(sessionmaker, Deal)).amount_cents is None
+
+
+@pytest.mark.usefixtures("sized")
+@pytest.mark.parametrize(
+    ("change", "today"),
+    [
+        (update(Deal).values(frameworks=["gdpr", "iso27001"]), TODAY),
+        (update(Account).values(employee_count=300), TODAY),
+        (None, TODAY - timedelta(days=31)),  # drafted a month ago
+    ],
+)
+async def test_a_proposal_that_no_longer_fits_the_deal_cannot_be_approved(
+    change: Any,
+    today: date,
+    client: AsyncClient,
+    sessionmaker: Sessions,
+    settings: Settings,
+    fake_slack: FakeSlack,
+) -> None:
+    proposal = await draft(sessionmaker, settings, today=today)
+    if change is not None:
+        async with sessionmaker() as s, s.begin():
+            await s.execute(change)
+    await slack_post(client, slack_click(APPROVE, str(proposal.id), OWNER))
+    assert (await documents(sessionmaker))[0].status == "superseded"
+    assert (await one(sessionmaker, Deal)).amount_cents is None
+    assert "Draft a new one" in fake_slack.responses[-1]
+
+
+@pytest.mark.usefixtures("sized")
+async def test_a_new_draft_replaces_the_open_one(
+    worker: Worker, sessionmaker: Sessions, settings: Settings, fake_slack: FakeSlack
+) -> None:
+    await draft(sessionmaker, settings)
+    await drain(worker)
+    await draft(sessionmaker, settings, years=2)
+    await drain(worker)
+    first, second = await documents(sessionmaker)
+    assert [(d.version, d.status) for d in (first, second)] == [(1, "superseded"), (2, "draft")]
+    assert "Out of date" in str(fake_slack.updates[-1]["blocks"])
+
+
+@pytest.mark.usefixtures("called")
+async def test_what_is_missing_is_said_instead_of_guessed(
+    sessionmaker: Sessions, settings: Settings
+) -> None:
+    with pytest.raises(DraftError, match="number of employees is not known"):
+        await draft(sessionmaker, settings)
+    async with sessionmaker() as s, s.begin():
+        await s.execute(update(Account).values(employee_count=140, name="Łódź Transport"))
+    with pytest.raises(DraftError, match="no letter for: Ł ź"):
+        await draft(sessionmaker, settings)
+    assert await documents(sessionmaker) == []
