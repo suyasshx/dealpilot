@@ -1,27 +1,19 @@
 """Transcript in, DealInsights out. No database access: the job adapter (agents/job.py)
 loads the input and stores the outcome.
 
-One run:
-  1. Count input tokens. Over the limit -> budget_exceeded, nothing spent. (No chunking:
-     the model's context is far larger than any call we expect; we refuse outliers.)
-  2. Call the model with a JSON schema (structured output), up to `max_attempts` times.
-     Before each call, stop if its worst-case cost could exceed the run budget.
-  3. Validate with Pydantic. On failure, retry with the validation errors appended.
-  4. Check every evidence quote against the transcript; drop facts that fail.
-The extractor reports model problems as a status instead of raising, so every paid call
-ends up recorded. API errors (network, 5xx after SDK retries, auth) do raise.
+The asking, with its retries and cost limits, is in agents/ask.py. Here: what to ask, and
+checking every evidence quote against the transcript, dropping facts that fail. (No
+chunking: the model's context is far larger than any call we expect; we refuse outliers.)
 """
 
-import logging
-import sys
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
-from typing import Literal
 
 from anthropic import transform_schema
 from pydantic import ValidationError
 
+from dealpilot.agents.ask import Limits, RejectedAnswer, Status, ask_until_valid, describe
 from dealpilot.agents.costs import TokenUsage
 from dealpilot.agents.evidence import DroppedFact, verify_evidence
 from dealpilot.agents.llm import LlmClient, LlmRequest, LlmResponse
@@ -29,12 +21,7 @@ from dealpilot.agents.prompts import Prompt
 from dealpilot.agents.schema import SCHEMA_VERSION, DealInsights
 from dealpilot.core.config import Settings
 
-log = logging.getLogger(__name__)
-
-Status = Literal["succeeded", "invalid", "budget_exceeded", "failed"]
 OUTPUT_SCHEMA = transform_schema(DealInsights)
-# Retries append validation errors to the prompt; allow for that in the cost bound.
-_RETRY_INPUT_MARGIN = 1.10
 
 
 @dataclass(frozen=True)
@@ -93,14 +80,6 @@ def render_user_message(doc: TranscriptInput) -> str:
     )
 
 
-def _summarize(exc: ValidationError, limit: int = 15) -> str:
-    # include_input=False: never copy transcript content into error text or logs.
-    errors = exc.errors(include_input=False, include_url=False)
-    lines = [f"{'.'.join(str(p) for p in e['loc']) or '<root>'}: {e['msg']}" for e in errors]
-    more = f" (+{len(lines) - limit} more)" if len(lines) > limit else ""
-    return "; ".join(lines[:limit]) + more
-
-
 class Extractor:
     def __init__(self, llm: LlmClient, settings: Settings, prompt: Prompt) -> None:
         self._llm = llm
@@ -108,98 +87,40 @@ class Extractor:
         self._model = settings.llm_model  # Claude or Ollama model, per LLM_PROVIDER
         self._prompt = prompt
 
-    def _outcome(
-        self,
-        status: Status,
-        *,
-        calls: list[LlmResponse] | None = None,
-        error: str | None = None,
-        insights: DealInsights | None = None,
-        dropped: list[DroppedFact] | None = None,
-    ) -> ExtractionOutcome:
-        return ExtractionOutcome(
-            status=status,
-            model=self._model,
-            prompt_version=self._prompt.version,
-            schema_version=SCHEMA_VERSION,
-            insights=insights,
-            dropped=dropped or [],
-            calls=calls or [],
-            error=error,
-        )
-
     async def extract(self, doc: TranscriptInput) -> ExtractionOutcome:
         s = self._s
-        base = render_user_message(doc)
         request = LlmRequest(
             model=self._model,
             system=self._prompt.text,
-            user=base,
+            user=render_user_message(doc),
             output_schema=OUTPUT_SCHEMA,
             max_tokens=s.extraction_max_output_tokens,
             effort=s.extraction_effort,
             refusal_fallback=s.extraction_refusal_fallback,
         )
+        limits = Limits(
+            max_attempts=s.extraction_max_attempts,
+            max_input_tokens=s.extraction_max_input_tokens,
+            budget_usd=s.extraction_budget_usd,
+        )
+        answer = await ask_until_valid(self._llm, request, _parse, limits, purpose="extract")
+        insights, dropped = (
+            verify_evidence(answer.value, doc.content) if answer.value else (None, [])
+        )
+        return ExtractionOutcome(
+            status=answer.status,
+            model=self._model,
+            prompt_version=self._prompt.version,
+            schema_version=SCHEMA_VERSION,
+            insights=insights,
+            dropped=dropped,
+            calls=answer.calls,
+            error=answer.error,
+        )
 
-        # Our limit, or the backend's own if smaller (a local model's context window).
-        limit = min(s.extraction_max_input_tokens, self._llm.max_input_tokens or sys.maxsize)
-        input_tokens = await self._llm.count_input_tokens(request)
-        if input_tokens > limit:
-            return self._outcome(
-                "budget_exceeded", error=f"input is {input_tokens} tokens; limit {limit}"
-            )
 
-        calls: list[LlmResponse] = []
-        spent = Decimal(0)
-        error = "no attempt made"
-        for attempt in range(1, s.extraction_max_attempts + 1):
-            worst = self._llm.worst_case_cost_usd(request, int(input_tokens * _RETRY_INPUT_MARGIN))
-            if spent + worst > s.extraction_budget_usd:
-                return self._outcome(
-                    "budget_exceeded",
-                    calls=calls,
-                    error=f"attempt {attempt} could cost up to ${worst}; ${spent} of "
-                    f"${s.extraction_budget_usd} already spent. Last error: {error}",
-                )
-
-            response = await self._llm.complete(request)
-            calls.append(response)
-            spent += response.cost_usd
-            log.info(
-                "extraction attempt",
-                extra={
-                    "attempt": attempt,
-                    "model": response.model,
-                    "stop_reason": response.stop_reason,
-                    "cost_usd": str(response.cost_usd),
-                    "latency_ms": response.latency_ms,
-                },
-            )
-
-            if response.stop_reason == "refusal":
-                # Already retried server-side on a fallback model; retrying again won't help.
-                return self._outcome("failed", calls=calls, error="model declined the request")
-            if response.stop_reason == "max_tokens":
-                error = f"output truncated at max_tokens={s.extraction_max_output_tokens}"
-            elif response.text is None:
-                error = f"no text in response (stop_reason={response.stop_reason})"
-            else:
-                try:
-                    insights = DealInsights.model_validate_json(response.text)
-                except ValidationError as exc:
-                    error = _summarize(exc)
-                else:
-                    verified, dropped = verify_evidence(insights, doc.content)
-                    return self._outcome(
-                        "succeeded", insights=verified, dropped=dropped, calls=calls
-                    )
-
-            log.warning("extraction attempt invalid", extra={"attempt": attempt, "error": error})
-            # A fresh request (not a reply in a conversation) that carries the errors.
-            request = replace(
-                request,
-                user=f"{base}\n\nYour previous answer was rejected: {error}\n"
-                "Return a corrected answer that follows the schema and the rules.",
-            )
-
-        return self._outcome("invalid", calls=calls, error=error)
+def _parse(text: str) -> DealInsights:
+    try:
+        return DealInsights.model_validate_json(text)
+    except ValidationError as exc:
+        raise RejectedAnswer(describe(exc)) from exc
