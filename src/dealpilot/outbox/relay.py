@@ -187,7 +187,11 @@ class OutboxRelay:
             return
         log.info(
             "outbox event delivered" if result.outcome == "ok" else "outbox event conflict",
-            extra={"outbox_id": str(event.id), "seq": event.seq, **_log_detail(result.detail)},
+            extra={
+                "outbox_id": str(event.id),
+                "seq": event.seq,
+                "detail": _log_detail(result.detail),
+            },
         )
 
     async def _failed(

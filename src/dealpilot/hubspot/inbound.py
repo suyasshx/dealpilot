@@ -91,7 +91,7 @@ def make_hubspot_handler(crm: CrmClient | None) -> Handler:
                 },
             )
         )
-        log.info("hubspot event processed", extra={"outcome": outcome, **detail})
+        log.info("hubspot event processed", extra={"outcome": outcome, "detail": detail})
 
     return process_hubspot_event
 
