@@ -17,7 +17,7 @@ The domain is a fictional vendor ("ComplyCo") that sells security-compliance sof
 | M2 | Extraction agent (Claude → validated `DealInsights` with evidence) | ✅ done |
 | M3 | Field-level change proposals + Slack approval | ✅ done |
 | M4 | Reliable two-way HubSpot sync (outbox, retries, DLQ, conflicts) | ✅ done |
-| M5 | Follow-up email + proposal PDF (deterministic pricing) | planned |
+| M5 | Follow-up email + proposal PDF (deterministic pricing) | ✅ done |
 | M6 | Evals + observability | planned |
 | M7 | API + tiny UI | planned |
 
@@ -221,7 +221,8 @@ strings; `""` clears a property.
 | DealPilot | HubSpot property | Type |
 |---|---|---|
 | deal id | `dealpilot_deal_id` (custom, unique: the upsert key) | text |
-| name, amount | `dealname`, `amount` (standard; set when the deal is created) | text, number |
+| name | `dealname` (standard; set when the deal is created) | text |
+| amount | `amount` (standard; set by approving a proposal) | number, in euros |
 | stage | `dealstage` in the default pipeline, by position: discovery→Appointment scheduled … negotiation→Contract sent, closed won/lost | stage id |
 | frameworks | `dealpilot_frameworks`: iso27001, soc2, tisax, gdpr | multiple checkboxes, whole set: `gdpr;iso27001` |
 | competitors | `dealpilot_competitors` | text, `Certivo; Vanta` |
@@ -268,6 +269,60 @@ uv run dealpilot hubspot simulate scenarios  # retries, re-batching, bad signatu
 
 Optional: rename the default pipeline's stage labels in HubSpot to Discovery … Negotiation.
 The ids, which the mapping uses, don't change.
+
+## How follow-ups and proposals are made (M5)
+
+```mermaid
+sequenceDiagram
+    participant Rep as Rep (Slack / CLI)
+    participant API as DealPilot API
+    participant W as Worker
+    participant LLM as Model
+    participant HS as HubSpot
+
+    Rep->>API: decide the last change from a call
+    API->>W: job: draft the follow-up
+    W->>LLM: approved facts a customer may see
+    loop until the checks pass, at most 3 times
+        LLM-->>W: subject + middle part
+        W->>W: any number, date, price or framework not in the facts?
+    end
+    W->>Rep: draft (or a plain one written by code)
+    Rep->>API: approve / edit / reject
+    Note over Rep: exports it and sends it from their own mail app
+
+    Rep->>API: draft a proposal
+    API->>API: price list + deal = quote (no model) → PDF
+    Rep->>API: approve
+    API->>HS: the deal's amount, through the outbox
+```
+
+- **The model never sets a price, picks a recipient or sends anything.** It rephrases a few
+  approved facts. It never sees the transcript, or our notes on budget, buyer and rivals.
+- **Code checks every draft.** A number, date, weekday, price, framework or guarantee that
+  isn't in the facts sends it back with the reason. If no draft passes, code writes a plain
+  email.
+- **Prices are calculated.** A versioned price list, whole cents, one rounding rule. More than
+  10% extra discount needs an admin.
+- **A proposal has no model text.** The same content gives the same file, byte for byte, and
+  its hash is stored.
+- **Approved is final.** A database trigger refuses any later change. Approving a proposal sets
+  the deal's amount, which reaches HubSpot like every approved change.
+
+Decisions and trade-offs: [ADR-008 and ADR-009](docs/DECISIONS.md).
+
+```bash
+uv run dealpilot proposal price --employees 140 -f iso27001 --audit    # just calculate
+uv run dealpilot email list                                            # drafts to decide
+uv run dealpilot email show 2eb03f30                                   # text + the facts used
+uv run dealpilot email approve 2eb03f30 --as U0123ABCD
+uv run dealpilot email export 2eb03f30                                 # .eml, opens as a draft
+uv run dealpilot proposal draft "Brandt" --audit --as U0123ABCD        # price + PDF
+uv run dealpilot proposal approve 42d72d8e --as U0123ABCD              # amount → HubSpot
+uv run dealpilot proposal export 42d72d8e                              # the PDF
+```
+
+ComplyCo and its prices are fictional.
 
 ## Synthetic data
 
@@ -329,16 +384,19 @@ src/dealpilot/
   db/         SQLAlchemy models (the whole schema), audit helper
   ingestion/  webhook routes, signatures, payload schemas, raw-event processing
   worker/     Postgres job queue, runner, backoff, handler registry
-  agents/     extraction (LLM clients, prompts, evidence check)
+  agents/     LLM clients, prompts, the ask-check-retry loop, extraction, evidence check
   changes/    proposed changes, risk policy, decide()
+  pricing/    versioned price lists and the price calculation
+  documents/  follow-up emails and proposals: drafting, checks, PDF, decisions
   slack/      review messages and interactions
   outbox/     relay: ordered claims, retry rules, delivery loop, operator queries
   hubspot/    CRM client, field mapping, delivery, webhook signatures, inbound events
   api/        app factory, health
-  cli/        `dealpilot` CLI (simulators, review, outbox, hubspot)
+  cli/        `dealpilot` CLI (simulators, review, email, proposal, outbox, hubspot)
 hubspot/      HubSpot app config (uploaded with `hs project upload`)
 slack/        Slack app manifest
-migrations/   Alembic (0001: full schema + append-only triggers; 0002: reviews; 0003: relay)
+migrations/   Alembic (0001: full schema + append-only triggers; 0002: reviews; 0003: relay;
+              0004: documents)
 tests/        unit/ (no DB), integration/ (real Postgres)
 data/synthetic/  fictional fixtures
 ```
