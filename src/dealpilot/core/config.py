@@ -18,7 +18,10 @@ def _split_csv(value: object) -> object:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    database_url: str = "postgresql+asyncpg://dealpilot:dealpilot@localhost:5432/dealpilot"
+    # Contains a password: repr=False keeps it out of logs and tracebacks.
+    database_url: str = Field(
+        default="postgresql+asyncpg://dealpilot:dealpilot@localhost:5432/dealpilot", repr=False
+    )
     log_level: str = "INFO"
 
     # Webhooks. Several secrets per source allow rotation: sign with the first,
