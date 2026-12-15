@@ -106,6 +106,10 @@ mismatch`): HubSpot retries for 24 hours, so nothing is lost if you act within a
   create (normal in the seconds after it creates one), a property it doesn't map, another
   portal (`HUBSPOT_PORTAL_ID`), or an edit that is already applied (a late or repeated event).
 
+- **An edit never arrived** (the endpoint was unreachable for more than a day):
+  `uv run dealpilot hubspot simulate send "Brandt" budget_max_eur` announces that field once
+  more, and the worker picks up what HubSpot holds now.
+
 To check the endpoint without HubSpot: `uv run dealpilot hubspot simulate scenarios`.
 
 ## Conflicts

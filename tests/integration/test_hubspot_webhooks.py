@@ -599,6 +599,42 @@ async def test_an_edit_counts_from_the_last_time_the_value_was_set(
     )
 
 
+async def test_a_proposal_from_a_newer_call_survives_a_late_edit(
+    synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    prop = "dealpilot_budget_max_eur"  # pending from the call: empty -> 30000
+    async with sessionmaker() as s:
+        call = (await s.execute(select(Interaction))).scalar_one()
+    # We only hear now that a person cleared the field before that call.
+    fake_crm.edit(synced, prop, "", at=call.occurred_at - timedelta(hours=1))
+    await hubspot_post(client, [hubspot_change(synced, prop, "")])
+    await drain(worker)
+    assert len(await crm_edits(sessionmaker)) == 1
+    assert (await proposal(sessionmaker, "budget_max_eur")).status == "pending"
+
+
+async def test_a_difference_nothing_explains_is_taken_over_from_hubspot(
+    synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions
+) -> None:
+    # An edit and a delivery crossed: HubSpot has our write, we were left with another value.
+    async with sessionmaker() as s, s.begin():
+        deal = (await s.execute(select(Deal))).scalar_one()
+        sent, deal.next_step = deal.next_step, "What we were left with"
+    assert sent is not None
+    await hubspot_post(client, [hubspot_change(synced, "hs_next_step", sent)])
+    await drain(worker)
+    assert (await deal_now(sessionmaker)).next_step == sent
+    async with sessionmaker() as s:
+        row = (
+            await s.execute(select(AuditLog).where(AuditLog.action == "crm.resynced"))
+        ).scalar_one()
+    assert (row.actor_type, row.old_value, row.new_value) == (
+        "system",
+        "What we were left with",
+        sent,
+    )
+
+
 # --- a deal DealPilot is still creating -------------------------------------------------
 
 
