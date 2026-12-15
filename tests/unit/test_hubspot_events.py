@@ -36,6 +36,12 @@ def test_a_retry_stores_the_same_bytes_under_the_same_key() -> None:
     assert b"attemptNumber" not in stored
 
 
+def test_our_own_writes_are_recognized_by_the_app_id() -> None:
+    assert HubSpotEvent.model_validate(event(sourceId="1160452")).is_our_own_write
+    assert not HubSpotEvent.model_validate(event()).is_our_own_write  # a person
+    assert not HubSpotEvent.model_validate(event(appId=None, sourceId=None)).is_our_own_write
+
+
 def test_unknown_fields_are_kept() -> None:
     [(_, stored)] = parse_batch(body(event(changeFlag="NEW")))
     assert json.loads(stored)["changeFlag"] == "NEW"

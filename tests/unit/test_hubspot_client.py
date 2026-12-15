@@ -11,6 +11,7 @@ from dealpilot.hubspot.client import (
     CrmRateLimited,
     CrmTransientError,
     HttpHubSpotClient,
+    PropertyValue,
     build_crm_client,
     crm_calls,
     retry_after_seconds,
@@ -68,6 +69,26 @@ async def test_update_deal_patches_properties() -> None:
     assert json.loads(route.calls.last.request.content) == {
         "properties": {"hs_next_step": "Send proposal"}
     }
+
+
+@respx.mock
+async def test_a_property_comes_with_the_time_it_was_last_set() -> None:
+    def entry(value: str, timestamp: str) -> dict[str, str]:
+        return {"value": value, "timestamp": timestamp, "sourceType": "CRM_UI"}
+
+    history = [entry("B", "2026-12-15T18:24:31Z"), entry("A", "2026-12-15T18:24:31.350Z")]
+    route = respx.get(f"{DEAL}/123").mock(
+        side_effect=[
+            httpx.Response(200, json={"id": "123", "propertiesWithHistory": {"x": history}}),
+            httpx.Response(200, json={"id": "123", "propertiesWithHistory": {"x": []}}),
+            error(404, category="OBJECT_NOT_FOUND"),
+        ]
+    )
+    newest = PropertyValue("A", datetime(2026, 12, 15, 18, 24, 31, 350_000, tzinfo=UTC))
+    assert await client().get_deal_property("123", "x") == newest
+    assert route.calls.last.request.url.params["propertiesWithHistory"] == "x"
+    assert await client().get_deal_property("123", "x") == PropertyValue(None, None)  # never set
+    assert await client().get_deal_property("123", "x") is None  # no such deal
 
 
 @respx.mock

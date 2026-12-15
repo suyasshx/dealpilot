@@ -2,7 +2,7 @@
 
 The webhook is a doorbell, not the truth. HubSpot doesn't guarantee order, may deliver an
 event twice and retries for a day, so by the time we process an event its value may be old.
-We read the property's current value from HubSpot and decide from that:
+We read the property's current value from HubSpot, and when it was set, and decide from that:
 
   1. not a DealPilot property of a deal we synced   -> ignored
   2. the event's value is no longer current         -> ignored as stale: a newer change
@@ -15,8 +15,8 @@ We read the property's current value from HubSpot and decide from that:
                                                        queue (an older write of ours)
   5. anything else: someone else's edit             -> applied. The deal field takes
      HubSpot's value; a human_crm audit row is written with HubSpot's time (M3's conflict
-     check reads it); pending proposals for the field become conflicts and their Slack
-     messages are refreshed.
+     check reads it); pending proposals and queued writes for the field become conflicts,
+     and the Slack messages are refreshed.
 
 An edit is never given up because HubSpot can't be read: while the token is rejected or
 HubSpot is down, the job waits and tries again, without a limit.
@@ -28,16 +28,19 @@ which doesn't depend on HubSpot's (undocumented) changeSource/sourceId vocabular
 import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.fields import FIELDS, Json
 from dealpilot.db import audit
 from dealpilot.db.models import (
     OUTBOX_UNFINISHED,
+    AuditLog,
     CrmSyncLog,
     Deal,
     OutboxEvent,
@@ -53,16 +56,24 @@ from dealpilot.hubspot.client import (
     crm_calls,
 )
 from dealpilot.hubspot.events import HubSpotEvent
-from dealpilot.hubspot.mapping import FIELD_BY_PROPERTY, from_hubspot, same
+from dealpilot.hubspot.mapping import (
+    DEAL_ID_PROPERTY,
+    FIELD_BY_PROPERTY,
+    from_hubspot,
+    same,
+)
+from dealpilot.outbox import queue as outbox
 from dealpilot.worker.kinds import REFRESH_REVIEW
 from dealpilot.worker.queue import enqueue
 from dealpilot.worker.types import Handler, JobContext, PermanentError, RetryLater
 
 log = logging.getLogger(__name__)
 
-# How long an event waits when HubSpot can't be read. Neither uses up the job's attempts.
+# How long an event waits before another look. None of these uses up the job's attempts.
 TOKEN_RETRY_S = 300.0  # no token, or HubSpot rejects it: someone has to fix that
 OUTAGE_RETRY_S = 30.0  # 5xx, timeout, no connection
+CREATING_RETRY_S = 30.0  # the relay hasn't stored the new deal's HubSpot id yet
+CHANGED_RETRY_S = 1.0  # the deal changed here while HubSpot was answering
 
 
 def make_hubspot_handler(crm: CrmClient | None) -> Handler:
@@ -117,38 +128,25 @@ async def _process(
     name = FIELD_BY_PROPERTY.get(event.propertyName or "")
     if name is None:
         return "ignored", {"reason": f"{event.propertyName} is not a DealPilot property"}
-    deal_id = await session.scalar(
-        select(Deal.id).where(Deal.hubspot_deal_id == str(event.objectId))
-    )
+    deal_id, creating = await _find_deal(session, str(event.objectId))
     if deal_id is None:
+        if creating and not event.is_our_own_write and await _is_ours(session, crm, event):
+            raise RetryLater(CREATING_RETRY_S, "DealPilot hasn't stored this deal's id yet")
         return "ignored", {"reason": "not a deal DealPilot synced", "field": name}
 
-    if crm is None:
-        raise RetryLater(TOKEN_RETRY_S, "HUBSPOT_ACCESS_TOKEN is not set: can't read the deal")
-    # The order matters: lock the deal, look at our own queue, and only then ask HubSpot.
-    # Otherwise a newer edit could be applied, or the relay could finish a write, between
-    # HubSpot's answer and our comparison, and an old value would look like someone's edit.
-    # The price: an approval for this deal waits until HubSpot has answered.
-    deal = await session.get(Deal, deal_id, with_for_update=True)
+    # Note what we hold and what we have queued before asking HubSpot: the relay may finish a
+    # write while HubSpot answers, and then an old value of ours would look like an edit.
+    deal = await session.get(Deal, deal_id)
     assert deal is not None
+    version = deal.row_version
     ours = FIELDS[name].to_json(getattr(deal, name))
     queued = await _queued_values(session, deal.id, name)
     prop = event.propertyName or ""
-    try:
-        record = await crm.get_deal(str(event.objectId), [prop])
-    except CrmRateLimited as exc:
-        raise RetryLater(exc.retry_after, str(exc)) from exc
-    except CrmTransientError as exc:
-        raise RetryLater(max(exc.min_delay, OUTAGE_RETRY_S), str(exc)) from exc
-    except CrmPermanentError as exc:
-        if exc.status in (401, 403):
-            raise RetryLater(TOKEN_RETRY_S, str(exc)) from exc
-        raise PermanentError(str(exc)) from exc
-    if record is None:
+    now = await _ask(crm, lambda c: c.get_deal_property(str(event.objectId), prop))
+    if now is None:
         return "ignored", {"reason": "the deal no longer exists in HubSpot", "field": name}
-    raw_current = record.properties.get(prop)
     try:
-        current = from_hubspot(name, raw_current)
+        current = from_hubspot(name, now.value)
         announced = from_hubspot(name, event.propertyValue)
     except ValueError as exc:
         return "ignored", {"reason": f"a value DealPilot can't hold: {exc}", "field": name}
@@ -157,12 +155,96 @@ async def _process(
         return "ignored", {**detail, "reason": "stale: changed again since this event"}
 
     if same(name, current, ours):
-        return "echo_ignored", {**detail, "reason": "HubSpot holds DealPilot's value"}
-    if any(same(name, current, value) for value in queued):
+        if not await _set_again_by_a_person(session, deal.id, name, now.changed_at):
+            return "echo_ignored", {**detail, "reason": "HubSpot holds DealPilot's value"}
+    elif any(same(name, current, value) for value in queued):
         return "echo_ignored", {**detail, "reason": "HubSpot is behind DealPilot's queued write"}
 
-    conflicts = await _apply_edit(session, deal, name, ours, current, event, ctx)
+    # Someone's edit. Only now lock the deal, as decide() does: HubSpot can take seconds to
+    # answer, and an approval (Slack waits 3 s) must not wait for that. If the deal changed in
+    # the meantime, everything above may be out of date, so start over.
+    deal = (
+        await session.execute(
+            select(Deal)
+            .where(Deal.id == deal_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+    if deal.row_version != version:
+        raise RetryLater(CHANGED_RETRY_S, "the deal changed while HubSpot was answering")
+    occurred = now.changed_at or event.occurred
+    conflicts = await _apply_edit(session, deal, name, ours, current, occurred, event, ctx)
     return ("conflict" if conflicts else "ok"), {**detail, "old": ours, "conflicts": conflicts}
+
+
+async def _ask[T](crm: CrmClient | None, question: Callable[[CrmClient], Awaitable[T]]) -> T:
+    """Ask HubSpot something. If it can't answer now, the job waits and tries again for as long
+    as it takes: HubSpot already got its 200, so it won't send the event a second time."""
+    if crm is None:
+        raise RetryLater(TOKEN_RETRY_S, "HUBSPOT_ACCESS_TOKEN is not set: can't ask HubSpot")
+    try:
+        return await question(crm)
+    except CrmRateLimited as exc:
+        raise RetryLater(exc.retry_after, str(exc)) from exc
+    except CrmTransientError as exc:
+        raise RetryLater(max(exc.min_delay, OUTAGE_RETRY_S), str(exc)) from exc
+    except CrmPermanentError as exc:
+        if exc.status in (401, 403):
+            raise RetryLater(TOKEN_RETRY_S, str(exc)) from exc
+        raise PermanentError(str(exc)) from exc
+
+
+async def _find_deal(session: AsyncSession, hubspot_id: str) -> tuple[uuid.UUID | None, bool]:
+    """Our deal with this HubSpot id, and whether any deal of ours is still being created there.
+    One query, so a deal can't get its id between the two answers."""
+    linked = select(Deal.id).where(Deal.hubspot_deal_id == hubspot_id).scalar_subquery()
+    creating = exists().where(
+        Deal.hubspot_deal_id.is_(None),
+        OutboxEvent.aggregate_key == func.concat("deal:", Deal.id),
+        OutboxEvent.status.in_(OUTBOX_UNFINISHED),
+    )
+    deal_id, being_created = (await session.execute(select(linked, creating))).one()
+    return deal_id, bool(being_created)
+
+
+async def _is_ours(session: AsyncSession, crm: CrmClient | None, event: HubSpotEvent) -> bool:
+    """Did DealPilot create this deal, without having stored its HubSpot id yet? HubSpot's
+    events can arrive before that, and a person can be quick to edit a new deal."""
+    hubspot_id = str(event.objectId)
+    record = await _ask(crm, lambda c: c.get_deal(hubspot_id, [DEAL_ID_PROPERTY]))
+    try:
+        deal_id = uuid.UUID((record.properties.get(DEAL_ID_PROPERTY) if record else None) or "")
+    except ValueError:
+        return False  # a deal someone made in HubSpot
+    row = (
+        await session.execute(select(Deal.hubspot_deal_id).where(Deal.id == deal_id))
+    ).one_or_none()
+    return row is not None and row[0] in (None, hubspot_id)
+
+
+async def _set_again_by_a_person(
+    session: AsyncSession, deal_id: uuid.UUID, name: str, changed_at: datetime | None
+) -> bool:
+    """The value is the one we hold, but was it set again since? When the last change we know of
+    was a person's, a newer one can only be a person's too: changed, and changed back. That
+    is an edit as well, newer than any call before it."""
+    last = (
+        await session.execute(
+            select(AuditLog.actor_type, AuditLog.occurred_at)
+            .where(
+                AuditLog.entity_type == "deal",
+                AuditLog.entity_id == deal_id,
+                AuditLog.field == name,
+                AuditLog.action.in_(("crm.edit", "deal.field_updated")),
+            )
+            .order_by(AuditLog.id.desc())
+            .limit(1)
+        )
+    ).one_or_none()
+    if last is None or changed_at is None or last.actor_type != "human_crm":
+        return False
+    return bool(changed_at > last.occurred_at)
 
 
 async def _queued_values(session: AsyncSession, deal_id: uuid.UUID, name: str) -> list[Json]:
@@ -197,6 +279,7 @@ async def _apply_edit(
     name: str,
     old: Json,
     new: Json,
+    occurred: datetime,
     event: HubSpotEvent,
     ctx: JobContext,
 ) -> int:
@@ -214,7 +297,7 @@ async def _apply_edit(
         field=name,
         old=old,
         new=new,
-        occurred_at=event.occurred,  # when it happened in HubSpot, not when we heard
+        occurred_at=occurred,  # when it happened in HubSpot, not when we heard
         context={
             "hubspot_deal_id": str(event.objectId),
             "property": event.propertyName,
@@ -222,6 +305,7 @@ async def _apply_edit(
             "event_id": str(event.eventId),
         },
     )
+    await outbox.supersede(session, deal.id, name, "edited in HubSpot before it was delivered")
     pending = list(
         (
             await session.execute(

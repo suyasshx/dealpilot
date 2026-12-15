@@ -240,17 +240,27 @@ id, and in `detail` every call of the attempt.
   portal + type + object + property + `occurredAt` + `eventId`, because HubSpot says
   `eventId` alone "is not guaranteed to be unique". `attemptNumber` is removed first: a
   retry differs only there.
-- **Processing.** The worker job locks the deal, reads our own unfinished changes, and only
-  then reads the property's *current* value from HubSpot. In any other order, a newer edit
-  or a finishing write could slip in between and make an old value look like an edit.
+- **Processing.** The worker job notes our own unfinished changes, then reads the property's
+  *current* value from HubSpot, and when it was set. In the other order, the relay could
+  finish a write in between and make an old value of ours look like an edit.
   - The event's value is no longer current: ignored as stale. Late, duplicate and
     out-of-order deliveries become harmless.
   - HubSpot holds DealPilot's value: an echo.
   - HubSpot holds a value that one of our unfinished changes for that field starts from or
     sets: an echo (HubSpot is only behind our own queue).
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
-    `human_crm` audit row at HubSpot's `occurredAt`, which is what M3's conflict check
-    compares with the time of a call. Pending proposals for that field become `conflict`.
+    `human_crm` audit row at the time the value was last set in HubSpot, which is what M3's
+    conflict check compares with the time of a call. Pending proposals for that field
+    become `conflict`, and so do approved changes still in the outbox: they were based on
+    the value this edit replaced.
+  - Changed and changed back is an edit too. If the last change we know of was a person's
+    and HubSpot's is newer, the same value counts from that newer time.
+- **No lock while HubSpot answers.** An approval must not wait for HubSpot, because Slack
+  gives up after 3 seconds. So the deal is locked only to apply the edit. If its
+  `row_version` moved in the meantime, the job starts over a second later.
+- **Deals still being created.** HubSpot's events for a new deal can arrive before its
+  HubSpot id is stored here. While a creation is under way, an event for an unknown deal
+  makes the job look up that deal's `dealpilot_deal_id`; if it's ours, the event waits.
 - **No edit is given up.** While HubSpot rejects the token or is down, the job waits (5
   minutes or 30 seconds) and tries again, without a limit. HubSpot already got its 200, so
   it wouldn't send the event again.
@@ -275,12 +285,8 @@ nothing depends on HubSpot's `changeSource`/`sourceId` values, which the docs do
   log, but DealPilot keeps our value.
 - **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
   That's fine at this volume; batch reads are the next step.
-- **The deal is locked while HubSpot answers** an inbound read: usually well under a second,
-  10 seconds at worst (the timeout). An approval for that deal waits that long.
-- **Edits in a new deal's first seconds.** HubSpot's webhooks for a new deal arrive before
-  DealPilot has committed its HubSpot id, so they are `ignored`. For our own values that's
-  right. A person's edit in that gap (1-2 s) is missed until the property changes again;
-  the guarded write still won't overwrite it.
+- **Two relays creating one company at the same instant** both upsert it, with the same
+  values. A person's edit to it within those milliseconds would be lost.
 - **Exception to ADR-002.** HubSpot signs the whole batch, so a stored single event can't
   be re-verified later.
 - **Echoes by value.** A person typing the exact value DealPilot already holds looks like
