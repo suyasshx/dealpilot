@@ -5,12 +5,12 @@ dealpilot hubspot backfill [--dry-run]      queue every deal not yet in HubSpot 
 dealpilot hubspot simulate scenarios        play HubSpot's webhook deliveries against the API:
                                             retries, re-batching, bad signatures; exits 1 on any
                                             surprise
-dealpilot hubspot simulate send DEAL FIELD VALUE [--times N]
-                                            one signed property-change event for a synced deal
+dealpilot hubspot simulate send DEAL FIELD [--times N]
+                                            the event for a field's current value, once more
 
 The simulator signs like HubSpot (signature v3, HUBSPOT_CLIENT_SECRETS, for HUBSPOT_WEBHOOK_URL)
-and posts to API_BASE_URL, so no tunnel is needed. The worker still reads the deal from
-HubSpot before acting on an event: a simulated value HubSpot doesn't hold is ignored as stale.
+and posts to API_BASE_URL, so no tunnel is needed. `send` is for an edit made in HubSpot while
+no webhook could arrive: the worker asks HubSpot what the field holds, and who set it.
 """
 
 import asyncio
@@ -24,13 +24,12 @@ import httpx
 import typer
 from sqlalchemy import String, cast, or_, select
 
-from dealpilot.changes.fields import FIELDS
 from dealpilot.cli.db import cli_session
 from dealpilot.core.config import Settings, get_settings
 from dealpilot.core.logging import new_correlation_id
 from dealpilot.db.models import Deal
-from dealpilot.hubspot.client import CrmError, build_crm_client
-from dealpilot.hubspot.mapping import DEAL_FIELDS, to_hubspot
+from dealpilot.hubspot.client import CrmError, PropertyValue, build_crm_client
+from dealpilot.hubspot.mapping import DEAL_FIELDS
 from dealpilot.hubspot.setup import run_setup
 from dealpilot.hubspot.signatures import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 from dealpilot.outbox.admin import queue_backfill
@@ -132,14 +131,21 @@ def signed_headers(
 
 
 def change_event(
-    object_id: int, prop: str, value: str, *, portal: int, event_id: int, attempt: int = 0
+    object_id: int,
+    prop: str,
+    value: str,
+    *,
+    portal: int,
+    event_id: int,
+    attempt: int = 0,
+    app: int = 1,
 ) -> dict[str, Any]:
     """A deal.propertyChange event shaped like HubSpot's (a person's edit in the UI)."""
     return {
         "eventId": event_id,
         "subscriptionId": 1,
         "portalId": portal,
-        "appId": 1,
+        "appId": app,
         "occurredAt": int(time.time() * 1000),
         "subscriptionType": "deal.propertyChange",
         "attemptNumber": attempt,
@@ -263,20 +269,20 @@ def scenarios() -> None:
 def send(
     deal: Annotated[str, typer.Argument(help="Deal id prefix or part of its name.")],
     field_name: Annotated[str, typer.Argument(metavar="FIELD", help="e.g. budget_max_eur")],
-    value: Annotated[str, typer.Argument(help="As a rep would type it, e.g. 40000")],
     times: Annotated[int, typer.Option(help="Deliver it N times (retries).")] = 1,
 ) -> None:
-    """One property-change event for a synced deal, as HubSpot would send it."""
+    """The webhook for a field's current value, as HubSpot would send it. Use it when an edit
+    was made while no webhook could arrive."""
     settings = get_settings()
     secret, url = _hubspot_settings(settings)
     if field_name not in DEAL_FIELDS:
         raise typer.BadParameter(f"unknown field; choose from: {', '.join(DEAL_FIELDS)}")
-    try:
-        hubspot_value = to_hubspot(field_name, FIELDS[field_name].parse_input(value))
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from None
+    prop = DEAL_FIELDS[field_name].property
+    crm = build_crm_client(settings)
+    if crm is None:
+        raise typer.BadParameter("HUBSPOT_ACCESS_TOKEN is not set (see .env.example)")
 
-    async def find() -> str:
+    async def find() -> tuple[str, PropertyValue]:
         async with cli_session() as s:
             found = list(
                 (
@@ -292,25 +298,34 @@ def send(
             )
         if len(found) != 1 or found[0] is None:
             raise typer.BadParameter(f"{deal!r} must match exactly one deal that is in HubSpot")
-        return found[0]
+        try:
+            now = await crm.get_deal_property(found[0], prop)
+        finally:
+            await crm.aclose()
+        if now is None or now.changed_at is None:
+            raise typer.BadParameter(f"HubSpot has never had a value for {field_name} here")
+        return found[0], now
 
-    hubspot_id = asyncio.run(find())
+    hubspot_id, now = asyncio.run(find())
+    # An app's own writes are announced with that app's id, so the worker can tell.
+    app_id = int(now.source) if now.source and now.source.isdigit() else 1
     event_id = random.randrange(10**9, 10**10)  # noqa: S311 - an id for a test event
     with httpx.Client(base_url=settings.api_base_url, timeout=10) as client:
         for attempt in range(times):
             event = change_event(
                 int(hubspot_id),
-                DEAL_FIELDS[field_name].property,
-                hubspot_value,
+                prop,
+                now.value or "",
                 portal=settings.hubspot_portal_id or 1,
                 event_id=event_id,
                 attempt=attempt,
+                app=app_id,
             )
             body = json.dumps([event]).encode()
             d = Delivery(f"attempt {attempt}", body, signed_headers(secret, url, body), 200)
             status, data = _post(client, d)
             typer.echo(f"#{attempt} {status} {json.dumps(data)}")
     typer.echo(
-        "The worker reads the deal from HubSpot first: unless HubSpot holds this value, the\n"
-        "event is ignored as stale (see crm_sync_log). Edit the deal in HubSpot to see a conflict."
+        f"HubSpot holds {now.value!r}, set by {now.source} at {now.changed_at:%d %b %H:%M} UTC.\n"
+        "What the worker made of it: crm_sync_log."
     )

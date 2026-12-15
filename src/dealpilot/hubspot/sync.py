@@ -86,6 +86,7 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, 
     if company_id is None:
         company = await crm.find_company(str(account.id))
         if company is None:
+            _check_lease(target)
             company = await crm.upsert_company(str(account.id), company_properties(account))
         company_id = company.id
     # Not linked yet, but an attempt that died before storing the id may have created it.

@@ -244,12 +244,16 @@ id, and in `detail` every call of the attempt.
 - **Processing.** An event only says which property of which deal to look at. The worker job
   asks HubSpot for that property: its current value, when it was set, and by whom (the newest
   entry of its history). Then:
-  - Our own app set it: an echo of our write.
+  - Our own app set it: an echo of our write. If DealPilot holds something else with
+    nothing queued that explains it (an edit and a delivery crossed), it takes HubSpot's
+    value over, so the two can't stay different.
   - An edit from that moment is already applied: a late, repeated or out-of-order event.
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
     `human_crm` audit row with HubSpot's time and user. M3's conflict check compares that
-    time with the time of a call. Pending proposals for that field become `conflict`, and so
-    do approved changes still in the outbox: they were based on the value this edit replaced.
+    time with the time of a call. Pending proposals for that field become `conflict`, unless
+    their call is newer than the edit and they start from the value it left. Approved
+    changes still in the outbox become `conflict` too: they were based on the value this
+    edit replaced.
 - **One event per deal at a time.** Otherwise an older answer from HubSpot could be applied
   after a newer one. This is an advisory lock, not the deal's row lock: an approval needs the
   row and can't wait for HubSpot, because Slack gives up after 3 seconds.
@@ -275,8 +279,9 @@ from approvals. Our own writes come back at most as echoes.
 
 **Trade-offs.**
 - **The guard narrows a race but can't close it.** An edit landing in the milliseconds
-  between our read and our write is overwritten. The webhook then shows it in the audit
-  log, but DealPilot keeps our value.
+  between our read and our write is overwritten. It also compares values: a field that
+  someone changes and puts back between an approval and its delivery (about a second,
+  unless HubSpot is down) looks untouched.
 - **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
   That's fine at this volume; batch reads are the next step.
 - **Two relays creating one company at the same instant** both upsert it, with the same
