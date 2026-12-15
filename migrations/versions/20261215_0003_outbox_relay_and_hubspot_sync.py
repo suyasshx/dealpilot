@@ -30,6 +30,13 @@ def _replace_check(name: str, table: str, condition: str, *, existing_rows: bool
 
 def upgrade() -> None:
     """Upgrade schema."""
+    # First, because the UPDATE below re-checks every row it touches: after a rollback, outbox
+    # rows can hold statuses that only the new check allows.
+    _replace_check(
+        "ck_outbox_status_valid",
+        "outbox",
+        "status IN ('pending', 'in_flight', 'delivered', 'dead', 'conflict', 'skipped')",
+    )
     # seq orders delivery within a deal. Existing rows are numbered oldest first; adding an
     # identity column directly would number them as they happen to lie on disk. (The rows of
     # one "approve all" share created_at, but each is for a different field.)
@@ -53,11 +60,6 @@ def upgrade() -> None:
     )
     op.create_index(
         "ix_outbox_claimable", "outbox", ["next_attempt_at"], postgresql_where=CLAIMABLE
-    )
-    _replace_check(
-        "ck_outbox_status_valid",
-        "outbox",
-        "status IN ('pending', 'in_flight', 'delivered', 'dead', 'conflict', 'skipped')",
     )
     # upsert_company was never written: a deal's company is upserted inside the deal's
     # own delivery, so there is no ordering between two aggregates to manage.
