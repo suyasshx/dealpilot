@@ -172,6 +172,22 @@ async def reschedule(
     )
 
 
+async def supersede(session: AsyncSession, deal_id: uuid.UUID, field: str, reason: str) -> None:
+    """A person changed this field in HubSpot: the approved changes still waiting for it were
+    based on the value that edit replaced, so they become conflicts. One that is in flight is
+    left to its relay, whose guarded write finds the same thing out."""
+    await session.execute(
+        update(OutboxEvent)
+        .where(
+            OutboxEvent.aggregate_key == f"deal:{deal_id}",
+            OutboxEvent.event_type == "set_deal_property",
+            OutboxEvent.payload["field"].astext == field,
+            OutboxEvent.status.in_(("pending", "dead")),
+        )
+        .values(status="conflict", last_error=reason)
+    )
+
+
 # --- operator actions (dealpilot outbox replay / skip) --------------------------------------
 
 

@@ -28,6 +28,7 @@ class HubSpotEvent(BaseModel):
 
     eventId: int | str
     portalId: int
+    appId: int | None = None
     objectId: int | str
     occurredAt: int  # milliseconds
     # The docs name it subscriptionType in the field table and eventType in an example.
@@ -50,6 +51,12 @@ class HubSpotEvent(BaseModel):
             self.type == "deal.propertyChange"
             or (self.type == "object.propertyChange" and self.objectTypeId == DEALS_OBJECT_TYPE_ID)
         )
+
+    @property
+    def is_our_own_write(self) -> bool:
+        """The app that receives this event also made the change. HubSpot doesn't document
+        sourceId, so use this only to save work, never to decide what an edit is."""
+        return self.appId is not None and self.sourceId == str(self.appId)
 
     @property
     def occurred(self) -> datetime:
