@@ -3,6 +3,7 @@
 import asyncio
 import uuid
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -13,9 +14,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from dealpilot.db import audit
-from dealpilot.db.models import CrmSyncLog, OutboxEvent
+from dealpilot.db.models import CrmSyncLog, Document, LlmCall, OutboxEvent
 from tests.conftest import REPO_ROOT
-from tests.integration.helpers import Sessions
+from tests.integration.helpers import Sessions, make_deal
 
 
 async def migrate(engine: AsyncEngine, action: Callable[..., Any], revision: str) -> None:
@@ -80,3 +81,32 @@ async def test_0003_on_a_database_with_rows(engine: AsyncEngine, sessionmaker: S
             (4, "M4"),
             (5, "new"),  # and numbering carries on from there
         ]
+
+
+async def test_0004_can_be_rolled_back_with_documents(
+    engine: AsyncEngine, sessionmaker: Sessions
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    async with sessionmaker() as s, s.begin():
+        document = Document(
+            deal_id=deal_id,
+            kind="proposal",
+            version=1,
+            status="approved",
+            content={},
+            pdf=b"%PDF",
+            pdf_sha256="x",
+            created_by="U1",
+            decided_by="U1",
+            decided_at=datetime.now(UTC),
+        )
+        s.add(document)
+        await s.flush()
+        s.add(LlmCall(document_id=document.id, purpose="follow_up", model="m"))
+    try:
+        await migrate(engine, command.downgrade, "0003")
+    finally:
+        await migrate(engine, command.upgrade, "head")
+    async with engine.begin() as conn:
+        assert await conn.scalar(text("SELECT count(*) FROM documents")) == 0
+        assert await conn.scalar(text("SELECT count(*) FROM llm_calls")) == 0
