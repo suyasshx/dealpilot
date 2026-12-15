@@ -9,13 +9,17 @@ We read the property's current value from HubSpot and decide from that:
                                                        exists, and it has its own event
   3. HubSpot holds what DealPilot holds             -> echo: our own write coming back,
                                                        or someone typing the same value
-  4. HubSpot holds what the oldest queued outbox
-     change for this field expects to find          -> echo: HubSpot is just behind our own
+  4. HubSpot holds a value that an unfinished
+     outbox change for this field starts from
+     or sets                                        -> echo: HubSpot is just behind our own
                                                        queue (an older write of ours)
   5. anything else: someone else's edit             -> applied. The deal field takes
      HubSpot's value; a human_crm audit row is written with HubSpot's time (M3's conflict
      check reads it); pending proposals for the field become conflicts and their Slack
      messages are refreshed.
+
+An edit is never given up because HubSpot can't be read: while the token is rejected or
+HubSpot is down, the job waits and tries again, without a limit.
 
 No sync loop: nothing here writes to HubSpot, and our own writes are recognized by value,
 which doesn't depend on HubSpot's (undocumented) changeSource/sourceId vocabulary.
@@ -45,6 +49,7 @@ from dealpilot.hubspot.client import (
     CrmClient,
     CrmPermanentError,
     CrmRateLimited,
+    CrmTransientError,
     crm_calls,
 )
 from dealpilot.hubspot.events import HubSpotEvent
@@ -54,6 +59,10 @@ from dealpilot.worker.queue import enqueue
 from dealpilot.worker.types import Handler, JobContext, PermanentError, RetryLater
 
 log = logging.getLogger(__name__)
+
+# How long an event waits when HubSpot can't be read. Neither uses up the job's attempts.
+TOKEN_RETRY_S = 300.0  # no token, or HubSpot rejects it: someone has to fix that
+OUTAGE_RETRY_S = 30.0  # 5xx, timeout, no connection
 
 
 def make_hubspot_handler(crm: CrmClient | None) -> Handler:
@@ -115,13 +124,25 @@ async def _process(
         return "ignored", {"reason": "not a deal DealPilot synced", "field": name}
 
     if crm is None:
-        raise PermanentError("HUBSPOT_ACCESS_TOKEN is not set: can't read the deal from HubSpot")
+        raise RetryLater(TOKEN_RETRY_S, "HUBSPOT_ACCESS_TOKEN is not set: can't read the deal")
+    # The order matters: lock the deal, look at our own queue, and only then ask HubSpot.
+    # Otherwise a newer edit could be applied, or the relay could finish a write, between
+    # HubSpot's answer and our comparison, and an old value would look like someone's edit.
+    # The price: an approval for this deal waits until HubSpot has answered.
+    deal = await session.get(Deal, deal_id, with_for_update=True)
+    assert deal is not None
+    ours = FIELDS[name].to_json(getattr(deal, name))
+    queued = await _queued_values(session, deal.id, name)
     prop = event.propertyName or ""
     try:
         record = await crm.get_deal(str(event.objectId), [prop])
     except CrmRateLimited as exc:
         raise RetryLater(exc.retry_after, str(exc)) from exc
+    except CrmTransientError as exc:
+        raise RetryLater(max(exc.min_delay, OUTAGE_RETRY_S), str(exc)) from exc
     except CrmPermanentError as exc:
+        if exc.status in (401, 403):
+            raise RetryLater(TOKEN_RETRY_S, str(exc)) from exc
         raise PermanentError(str(exc)) from exc
     if record is None:
         return "ignored", {"reason": "the deal no longer exists in HubSpot", "field": name}
@@ -135,26 +156,19 @@ async def _process(
     if not same(name, announced, current):
         return "ignored", {**detail, "reason": "stale: changed again since this event"}
 
-    # From here on we compare with, and may change, the deal: lock it, as decide() does.
-    deal = await session.get(Deal, deal_id, with_for_update=True)
-    assert deal is not None
-    ours = FIELDS[name].to_json(getattr(deal, name))
     if same(name, current, ours):
         return "echo_ignored", {**detail, "reason": "HubSpot holds DealPilot's value"}
-    queued = await _queued_old(session, deal.id, name)
-    if queued is not _NOTHING_QUEUED and same(name, current, queued):
+    if any(same(name, current, value) for value in queued):
         return "echo_ignored", {**detail, "reason": "HubSpot is behind DealPilot's queued write"}
 
     conflicts = await _apply_edit(session, deal, name, ours, current, event, ctx)
     return ("conflict" if conflicts else "ok"), {**detail, "old": ours, "conflicts": conflicts}
 
 
-_NOTHING_QUEUED = object()
-
-
-async def _queued_old(session: AsyncSession, deal_id: uuid.UUID, name: str) -> Json:
-    """The value the oldest unfinished outbox change for this field expects HubSpot to hold,
-    or _NOTHING_QUEUED."""
+async def _queued_values(session: AsyncSession, deal_id: uuid.UUID, name: str) -> list[Json]:
+    """Every value HubSpot can hold because of our unfinished writes to this field: the one
+    the first of them starts from, and the one each of them sets. (A write may have reached
+    HubSpot without being marked delivered yet.)"""
     rows = await session.execute(
         select(OutboxEvent.payload, OutboxEvent.proposed_change_id)
         .where(
@@ -164,14 +178,17 @@ async def _queued_old(session: AsyncSession, deal_id: uuid.UUID, name: str) -> J
         )
         .order_by(OutboxEvent.seq)
     )
+    values: list[Json] = []
     for payload, change_id in rows:
         if payload["field"] != name:
             continue
-        if "old" in payload:
-            return payload["old"]
-        change = await session.get(ProposedChange, change_id) if change_id else None
-        return change.old_value if change is not None else None
-    return _NOTHING_QUEUED
+        if not values and "old" in payload:
+            values.append(payload["old"])
+        elif not values:  # written before M4: the proposal holds the old value
+            change = await session.get(ProposedChange, change_id) if change_id else None
+            values.append(change.old_value if change is not None else None)
+        values.append(payload["value"])
+    return values
 
 
 async def _apply_edit(

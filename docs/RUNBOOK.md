@@ -27,9 +27,9 @@ timeout); outbox events pending with `failures` going up.
 **What happens by itself:** each delivery backs off exponentially with jitter (2 s, 4 s, 8 s
 … capped at 10 minutes), so a recovering HubSpot isn't hit by everything at once. Only the
 oldest event of each deal is tried; the rest of that deal waits behind it. After 12 failed
-attempts (about 20 minutes on average, under 40 at most) an event goes dead. Inbound webhook jobs
-retry the same way, and HubSpot itself keeps retrying webhooks we failed to take for 24
-hours.
+attempts (about 20 minutes on average, under 40 at most) an event goes dead. Inbound webhook
+jobs try again every 30 seconds for as long as it takes, and HubSpot itself keeps retrying
+webhooks we failed to take for 24 hours.
 
 **What to do:** check status.hubspot.com. Nothing else while it's down. Once it's back:
 `uv run dealpilot outbox dead`, then `uv run dealpilot outbox replay --all-dead`.
@@ -80,6 +80,9 @@ deal waits):
    rotate) the access token.
 2. Put it in `.env` as `HUBSPOT_ACCESS_TOKEN` and restart the worker (and the API).
 3. `uv run dealpilot outbox replay --all-dead`.
+
+Edits people made in HubSpot meanwhile aren't lost: their jobs wait and are tried again
+every 5 minutes, so they come through on their own.
 
 **Client secret** (webhooks fail with 401; the API logs `hubspot webhook rejected: signature
 mismatch`): HubSpot retries for 24 hours, so nothing is lost if you act within a day.
