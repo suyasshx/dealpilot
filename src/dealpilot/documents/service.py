@@ -14,7 +14,7 @@ from typing import Literal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dealpilot.changes.service import lock_deal, write_field
+from dealpilot.changes.service import human_crm_edit_since, lock_deal, write_field
 from dealpilot.core.config import Settings
 from dealpilot.core.logging import correlation_id_var, new_correlation_id
 from dealpilot.db import audit
@@ -214,7 +214,10 @@ async def decide_document(
 
     if document.kind == "proposal":
         content = ProposalContent.model_validate(document.content)
-        if why := await _outdated(session, deal, content, today):
+        why = await _outdated(session, deal, content, today)
+        if await human_crm_edit_since(session, deal.id, "amount_cents", document.created_at):
+            why = "someone changed the amount in HubSpot"
+        if why:
             document.status = "superseded"
             _audit(session, document, actor_id, "document.outdated", reason=why, **event)
             return DocumentDecision("outdated", document)

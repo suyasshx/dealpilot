@@ -56,7 +56,7 @@ def _same(a: Json, b: Json) -> bool:
     return bool(a == b)
 
 
-async def _human_crm_edit_since(
+async def human_crm_edit_since(
     session: AsyncSession, deal_id: uuid.UUID, field: str, since: object
 ) -> bool:
     """Was this deal field edited by a person in the CRM after the conversation happened?
@@ -119,7 +119,7 @@ async def propose_from_extraction(
             auto_apply_enabled=settings.auto_apply_enabled,
             min_confidence=settings.auto_apply_min_confidence,
         )
-        conflict = await _human_crm_edit_since(session, deal.id, ch.field, interaction.occurred_at)
+        conflict = await human_crm_edit_since(session, deal.id, ch.field, interaction.occurred_at)
         change = ProposedChange(
             extraction_id=extraction.id,
             deal_id=deal.id,

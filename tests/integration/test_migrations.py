@@ -103,6 +103,15 @@ async def test_0004_can_be_rolled_back_with_documents(
         s.add(document)
         await s.flush()
         s.add(LlmCall(document_id=document.id, purpose="follow_up", model="m"))
+        amount = {"deal_id": str(deal_id), "field": "amount_cents", "old": None, "value": 1}
+        s.add(
+            OutboxEvent(
+                aggregate_key=f"deal:{deal_id}",
+                event_type="set_deal_property",
+                payload=amount,
+                correlation_id="c",
+            )
+        )
     try:
         await migrate(engine, command.downgrade, "0003")
     finally:
@@ -110,3 +119,5 @@ async def test_0004_can_be_rolled_back_with_documents(
     async with engine.begin() as conn:
         assert await conn.scalar(text("SELECT count(*) FROM documents")) == 0
         assert await conn.scalar(text("SELECT count(*) FROM llm_calls")) == 0
+        # The relay before M5 doesn't know the amount; it would block the deal.
+        assert await conn.scalar(text("SELECT status FROM outbox")) == "skipped"

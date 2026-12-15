@@ -14,7 +14,8 @@ from dealpilot.documents.content import MONTHS, WEEKDAYS
 
 _NUMBER = re.compile(r"\d+(?:[.,:/-]\d+)*")
 _DATE = re.compile(
-    rf"(?:\b(\d{{1,2}})\s+)?\b({'|'.join(MONTHS)})\b(?:\s+(\d{{1,2}})\b(?!\d))?(?:,?\s+(\d{{4}})\b)?"
+    rf"(?:\b(\d{{1,2}})\s+)?\b({'|'.join(MONTHS)})\b(?:\s+(\d{{1,2}})\b(?!\d))?(?:,?\s+(\d{{4}})\b)?",
+    re.I,
 )
 # Allowed only where the facts use the same words.
 _ONLY_IF_A_FACT: dict[str, re.Pattern[str]] = {
@@ -46,9 +47,9 @@ def _dates(text: str) -> dict[str, _Date]:
     for m in _DATE.finditer(text):
         before, month, after, year = m.groups()
         day = before or after
-        if month == "May" and not (day or year):
+        if month.lower() == "may" and not (day or year):
             continue  # "May I suggest" is not a date
-        out[m.group(0).strip()] = (day, month, year)
+        out[m.group(0).strip()] = (day, month.lower(), year)
     return out
 
 
@@ -71,9 +72,11 @@ def problems(subject: str, body: str, facts: Mapping[str, str]) -> list[str]:
     if _GREETING.search(body) or _SIGN_OFF.search(body):
         out.append("leave out the greeting and the sign-off")
 
-    numbers = set(_NUMBER.findall(text)) - set(_NUMBER.findall(known))
-    out += [f'the number "{n}" is not in the facts' for n in sorted(numbers)]
     real = _dates(known).values()
+    # Numbers are compared outside of dates: "30 June" doesn't make "30 licenses" a fact.
+    allowed = set(_NUMBER.findall(_DATE.sub(" ", known))) | {year for _, _, year in real}
+    numbers = set(_NUMBER.findall(_DATE.sub(" ", text))) - allowed
+    out += [f'the number "{n}" is not in the facts' for n in sorted(numbers)]
     out += [
         f'the date "{phrase}" is not in the facts'
         for phrase, said in _dates(text).items()
