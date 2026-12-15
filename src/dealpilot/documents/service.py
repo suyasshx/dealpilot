@@ -22,7 +22,7 @@ from dealpilot.db.models import Account, Deal, Document, Interaction, User
 from dealpilot.documents.content import EmailContent, Person, ProposalContent
 from dealpilot.documents.pdf import render_proposal, unprintable
 from dealpilot.pricing.calculator import PriceRequest, PricingError, calculate
-from dealpilot.pricing.price_list import load_price_list
+from dealpilot.pricing.price_list import PriceList, load_price_list
 from dealpilot.worker.kinds import NOTIFY_DOCUMENT, REFRESH_DOCUMENT
 from dealpilot.worker.queue import enqueue
 
@@ -41,11 +41,13 @@ class DocumentDecision:
     document: Document | None
 
 
-def customers_on(interaction: Interaction) -> list[Person]:
+def customers_on(interaction: Interaction, account: Account) -> list[Person]:
+    """The people on the call who work for the customer. A consultant or a partner who joined
+    gets nothing automatically."""
     return [
         Person(name=p.get("name") or "", email=p["email"])
         for p in interaction.participants
-        if not p.get("internal")
+        if account.domain and p["email"].lower().endswith(f"@{account.domain}")
     ]
 
 
@@ -77,46 +79,19 @@ async def draft_proposal(
 ) -> Document:
     """Price the deal as it is now and render the PDF. Replaces a proposal still open."""
     deal = await lock_deal(session, deal_id)
-    account = await session.get(Account, deal.account_id)
-    assert account is not None
-    seller = await seller_of(session, deal)
-    prices = load_price_list()
-    try:
-        quote = calculate(
-            PriceRequest.model_validate(
-                {
-                    "employees": account.employee_count,
-                    "frameworks": deal.frameworks,
-                    "years": years,
-                    "include_audit": include_audit,
-                    "discount_percent": discount_percent,
-                }
-            ),
-            prices,
-        )
-    except PricingError as exc:
-        raise DraftError(str(exc)) from exc
-
-    last_talk = await session.scalar(
-        select(Interaction)
-        .where(Interaction.deal_id == deal.id)
-        .order_by(Interaction.occurred_at.desc())
-        .limit(1)
-    )
-    customers = customers_on(last_talk) if last_talk is not None else []
     version = await next_version(session, deal.id, "proposal")
-    content = ProposalContent(
+    content = await _compose(
+        session,
+        deal,
+        prices=load_price_list(),
         reference=f"{deal.id.hex[:8].upper()}-{version}",
-        customer=account.name,
-        prepared_for=next((p for p in customers if p.name), None),
-        prepared_by=seller,
-        needed_by=deal.compelling_event_date,
         issued_on=today,
-        valid_until=today + timedelta(days=prices.proposal_valid_days),
-        quote=quote,
+        years=years,
+        include_audit=include_audit,
+        discount_percent=discount_percent,
     )
     reader = content.prepared_for.name if content.prepared_for else ""
-    if missing := unprintable(f"{content.customer}{seller.name}{reader}"):
+    if missing := unprintable(f"{content.customer}{content.prepared_by.name}{reader}"):
         raise DraftError(f"the PDF font has no letter for: {' '.join(missing)}")
 
     open_draft = await session.scalar(
@@ -140,9 +115,54 @@ async def draft_proposal(
     )
     session.add(document)
     await session.flush()
-    _audit(session, document, created_by, "document.drafted", total_cents=quote.total_cents)
+    _audit(session, document, created_by, "document.drafted", total_cents=content.quote.total_cents)
     await tell_slack(session, NOTIFY_DOCUMENT, document.id, settings)
     return document
+
+
+async def _compose(
+    session: AsyncSession,
+    deal: Deal,
+    *,
+    prices: PriceList,
+    reference: str,
+    issued_on: date,
+    years: int,
+    include_audit: bool,
+    discount_percent: int,
+) -> ProposalContent:
+    """What a proposal for this deal says, from the deal as it is now."""
+    account = await session.get(Account, deal.account_id, populate_existing=True)
+    assert account is not None
+    seller = await seller_of(session, deal)
+    request = {
+        "employees": account.employee_count,
+        "frameworks": deal.frameworks,
+        "years": years,
+        "include_audit": include_audit,
+        "discount_percent": discount_percent,
+    }
+    try:
+        quote = calculate(PriceRequest.model_validate(request), prices)
+    except PricingError as exc:
+        raise DraftError(str(exc)) from exc
+    last_talk = await session.scalar(
+        select(Interaction)
+        .where(Interaction.deal_id == deal.id)
+        .order_by(Interaction.occurred_at.desc())
+        .limit(1)
+    )
+    customers = customers_on(last_talk, account) if last_talk is not None else []
+    return ProposalContent(
+        reference=reference,
+        customer=account.name,
+        prepared_for=next((p for p in customers if p.name), None),
+        prepared_by=seller,
+        needed_by=deal.compelling_event_date,
+        issued_on=issued_on,
+        valid_until=issued_on + timedelta(days=prices.proposal_valid_days),
+        quote=quote,
+    )
 
 
 async def tell_slack(
@@ -226,16 +246,31 @@ async def decide_document(
 async def _outdated(
     session: AsyncSession, deal: Deal, content: ProposalContent, today: date
 ) -> str | None:
-    """Would this proposal come out differently today? Then nobody should approve it."""
-    asked = content.quote.request
+    """Would this proposal come out differently now? Then nobody should approve it. Prices are
+    compared on its own price list: a newer list doesn't cancel an open offer."""
     if today > content.valid_until:
         return "it is no longer valid"
-    if set(deal.frameworks) != set(asked.frameworks):
-        return "the deal's frameworks changed"
-    account = await session.get(Account, deal.account_id)
-    if account is None or account.employee_count != asked.employees:
-        return "the company size changed"
-    return None
+    asked = content.quote.request
+    try:
+        now = await _compose(
+            session,
+            deal,
+            prices=load_price_list(content.quote.price_list),
+            reference=content.reference,
+            issued_on=content.issued_on,
+            years=asked.years,
+            include_audit=asked.include_audit,
+            discount_percent=asked.discount_percent,
+        )
+    except DraftError as exc:
+        return str(exc)
+    # Who it is addressed to may change with the next call; that doesn't make it wrong.
+    changed = [
+        name
+        for name in ProposalContent.model_fields
+        if name != "prepared_for" and getattr(now, name) != getattr(content, name)
+    ]
+    return f"changed since: {', '.join(changed)}" if changed else None
 
 
 def _decided(document: Document, status: str, actor_id: str) -> None:
