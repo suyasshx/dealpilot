@@ -122,6 +122,8 @@ To check the endpoint without HubSpot: `uv run dealpilot hubspot simulate scenar
   (`document.drafted`, `context->>'model_problem'`) says why. The text is still correct.
 - **A proposal can't be drafted:** the message says what is missing, usually the company size
   (`accounts.employee_count`) or a framework on the deal.
+- **An email became `superseded`:** the customer has called again since. The newer call gets
+  its own email once its changes are decided.
 - **Approving does nothing:** more than 10% extra discount needs an admin
   (`SLACK_ADMIN_USER_IDS`). If the deal changed, the offer expired, or someone changed the
   amount in HubSpot, the proposal becomes `superseded`: draft a new one.

@@ -12,16 +12,25 @@ from collections.abc import Mapping
 from dealpilot.changes.fields import FRAMEWORK_LABELS
 from dealpilot.documents.content import MONTHS, WEEKDAYS
 
+
+def _names(full: tuple[str, ...], *more: str) -> str:
+    """For a pattern: every name with its short form, as in "June" and "Jun"."""
+    return "|".join([*full, *(name[:3] for name in full), *more])
+
+
 _NUMBER = re.compile(r"\d+(?:[.,:/-]\d+)*")
+_DAY = r"(\d{1,2})(?:st|nd|rd|th)?"
 _DATE = re.compile(
-    rf"(?:\b(\d{{1,2}})\s+)?\b({'|'.join(MONTHS)})\b(?:\s+(\d{{1,2}})\b(?!\d))?(?:,?\s+(\d{{4}})\b)?",
+    rf"(?:\b{_DAY}\s+(?:of\s+)?)?\b({_names(MONTHS, 'Sept')})\b\.?"
+    rf"(?:\s+{_DAY}\b)?(?:,?\s+(\d{{4}})\b)?",
     re.I,
 )
+_WEEKDAY = re.compile(rf"\b({_names(WEEKDAYS, 'Tues', 'Thurs')})s?\b", re.I)
 # Allowed only where the facts use the same words.
 _ONLY_IF_A_FACT: dict[str, re.Pattern[str]] = {
     "money": re.compile(
-        r"[€$£%]|\b(?:eur|euros?|prices?|pricing|costs?|budgets?|discounts?|percent|fees?)\b"
-        r"|(?<!feel )\bfree\b",
+        r"[€$£%]|\b(?:eur|euros?|usd|dollars?|gbp|pounds?|chf|francs?|thousands?|millions?"
+        r"|prices?|pricing|costs?|budgets?|discounts?|percent|fees?)\b|(?<!feel )\bfree\b",
         re.I,
     ),
     "a time": re.compile(
@@ -49,8 +58,13 @@ def _dates(text: str) -> dict[str, _Date]:
         day = before or after
         if month.lower() == "may" and not (day or year):
             continue  # "May I suggest" is not a date
-        out[m.group(0).strip()] = (day, month.lower(), year)
+        out[m.group(0).strip(" .\n")] = (day, month[:3].lower(), year)
     return out
+
+
+def weekdays_in(text: str) -> set[str]:
+    """The weekdays a text names, as "mon", "tue", ...: "Friday", "friday" and "Fri" are one."""
+    return {name[:3].lower() for name in _WEEKDAY.findall(text)}
 
 
 def _fits(said: _Date, known: _Date) -> bool:
@@ -83,9 +97,9 @@ def problems(subject: str, body: str, facts: Mapping[str, str]) -> list[str]:
         if not any(_fits(said, date) for date in real)
     ]
     out += [
-        f'the day "{w}" is not in the facts'
-        for w in WEEKDAYS
-        if re.search(rf"\b{w}\b", text) and not re.search(rf"\b{w}\b", known)
+        f'the day "{name}" is not in the facts'
+        for name in sorted(set(_WEEKDAY.findall(text)))
+        if not weekdays_in(name) <= weekdays_in(known)
     ]
     out += [
         f'"{label}" is not in the facts'

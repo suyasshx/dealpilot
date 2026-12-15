@@ -51,6 +51,12 @@ def test_an_address_with_an_accent_can_be_exported() -> None:
     assert "rené@brandt-spedition.example" in exported.decode("utf-8")
 
 
+def test_a_line_break_in_a_name_is_removed() -> None:
+    katrin = Person(name=" Katrin\r\nVogel ", email="k.vogel@brandt-spedition.example")
+    assert katrin.name == "Katrin Vogel"
+    to_eml(CONTENT.model_copy(update={"to": (katrin,)}))  # would raise ValueError
+
+
 def test_a_subject_cannot_add_recipients() -> None:
     sneaky = CONTENT.model_copy(update={"subject": "Hello\nBcc: everyone@example.com"})
     with pytest.raises(ValueError, match=r"linefeed|newline|carriage"):
@@ -87,6 +93,14 @@ def test_a_proposal_shows_its_price_and_who_may_approve_it() -> None:
     ],
 )
 def test_a_decided_document_has_no_buttons(status: str, expected: str) -> None:
+    email_blocks = document_blocks(
+        document(
+            "follow_up_email", CONTENT.model_dump(mode="json"), status=status, decided_by="U1"
+        ),
+        DEAL,
+    )
+    assert buttons(email_blocks) == []
+    assert expected in str(email_blocks)
     content = proposal().model_dump(mode="json")
     blocks = document_blocks(document("proposal", content, status=status, decided_by="U1"), DEAL)
     assert buttons(blocks) == []

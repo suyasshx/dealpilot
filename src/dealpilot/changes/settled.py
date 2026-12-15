@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import Exists, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.db.models import Extraction, ProposedChange
@@ -10,22 +10,24 @@ from dealpilot.worker.kinds import DRAFT_FOLLOW_UP
 from dealpilot.worker.queue import enqueue
 
 
+def undecided(call_id: uuid.UUID) -> Exists:
+    """Is a change from this call still waiting for a decision? The whole call counts, not one
+    extraction: a call can be extracted more than once."""
+    return exists().where(
+        ProposedChange.extraction_id == Extraction.id,
+        ProposedChange.status == "pending",
+        Extraction.interaction_id == call_id,
+    )
+
+
 async def draft_follow_up_if_settled(
     session: AsyncSession, extraction_id: uuid.UUID, *, correlation_id: str, max_attempts: int
 ) -> None:
     """Call this after deciding changes. When none from that call is left open, queue the
     follow-up email: only now is it clear which facts it may use. At most once per extraction."""
-    # The whole call, not this extraction alone: a call can be extracted more than once.
-    call = select(Extraction.interaction_id).where(Extraction.id == extraction_id)
-    still_open = await session.scalar(
-        select(ProposedChange.id)
-        .join(Extraction, Extraction.id == ProposedChange.extraction_id)
-        .where(
-            Extraction.interaction_id == call.scalar_subquery(), ProposedChange.status == "pending"
-        )
-        .limit(1)
-    )
-    if still_open is None:
+    extraction = await session.get(Extraction, extraction_id)
+    assert extraction is not None
+    if not await session.scalar(select(undecided(extraction.interaction_id))):
         await enqueue(
             session,
             kind=DRAFT_FOLLOW_UP,

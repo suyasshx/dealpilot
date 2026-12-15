@@ -20,7 +20,7 @@ from dealpilot.changes.fields import FRAMEWORK_LABELS
 from dealpilot.core.config import Settings
 from dealpilot.db.models import Deal
 from dealpilot.documents.content import WEEKDAYS, EmailContent, Person, day
-from dealpilot.documents.email_checks import problems
+from dealpilot.documents.email_checks import problems, weekdays_in
 
 CALL, NEED, WHY, BY, NEXT, WHEN = (
     "Call",
@@ -49,8 +49,8 @@ def shareable_facts(
     the one approved from this call, not one left over from an earlier call."""
     # "By Friday" with a date that is a Sunday: one of them is wrong, so leave out the date.
     # (A small model works out dates badly, and a next step's date can be applied unseen.)
-    named = [w for w in WEEKDAYS if w in (next_step or "")]
-    if next_step_date and named and WEEKDAYS[next_step_date.weekday()] not in named:
+    named = weekdays_in(next_step or "")
+    if next_step_date and named and not weekdays_in(WEEKDAYS[next_step_date.weekday()]) <= named:
         next_step_date = None
     facts = {
         CALL: day(call),

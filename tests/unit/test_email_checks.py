@@ -34,12 +34,17 @@ def test_a_draft_that_only_uses_the_facts_passes() -> None:
         ("The first month is free.", '"free" is money'),
         ("We meet on 11 December 2026.", 'the date "11 December 2026" is not in the facts'),
         ("We meet on 1 june 2027.", 'the date "1 june 2027" is not in the facts'),
+        ("We meet on 1 Jun 2027.", 'the date "1 Jun 2027" is not in the facts'),
+        ("We meet on the 1st of June.", 'the date "1st of June" is not in the facts'),
         ("That covers 30 people.", 'the number "30" is not in the facts'),
+        ("That is 27001 dollars.", '"dollars" is money'),
         ("The audit is in January.", 'the date "January" is not in the facts'),
         ("We meet on 1 June 2027.", 'the date "1 June 2027" is not in the facts'),
         ("We meet on June 1, 2027.", 'the date "June 1, 2027" is not in the facts'),
         ("It ends in June 2026.", 'the date "June 2026" is not in the facts'),
         ("Let's talk on Tuesday.", 'the day "Tuesday" is not in the facts'),
+        ("Let's talk by tuesday.", 'the day "tuesday" is not in the facts'),
+        ("Let's talk on Tue.", 'the day "Tue" is not in the facts'),
         ("You will have it tomorrow.", '"tomorrow" is a time'),
         ("We start within two weeks.", '"within two weeks" is a time'),
         ("We will also cover SOC 2.", '"SOC 2" is not in the facts'),
@@ -61,9 +66,16 @@ def test_a_word_is_fine_where_the_facts_use_it() -> None:
     assert problems(SUBJECT, body, facts) == []
 
 
-def test_a_less_exact_date_is_fine() -> None:
-    body = f"{BODY} So June 2027 is the goal, 30 June to be exact. The year 2027 is full."
-    assert problems(SUBJECT, body, FACTS) == []
+@pytest.mark.parametrize(
+    "same",
+    [
+        "So June 2027 is the goal, 30 June to be exact. The year 2027 is full.",
+        "That is the 30th of June, or June 30th, 2027.",
+        "You get it on friday, or Fri for short, well before Jun 2027.",
+    ],
+)
+def test_the_same_date_in_other_words_is_fine(same: str) -> None:
+    assert problems(SUBJECT, f"{BODY} {same}", FACTS) == []
 
 
 def test_feel_free_is_not_a_price() -> None:

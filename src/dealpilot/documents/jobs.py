@@ -8,9 +8,10 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.agents.ask import Answer
-from dealpilot.agents.llm import LlmClient, LlmPermanentError
+from dealpilot.agents.llm import LlmClient, LlmPermanentError, LlmResponse
 from dealpilot.changes.fields import FIELDS, Json
 from dealpilot.changes.service import lock_deal
+from dealpilot.changes.settled import undecided
 from dealpilot.db import audit
 from dealpilot.db.models import (
     Account,
@@ -26,6 +27,7 @@ from dealpilot.documents.follow_up import compose, plain_draft, shareable_facts,
 from dealpilot.documents.service import (
     DraftError,
     customers_on,
+    newer_call,
     next_version,
     seller_of,
     tell_slack,
@@ -36,30 +38,46 @@ from dealpilot.worker.types import Handler, JobContext, PermanentError
 log = logging.getLogger(__name__)
 
 
-async def _approved_values(session: AsyncSession, extraction_id: uuid.UUID) -> dict[str, Json]:
-    """What was approved from this call, as it was applied (a rep may have edited it)."""
+async def _approved_values(session: AsyncSession, call: Interaction) -> dict[str, Json]:
+    """What was approved from this call, as it was applied (a rep may have edited it). If it
+    was extracted more than once, the latest decision about a field counts."""
     rows = await session.execute(
         select(ProposedChange.field, Approval.final_value)
         .join(Approval, Approval.proposed_change_id == ProposedChange.id)
-        .where(ProposedChange.extraction_id == extraction_id, ProposedChange.status == "approved")
+        .join(Extraction, Extraction.id == ProposedChange.extraction_id)
+        .where(Extraction.interaction_id == call.id, ProposedChange.status == "approved")
+        .order_by(Approval.decided_at)
     )
     return {field: FIELDS[field].from_json(value) for field, value in rows}
 
 
 async def _needs_follow_up(session: AsyncSession, call: Interaction) -> bool:
-    """One per call, also if the call is extracted again (a rejected one may be replaced), and
-    only for the deal's latest call: nobody wants to hear about the one before it."""
+    """One per call, also if the call is extracted again (a rejected one may be replaced). Only
+    once all its changes are decided, and only for the deal's latest call."""
     already = exists().where(
         Document.extraction_id == Extraction.id,
         Extraction.interaction_id == call.id,
         Document.status.in_(("draft", "approved")),
     )
-    newer = exists().where(
-        Interaction.deal_id == call.deal_id,
-        Interaction.kind == "call",
-        Interaction.occurred_at > call.occurred_at,
-    )
-    return not await session.scalar(select(or_(already, newer)))
+    return not await session.scalar(select(or_(already, undecided(call.id), newer_call(call))))
+
+
+def _record_calls(session: AsyncSession, calls: list[LlmResponse], **owner: uuid.UUID) -> None:
+    for call in calls:
+        session.add(
+            LlmCall(
+                **owner,
+                purpose="follow_up",
+                model=call.model,
+                request_id=call.request_id,
+                input_tokens=call.usage.input_tokens,
+                output_tokens=call.usage.output_tokens,
+                cache_read_tokens=call.usage.cache_read_input_tokens,
+                cost_usd=call.cost_usd,
+                latency_ms=call.latency_ms,
+                stop_reason=call.stop_reason,
+            )
+        )
 
 
 def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
@@ -85,7 +103,7 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
             log.warning("no follow-up drafted", extra={"deal_id": str(deal.id), "why": str(exc)})
             return
 
-        approved = await _approved_values(session, extraction.id)
+        approved = await _approved_values(session, interaction)
         facts = shareable_facts(
             deal,
             interaction.occurred_at.date(),
@@ -106,7 +124,10 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
         # Only now lock the deal: a model can take minutes, and approvals must not wait for it.
         await lock_deal(session, deal.id)
         if not await _needs_follow_up(session, interaction):
-            return  # another job drafted it, or the customer called again, in the meantime
+            # Meanwhile another job drafted it, the customer called again, or the call was
+            # extracted again and has open changes. The draft is dropped, its cost is not.
+            _record_calls(session, answer.calls, extraction_id=extraction.id)
+            return
         document = Document(
             deal_id=deal.id,
             kind="follow_up_email",
@@ -119,21 +140,7 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
         )
         session.add(document)
         await session.flush()
-        for call in answer.calls:
-            session.add(
-                LlmCall(
-                    document_id=document.id,
-                    purpose="follow_up",
-                    model=call.model,
-                    request_id=call.request_id,
-                    input_tokens=call.usage.input_tokens,
-                    output_tokens=call.usage.output_tokens,
-                    cache_read_tokens=call.usage.cache_read_input_tokens,
-                    cost_usd=call.cost_usd,
-                    latency_ms=call.latency_ms,
-                    stop_reason=call.stop_reason,
-                )
-            )
+        _record_calls(session, answer.calls, document_id=document.id)
         audit.record(
             session,
             actor_type="llm" if answer.value else "system",
