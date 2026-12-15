@@ -491,11 +491,11 @@ async def test_an_approval_and_an_edit_at_the_same_moment_do_not_deadlock(
 async def test_an_approval_does_not_wait_for_hubspot(
     synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_crm: FakeCrm
 ) -> None:
-    champion = await proposal(sessionmaker, "champion")
+    other = await proposal(sessionmaker, "budget_min_eur")
 
     async def approved_in_slack() -> None:
         # HubSpot is slow to answer the worker. Slack gives up after 3 seconds.
-        click = slack_post(client, slack_click("approve", str(champion.id), OWNER))
+        click = slack_post(client, slack_click("approve", str(other.id), OWNER))
         assert (await asyncio.wait_for(click, timeout=3)).status_code == 200
 
     fake_crm.edit(synced, "dealpilot_budget_max_eur", "45000")
@@ -506,7 +506,7 @@ async def test_an_approval_does_not_wait_for_hubspot(
     await drain(worker)
 
     deal = await deal_now(sessionmaker)
-    assert (deal.champion, deal.budget_max_eur) == (champion.new_value, 45000)  # both count
+    assert (deal.budget_min_eur, deal.budget_max_eur) == (other.new_value, 45000)  # both count
 
 
 # --- changed, and changed back ----------------------------------------------------------
