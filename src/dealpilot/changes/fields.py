@@ -15,6 +15,8 @@ from dealpilot.db.models import DEAL_STAGES, FRAMEWORKS
 Kind = Literal["text", "date", "int", "set", "stage"]
 Json = Any  # a JSON-serializable value: str, int, list[str] or None
 
+FRAMEWORK_LABELS = {"iso27001": "ISO 27001", "soc2": "SOC 2", "tisax": "TISAX", "gdpr": "GDPR"}
+
 
 @dataclass(frozen=True)
 class FieldSpec:
