@@ -51,6 +51,14 @@ async def run_setup(client: HttpHubSpotClient) -> SetupReport:
             else:
                 report.ok.append(f"{object_type}.{name}")
     await _check_pipeline(client, report)
+    currency = await client.get_currency()
+    if currency == "EUR":
+        report.ok.append("currency EUR")
+    else:
+        report.problems.append(
+            f"the portal's currency is {currency}, but DealPilot's amounts are euros: HubSpot will "
+            f"show them as {currency}. Set the company currency to EUR in HubSpot's settings"
+        )
     return report
 
 

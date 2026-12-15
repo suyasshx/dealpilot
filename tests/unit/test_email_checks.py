@@ -32,7 +32,9 @@ def test_a_draft_that_only_uses_the_facts_passes() -> None:
         ("The subscription is 12000 a year.", 'the number "12000" is not in the facts'),
         ("We can offer you a discount.", '"discount" is money'),
         ("The first month is free.", '"free" is money'),
-        ("We meet on 11 December 2026.", 'the number "11" is not in the facts'),
+        ("We meet on 11 December 2026.", 'the date "11 December 2026" is not in the facts'),
+        ("We meet on 1 june 2027.", 'the date "1 june 2027" is not in the facts'),
+        ("That covers 30 people.", 'the number "30" is not in the facts'),
         ("The audit is in January.", 'the date "January" is not in the facts'),
         ("We meet on 1 June 2027.", 'the date "1 June 2027" is not in the facts'),
         ("We meet on June 1, 2027.", 'the date "June 1, 2027" is not in the facts'),
@@ -60,7 +62,8 @@ def test_a_word_is_fine_where_the_facts_use_it() -> None:
 
 
 def test_a_less_exact_date_is_fine() -> None:
-    assert problems(SUBJECT, f"{BODY} So June 2027 is the goal, 30 June to be exact.", FACTS) == []
+    body = f"{BODY} So June 2027 is the goal, 30 June to be exact. The year 2027 is full."
+    assert problems(SUBJECT, body, FACTS) == []
 
 
 def test_feel_free_is_not_a_price() -> None:

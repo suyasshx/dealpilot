@@ -355,7 +355,8 @@ explain afterwards where the number came from.
 - A new price list is a commit and a review. That's the point today. If sales should change
   prices themselves, the list moves to the database, with the same versions.
 - Prices are net and in euros only. Tax depends on the customer's country and status, and
-  belongs to invoicing.
+  belongs to invoicing. HubSpot shows an amount in the portal's currency, so the portal has
+  to use euros; `dealpilot hubspot setup` checks that.
 - The company size comes from the CRM and may be wrong. It's printed on the proposal, so the
   customer can object.
 
@@ -371,8 +372,10 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
 - **The model gets approved facts only.** The email is drafted once every change proposed
   from the call is decided. It gets a short list: the frameworks, why now, the deadline, the
   next step. Never the transcript, and never our own notes: budget, buyer, champion, rivals.
-- **It writes only the middle.** Code picks the recipients (the customers on the call),
-  greets them and signs.
+- **It writes only the middle.** Code picks the recipients (people at the customer's own
+  domain who were on the call), greets them and signs.
+- **One follow-up per call, and only for the latest.** After a newer call, an email about
+  the one before it would only confuse.
 - **Code checks the text.** Any number, date, weekday, deadline, price, framework, guarantee
   or link that isn't in the facts sends the draft back with the reason, like an evidence
   error in ADR-004. If no draft passes, code writes a plain email by the same rules, so there
@@ -387,8 +390,11 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
   What a customer received can always be shown exactly.
 - **A proposal takes the normal path to the CRM.** Approving it sets the deal's amount with
   the same function as every approved change: audit entry and outbox event in one
-  transaction. If the frameworks or the company size changed since it was drafted, or it
-  expired, it can't be approved any more.
+  transaction. If anything printed on it would be different now, or it
+  expired, it can't be approved any more. The same goes if someone changed the amount in
+  HubSpot since.
+- **Whoever can approve gets to see it.** A discount above the rep's limit is posted to an
+  admin, not to the rep.
 
 **Trade-offs.**
 - **The checks catch facts, not tone or every invention.** "Your team seemed excited" has no

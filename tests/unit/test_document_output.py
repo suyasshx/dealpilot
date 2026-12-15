@@ -45,6 +45,12 @@ def test_the_exported_email_opens_as_an_unsent_draft() -> None:
     assert message.get_content().replace("\r\n", "\n").strip() == CONTENT.body
 
 
+def test_an_address_with_an_accent_can_be_exported() -> None:
+    rene = Person(name="René", email="rené@brandt-spedition.example")
+    exported = to_eml(CONTENT.model_copy(update={"to": (rene,)}))
+    assert "rené@brandt-spedition.example" in exported.decode("utf-8")
+
+
 def test_a_subject_cannot_add_recipients() -> None:
     sneaky = CONTENT.model_copy(update={"subject": "Hello\nBcc: everyone@example.com"})
     with pytest.raises(ValueError, match=r"linefeed|newline|carriage"):

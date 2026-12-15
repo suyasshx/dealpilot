@@ -29,6 +29,7 @@ class Portal:
             for obj, names in STANDARD.items()
         }
         self.stages = list(STAGE_IDS.values())
+        self.currency = "EUR"
         self.writes: list[str] = []
 
     def mount(self, mock: respx.MockRouter) -> None:
@@ -40,6 +41,9 @@ class Portal:
             side_effect=self._create
         )
         mock.get(f"{API}/pipelines/2026-09/deals").mock(side_effect=self._pipelines)
+        mock.get("https://api.hubapi.com/account-info/2026-09/details").mock(
+            side_effect=lambda _: httpx.Response(200, json={"companyCurrency": self.currency})
+        )
 
     def _groups(self, request: httpx.Request) -> httpx.Response:
         obj, name = re.findall(r"/(deals|companies)/groups/?(\w*)$", str(request.url))[0]
@@ -113,10 +117,12 @@ async def test_what_setup_must_not_change_is_reported(portal: Portal) -> None:
     }
     del portal.props["deals"]["hs_next_step"]
     portal.stages.remove("contractsent")
+    portal.currency = "USD"
     report = await run(portal)
     problems = "\n".join(report.problems)
     assert "dealpilot_budget_max_eur: is string/text, DealPilot needs number/number" in problems
     assert "dealpilot_account_id: exists without unique values" in problems
     assert "deals.hs_next_step: standard property not found" in problems
     assert "lacks stage ids contractsent" in problems
+    assert "the portal's currency is USD, but DealPilot's amounts are euros" in problems
     assert "patch deals.dealpilot_budget_max_eur" not in portal.writes

@@ -4,7 +4,7 @@ import logging
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.agents.ask import Answer
@@ -46,6 +46,22 @@ async def _approved_values(session: AsyncSession, extraction_id: uuid.UUID) -> d
     return {field: FIELDS[field].from_json(value) for field, value in rows}
 
 
+async def _needs_follow_up(session: AsyncSession, call: Interaction) -> bool:
+    """One per call, also if the call is extracted again (a rejected one may be replaced), and
+    only for the deal's latest call: nobody wants to hear about the one before it."""
+    already = exists().where(
+        Document.extraction_id == Extraction.id,
+        Extraction.interaction_id == call.id,
+        Document.status.in_(("draft", "approved")),
+    )
+    newer = exists().where(
+        Interaction.deal_id == call.deal_id,
+        Interaction.kind == "call",
+        Interaction.occurred_at > call.occurred_at,
+    )
+    return not await session.scalar(select(or_(already, newer)))
+
+
 def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
     async def draft_follow_up(
         session: AsyncSession, payload: dict[str, Any], ctx: JobContext
@@ -56,22 +72,12 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
         interaction = await session.get(Interaction, extraction.interaction_id)
         if interaction is None or interaction.deal_id is None or interaction.kind != "call":
             return  # an email doesn't need a follow-up email
-        # One per call, also when the call is extracted again. A rejected one may be replaced.
-        already = await session.scalar(
-            select(Document.id)
-            .join(Extraction, Extraction.id == Document.extraction_id)
-            .where(
-                Extraction.interaction_id == interaction.id,
-                Document.status.in_(("draft", "approved")),
-            )
-            .limit(1)
-        )
         deal = await session.get(Deal, interaction.deal_id)
         assert deal is not None
         account = await session.get(Account, deal.account_id)
         assert account is not None
         customers = customers_on(interaction, account)
-        if already is not None or not customers:
+        if not customers or not await _needs_follow_up(session, interaction):
             return
         try:
             seller = await seller_of(session, deal)
@@ -99,6 +105,8 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
 
         # Only now lock the deal: a model can take minutes, and approvals must not wait for it.
         await lock_deal(session, deal.id)
+        if not await _needs_follow_up(session, interaction):
+            return  # another job drafted it, or the customer called again, in the meantime
         document = Document(
             deal_id=deal.id,
             kind="follow_up_email",

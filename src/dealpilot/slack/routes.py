@@ -54,7 +54,8 @@ MAX_BODY = 1_000_000
 NOT_ALLOWED = "Only the deal owner (or a DealPilot admin) can decide these CRM updates."
 NOT_DECIDED = {
     "needs_admin": "This discount is more than a rep can approve. Ask a DealPilot admin.",
-    "outdated": "The deal has changed since this proposal was drafted. Draft a new one.",
+    "outdated": "The deal has changed since this proposal was drafted, or the offer has expired. "
+    "Draft a new one.",
 }
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]

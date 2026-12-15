@@ -15,6 +15,7 @@ from sqlalchemy.orm import undefer
 from dealpilot.api.app import create_app
 from dealpilot.changes.settled import draft_follow_up_if_settled
 from dealpilot.core.config import Settings
+from dealpilot.db import audit
 from dealpilot.db.models import (
     Account,
     AuditLog,
@@ -32,6 +33,7 @@ from dealpilot.documents.service import DraftError, draft_proposal
 from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.slack.documents import APPROVE, BODY, EDIT, EDIT_CALLBACK, REJECT, SUBJECT
 from dealpilot.worker import queue as jobs
+from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.kinds import EXTRACT_INTERACTION
 from dealpilot.worker.runner import Worker
 from tests.fakes import BRANDT_INSIGHTS, FakeCrm, FakeLlm, FakeSlack
@@ -216,6 +218,58 @@ async def test_a_call_that_changes_nothing_still_gets_a_follow_up(
 
 
 @pytest.mark.usefixtures("called")
+async def test_only_the_latest_call_gets_a_follow_up(
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_llm: FakeLlm,
+    nothing_new: str,
+) -> None:
+    first = await one(sessionmaker, Extraction)
+    fake_llm.script(nothing_new)
+    later = {"call_id": "rec_second", "started_at": "2026-12-08T09:00:00+01:00"}
+    second_call = {**fixture_payload("brandt_discovery_call"), **later}
+    await post_payload(client, second_call, key="k2")
+    await drain(worker)
+    [email] = await documents(sessionmaker)
+    assert email.extraction_id != first.id
+
+    # Deciding the first call's changes now is fine, but nobody wants an email about it.
+    await slack_post(client, slack_click("approve_all", str(first.id), OWNER))
+    await drain(worker)
+    assert len(await documents(sessionmaker)) == 1
+
+
+@pytest.mark.usefixtures("called")
+async def test_two_jobs_for_one_call_leave_one_email(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_llm: FakeLlm
+) -> None:
+    complete = fake_llm.complete
+
+    async def slow_model(request: Any) -> Any:
+        # While our model is thinking, another worker finishes the same email.
+        if await documents(sessionmaker) == []:
+            extraction = await one(sessionmaker, Extraction)
+            deal = await one(sessionmaker, Deal)
+            async with sessionmaker() as s, s.begin():
+                s.add(
+                    Document(
+                        deal_id=deal.id,
+                        kind="follow_up_email",
+                        version=1,
+                        extraction_id=extraction.id,
+                        content={},
+                        created_by="dealpilot",
+                    )
+                )
+        return await complete(request)
+
+    fake_llm.complete = slow_model  # type: ignore[method-assign]
+    await settle(client, sessionmaker, worker)
+    assert len(await documents(sessionmaker)) == 1
+
+
+@pytest.mark.usefixtures("called")
 async def test_extracting_a_call_again_does_not_skip_its_open_changes(
     worker: Worker,
     sessionmaker: Sessions,
@@ -397,6 +451,42 @@ async def test_a_large_discount_needs_an_admin(
     await slack_post(admin, slack_click(APPROVE, str(proposal.id), ADMIN))
     [stored] = await documents(sessionmaker)
     assert (stored.status, stored.decided_by) == ("approved", ADMIN)
+
+
+@pytest.mark.usefixtures("sized")
+async def test_a_proposal_for_an_admin_is_sent_to_an_admin(
+    sessionmaker: Sessions, settings: Settings, fake_llm: FakeLlm, fake_slack: FakeSlack
+) -> None:
+    with_admin = settings.model_copy(update={"slack_admin_user_ids": [ADMIN]})
+    worker = Worker(sessionmaker, with_admin, build_handlers(fake_llm, fake_slack, None))
+    await draft(sessionmaker, with_admin, discount_percent=10)
+    await drain(worker)
+    await draft(sessionmaker, with_admin, discount_percent=11)
+    await drain(worker)
+    assert [p["channel"] for p in fake_slack.posts[-2:]] == [OWNER, ADMIN]
+
+
+@pytest.mark.usefixtures("sized")
+async def test_an_amount_changed_in_hubspot_since_the_draft_is_not_overwritten(
+    client: AsyncClient, sessionmaker: Sessions, settings: Settings
+) -> None:
+    proposal = await draft(sessionmaker, settings)
+    deal = await one(sessionmaker, Deal)
+    async with sessionmaker() as s, s.begin():  # what the webhook job records for such an edit
+        audit.record(
+            s,
+            actor_type="human_crm",
+            actor_id="userId:1",
+            action="crm.edit",
+            entity_type="deal",
+            entity_id=deal.id,
+            field="amount_cents",
+            new=10_000_00,
+            occurred_at=datetime.now(UTC) + timedelta(seconds=1),
+        )
+    await slack_post(client, slack_click(APPROVE, str(proposal.id), OWNER))
+    assert (await documents(sessionmaker))[0].status == "superseded"
+    assert (await one(sessionmaker, Deal)).amount_cents is None
 
 
 @pytest.mark.usefixtures("sized")

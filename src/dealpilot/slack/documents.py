@@ -135,6 +135,10 @@ def edit_modal(document: Document) -> dict[str, Any]:
     }
 
 
+def _needs_admin(document: Document) -> bool:
+    return ProposalContent.model_validate(document.content).quote.needs_admin
+
+
 def make_document_handlers(slack: SlackClient | None) -> tuple[Handler, Handler]:
     async def notify_document(
         session: AsyncSession, payload: dict[str, Any], ctx: JobContext
@@ -145,6 +149,9 @@ def make_document_handlers(slack: SlackClient | None) -> tuple[Handler, Handler]
         deal = await session.get(Deal, document.deal_id)
         assert deal is not None
         recipient = await recipient_for(session, deal, ctx.settings)
+        admins = ctx.settings.slack_admin_user_ids
+        if admins and document.kind == "proposal" and _needs_admin(document):
+            recipient = admins[0]  # the rep can't approve it, so it would be lost on them
         if slack is None or recipient is None:
             log.warning(
                 "document not sent to Slack (no bot token or no recipient); "
