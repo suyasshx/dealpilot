@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from datetime import date
 from typing import Any
 
 from sqlalchemy import exists, or_, select
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.agents.ask import Answer
 from dealpilot.agents.llm import LlmClient, LlmPermanentError, LlmResponse
-from dealpilot.changes.fields import FIELDS, Json
+from dealpilot.changes.fields import FIELDS
 from dealpilot.changes.service import lock_deal
 from dealpilot.changes.settled import undecided
 from dealpilot.db import audit
@@ -38,17 +39,27 @@ from dealpilot.worker.types import Handler, JobContext, PermanentError
 log = logging.getLogger(__name__)
 
 
-async def _approved_values(session: AsyncSession, call: Interaction) -> dict[str, Json]:
-    """What was approved from this call, as it was applied (a rep may have edited it). If it
-    was extracted more than once, the latest decision about a field counts."""
+async def _agreed_next_step(
+    session: AsyncSession, call: Interaction
+) -> tuple[str | None, date | None]:
+    """The next step approved from this call, as it was applied (a rep may have edited it), and
+    its date. If the call was extracted more than once, the latest of each counts, but not a
+    date that is older than the step: it belonged to the step before."""
     rows = await session.execute(
-        select(ProposedChange.field, Approval.final_value)
+        select(Extraction.version, ProposedChange.field, Approval.final_value)
+        .join(ProposedChange, ProposedChange.extraction_id == Extraction.id)
         .join(Approval, Approval.proposed_change_id == ProposedChange.id)
-        .join(Extraction, Extraction.id == ProposedChange.extraction_id)
-        .where(Extraction.interaction_id == call.id, ProposedChange.status == "approved")
-        .order_by(Approval.decided_at)
+        .where(
+            Extraction.interaction_id == call.id,
+            ProposedChange.status == "approved",
+            ProposedChange.field.in_(("next_step", "next_step_date")),
+        )
+        .order_by(Extraction.version)
     )
-    return {field: FIELDS[field].from_json(value) for field, value in rows}
+    latest = {field: (version, FIELDS[field].from_json(value)) for version, field, value in rows}
+    step_version, step = latest.get("next_step", (0, None))
+    date_version, when = latest.get("next_step_date", (0, None))
+    return step, when if date_version >= step_version else None
 
 
 async def _needs_follow_up(session: AsyncSession, call: Interaction) -> bool:
@@ -103,13 +114,8 @@ def make_draft_follow_up_handler(llm: LlmClient) -> Handler:
             log.warning("no follow-up drafted", extra={"deal_id": str(deal.id), "why": str(exc)})
             return
 
-        approved = await _approved_values(session, interaction)
-        facts = shareable_facts(
-            deal,
-            interaction.occurred_at.date(),
-            approved.get("next_step"),
-            approved.get("next_step_date"),
-        )
+        next_step, when = await _agreed_next_step(session, interaction)
+        facts = shareable_facts(deal, interaction.occurred_at.date(), next_step, when)
         try:
             answer = await write_draft(llm, ctx.settings, facts)
         except Exception as exc:
