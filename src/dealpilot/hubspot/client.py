@@ -320,7 +320,15 @@ class HttpHubSpotClient:
             )
             # Every caller in this process waits, not only the one that got the 429.
             self._paused_until = max(self._paused_until, self._clock() + retry_after)
-            log.warning("HubSpot rate limit", extra={"retry_after_s": retry_after, **kw})
+            log.warning(
+                "HubSpot rate limit",
+                extra={
+                    "retry_after_s": retry_after,
+                    "status": status,
+                    "category": category,
+                    "hubspot_correlation_id": kw["correlation_id"],
+                },
+            )
             return CrmRateLimited(message, retry_after=retry_after, **kw)
         if status == 423:
             return CrmTransientError(message, min_delay=2.0, **kw)

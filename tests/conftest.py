@@ -26,7 +26,7 @@ def make_settings(
         "internal_email_domains": ["complyco.example"],
         "job_backoff_base_seconds": 1.0,
         "job_max_attempts": 3,
-        "log_level": "WARNING",
+        "log_level": "INFO",
         "slack_signing_secret": SecretStr(SLACK_SECRET),
         "hubspot_client_secrets": [SecretStr(HUBSPOT_SECRET)],
         "hubspot_webhook_url": HUBSPOT_WEBHOOK_URL,

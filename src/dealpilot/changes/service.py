@@ -8,7 +8,7 @@ so the CRM sync (outbox, M4) can never miss an approved change or send an unappr
 
 import logging
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import Literal
 
@@ -161,7 +161,11 @@ async def propose_from_extraction(
             auto += result.outcome == "approved"
 
     summary = ProposalSummary(created, auto, created - auto - conflicts, conflicts)
-    log.info("changes proposed", extra={"extraction_id": str(extraction_id), **summary.__dict__})
+    # Nested, because logging refuses an extra called "created" (a LogRecord attribute).
+    log.info(
+        "changes proposed",
+        extra={"extraction_id": str(extraction_id), "changes": asdict(summary)},
+    )
     return summary
 
 
