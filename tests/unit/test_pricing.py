@@ -6,12 +6,12 @@ import pytest
 from pydantic import ValidationError
 
 from dealpilot.changes.fields import FRAMEWORK_LABELS
+from dealpilot.core.money import euros
 from dealpilot.pricing.calculator import (
     PriceRequest,
     PricingError,
     Quote,
     calculate,
-    euros,
     percent_of,
 )
 from dealpilot.pricing.price_list import CURRENT, load_price_list

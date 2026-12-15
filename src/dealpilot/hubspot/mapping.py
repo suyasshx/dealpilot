@@ -95,7 +95,7 @@ def _custom(
     return FieldMapping(name, prop, PropertyDef(prop, label, type_, field_type), separator)
 
 
-# Every field a proposal can change, and only those: they are what DealPilot writes after an
+# Every field in the registry, and only those: they are what DealPilot writes after an
 # approval and what it reads back from HubSpot webhooks.
 DEAL_FIELDS: dict[str, FieldMapping] = {
     m.field: m
@@ -126,6 +126,7 @@ DEAL_FIELDS: dict[str, FieldMapping] = {
         _custom("paper_process", "Paper process", "string", "textarea"),
         _custom("identified_pain", "Identified pain", "string", "textarea"),
         _custom("champion", "Champion", "string", "textarea"),
+        FieldMapping("amount_cents", "amount"),  # HubSpot holds it in euros: "26500.00"
     ]
 }
 FIELD_BY_PROPERTY: dict[str, str] = {m.property: m.field for m in DEAL_FIELDS.values()}
@@ -159,6 +160,8 @@ def to_hubspot(field: str, value: Json) -> str:
         return DEAL_FIELDS[field].separator.join(sorted(_item(v) for v in value))
     if kind == "int":
         return str(int(value))
+    if kind == "money":
+        return f"{value // 100}.{value % 100:02d}"
     return str(value)  # text, and dates already in ISO form
 
 
@@ -180,13 +183,14 @@ def from_hubspot(field: str, raw: str | None) -> Json:
         if spec.allowed and (unknown := set(items) - set(spec.allowed)):
             raise ValueError(f"unknown {field}: {', '.join(sorted(unknown))}")
         return items
-    if spec.kind == "int":
+    if spec.kind in ("int", "money"):
         try:
-            number = Decimal(raw.strip())
+            number = Decimal(raw.strip()) * (100 if spec.kind == "money" else 1)
         except InvalidOperation:
             raise ValueError(f"{field}: {raw!r} is not a number") from None
         if number != number.to_integral_value() or number < 0:
-            raise ValueError(f"{field}: {raw!r} is not a whole, non-negative number")
+            unit = "cents" if spec.kind == "money" else "euros"
+            raise ValueError(f"{field}: {raw!r} is not a whole, non-negative number of {unit}")
         return int(number)
     if spec.kind == "date":
         return _parse_date(raw.strip()).isoformat()
@@ -231,8 +235,6 @@ def deal_properties(deal: Deal, as_of: Mapping[str, Json] | None = None) -> dict
     (hubspot/sync.py), so those changes then apply on top, in order.
     """
     props = {DEAL_ID_PROPERTY: str(deal.id), "dealname": deal.name, "pipeline": PIPELINE}
-    if deal.amount_cents is not None:
-        props["amount"] = f"{Decimal(deal.amount_cents) / 100:.2f}"
     as_of = as_of or {}
     for name, mapping in DEAL_FIELDS.items():
         current = as_of[name] if name in as_of else FIELDS[name].to_json(getattr(deal, name))

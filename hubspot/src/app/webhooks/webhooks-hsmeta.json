@@ -88,6 +88,11 @@
           "subscriptionType": "deal.propertyChange",
           "propertyName": "dealpilot_champion",
           "active": true
+        },
+        {
+          "subscriptionType": "deal.propertyChange",
+          "propertyName": "amount",
+          "active": true
         }
       ],
       "hubEvents": []

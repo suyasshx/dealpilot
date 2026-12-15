@@ -45,11 +45,6 @@ class Quote(_Model):
     needs_admin: bool  # the extra discount is more than a rep can approve
 
 
-def euros(cents: int) -> str:
-    sign = "-" if cents < 0 else ""
-    return f"{sign}€{abs(cents) // 100:,}.{abs(cents) % 100:02d}"
-
-
 def percent_of(cents: int, percent: int) -> int:
     """Rounded half up to a whole cent."""
     return (cents * percent + 50) // 100
