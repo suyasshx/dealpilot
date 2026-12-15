@@ -53,9 +53,11 @@ router = APIRouter(prefix="/slack", tags=["slack"])
 MAX_BODY = 1_000_000
 NOT_ALLOWED = "Only the deal owner (or a DealPilot admin) can decide these CRM updates."
 NOT_DECIDED = {
-    "needs_admin": "This discount is more than a rep can approve. Ask a DealPilot admin.",
-    "outdated": "The deal has changed since this proposal was drafted, or the offer has expired. "
-    "Draft a new one.",
+    ("proposal", "needs_admin"): "This discount is more than a rep can approve. "
+    "Ask a DealPilot admin.",
+    ("proposal", "outdated"): "The deal has changed since this proposal was drafted, or the offer "
+    "has expired. Draft a new one.",
+    ("follow_up_email", "outdated"): "There has been a newer call. It gets its own follow-up.",
 }
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
@@ -307,8 +309,8 @@ async def _document_action(
     )
     log.info("document decision", extra={"document_id": action["value"], "outcome": result.outcome})
     await tell_slack(session, REFRESH_DOCUMENT, document.id, settings)
-    if result.outcome in NOT_DECIDED:
-        return _tell(slack, payload, NOT_DECIDED[result.outcome])
+    if why := NOT_DECIDED.get((document.kind, result.outcome)):
+        return _tell(slack, payload, why)
     return Response(status_code=200)
 
 
@@ -346,6 +348,8 @@ async def _document_edit(
     if result.outcome == "already_decided":
         return error(documents.SUBJECT, "This email was already decided.")
     await tell_slack(session, REFRESH_DOCUMENT, document.id, settings)
+    if why := NOT_DECIDED.get((document.kind, result.outcome)):
+        return error(documents.SUBJECT, why)
     return JSONResponse({"response_action": "clear"})
 
 

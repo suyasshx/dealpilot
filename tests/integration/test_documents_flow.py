@@ -4,6 +4,7 @@ import hashlib
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -25,6 +26,7 @@ from dealpilot.db.models import (
     Interaction,
     LlmCall,
     OutboxEvent,
+    ProposedChange,
     User,
 )
 from dealpilot.documents.content import EmailContent, ProposalContent
@@ -289,6 +291,77 @@ async def test_extracting_a_call_again_does_not_skip_its_open_changes(
         )
     await drain(worker)
     assert await documents(sessionmaker) == []  # six changes from the first look are undecided
+
+
+@pytest.mark.usefixtures("called")
+async def test_a_change_found_while_the_email_is_written_is_decided_first(
+    client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_llm: FakeLlm
+) -> None:
+    complete = fake_llm.complete
+    found: list[ProposedChange] = []
+
+    async def slow_model(request: Any) -> Any:
+        # While our model is thinking, the same call is extracted again and yields a new change.
+        if not found:
+            first = await one(sessionmaker, Extraction)
+            deal = await one(sessionmaker, Deal)
+            async with sessionmaker() as s, s.begin():
+                again = Extraction(
+                    interaction_id=first.interaction_id,
+                    version=2,
+                    status="succeeded",
+                    model="m",
+                    prompt_version="p",
+                    schema_version="s",
+                )
+                s.add(again)
+                await s.flush()
+                change = ProposedChange(
+                    extraction_id=again.id,
+                    deal_id=deal.id,
+                    field="champion",
+                    old_value=deal.champion,
+                    new_value="Markus Lenz",
+                    evidence_quote="Markus Lenz",
+                    confidence=Decimal("0.5"),
+                    risk="high",
+                )
+                s.add(change)
+                found.append(change)
+        return await complete(request)
+
+    fake_llm.complete = slow_model  # type: ignore[method-assign]
+    await settle(client, sessionmaker, worker)
+    assert await documents(sessionmaker) == []
+    unused = await one(sessionmaker, LlmCall, LlmCall.purpose == "follow_up")
+    assert (unused.document_id, unused.extraction_id is not None) == (None, True)  # still paid for
+
+    await slack_post(client, slack_click("reject", str(found[0].id), OWNER))
+    await drain(worker)
+    [email] = await documents(sessionmaker)
+    facts = EmailContent.model_validate(email.content).facts
+    assert facts["Agreed next step"] == "Send ISO 27001 proposal"  # approved the first time
+
+
+@pytest.mark.usefixtures("called")
+async def test_an_email_cannot_be_approved_after_a_newer_call(
+    client: AsyncClient,
+    worker: Worker,
+    sessionmaker: Sessions,
+    fake_llm: FakeLlm,
+    fake_slack: FakeSlack,
+    nothing_new: str,
+) -> None:
+    await settle(client, sessionmaker, worker)
+    [old] = await documents(sessionmaker)
+    fake_llm.script(nothing_new)
+    later = {"call_id": "rec_second", "started_at": "2026-12-08T09:00:00+01:00"}
+    second_call = {**fixture_payload("brandt_discovery_call"), **later}
+    await post_payload(client, second_call, key="k2")
+    await drain(worker)
+    await slack_post(client, slack_click(APPROVE, str(old.id), OWNER))
+    assert [d.status for d in await documents(sessionmaker)] == ["superseded", "draft"]
+    assert fake_slack.responses == ["There has been a newer call. It gets its own follow-up."]
 
 
 @pytest.mark.usefixtures("called")

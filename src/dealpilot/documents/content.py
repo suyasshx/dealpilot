@@ -3,7 +3,7 @@ the exported email are all rendered from it."""
 
 from datetime import date
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from dealpilot.pricing.calculator import Quote
 
@@ -28,6 +28,11 @@ class _Model(BaseModel):
 class Person(_Model):
     name: str
     email: str
+
+    @field_validator("name")
+    @classmethod
+    def _one_line(cls, name: str) -> str:
+        return " ".join(name.split())  # it goes into a mail header
 
 
 class ProposalContent(_Model):

@@ -66,6 +66,8 @@ def test_only_what_a_customer_may_see_becomes_a_fact() -> None:
     [
         ("Send the proposal by Friday", date(2026, 12, 4), True),  # a Friday
         ("Send the proposal by Friday", date(2026, 12, 6), False),  # a Sunday: one is wrong
+        ("send the proposal by friday", date(2026, 12, 6), False),
+        ("Send the proposal by Fri", date(2026, 12, 4), True),
         ("Send the proposal", date(2026, 12, 6), True),
     ],
 )

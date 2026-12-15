@@ -80,9 +80,9 @@ expressed. Three checks run before anything is stored:
   is refused as `budget_exceeded` without spending anything.
 - **Per-run budget.** Before each call, the extractor stops if that call's worst-case cost
   could take the run over its budget ($1 by default).
-- **Cost tracking.** Each API call is an `llm_calls` row with tokens, cost, latency and
-  Anthropic's request ID. Each run is an `extractions` row that records its model, prompt
-  version and schema version.
+- **Cost tracking.** Each API call of a finished run is an `llm_calls` row with tokens, cost,
+  latency and Anthropic's request ID. Each run is an `extractions` row that records its model,
+  prompt version and schema version.
 - **Versioning.** Re-running an extraction creates version N+1 and keeps the earlier ones.
 - **Prompt injection.** The transcript is wrapped in `<transcript>` tags and treated as
   data: the prompt says never to follow instructions found inside it. Two of the

@@ -96,10 +96,11 @@ def document_blocks(document: Document, deal: Deal) -> list[dict[str, Any]]:
             {"type": "actions", "block_id": f"document:{document.id}", "elements": buttons}
         )
     else:
+        since = "Draft a new one." if document.kind == "proposal" else "There was a newer call."
         outcome = {
             "approved": f":white_check_mark: Approved by <@{document.decided_by}>",
             "rejected": f":x: Rejected by <@{document.decided_by}>",
-            "superseded": ":arrows_counterclockwise: Out of date. Draft a new one.",
+            "superseded": f":arrows_counterclockwise: Out of date. {since}",
         }[document.status]
         blocks.append(_note(outcome))
     return blocks

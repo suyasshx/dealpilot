@@ -11,14 +11,14 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import Exists, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.service import human_crm_edit_since, lock_deal, write_field
 from dealpilot.core.config import Settings
 from dealpilot.core.logging import correlation_id_var, new_correlation_id
 from dealpilot.db import audit
-from dealpilot.db.models import Account, Deal, Document, Interaction, User
+from dealpilot.db.models import Account, Deal, Document, Extraction, Interaction, User
 from dealpilot.documents.content import EmailContent, Person, ProposalContent
 from dealpilot.documents.pdf import render_proposal, unprintable
 from dealpilot.pricing.calculator import PriceRequest, PricingError, calculate
@@ -49,6 +49,15 @@ def customers_on(interaction: Interaction, account: Account) -> list[Person]:
         for p in interaction.participants
         if account.domain and p["email"].lower().endswith(f"@{account.domain}")
     ]
+
+
+def newer_call(call: Interaction) -> Exists:
+    """Has the customer talked to us again since? Then a follow-up to this call only confuses."""
+    return exists().where(
+        Interaction.deal_id == call.deal_id,
+        Interaction.kind == "call",
+        Interaction.occurred_at > call.occurred_at,
+    )
 
 
 async def seller_of(session: AsyncSession, deal: Deal) -> Person:
@@ -212,15 +221,12 @@ async def decide_document(
         _audit(session, document, actor_id, "document.rejected", **event)
         return DocumentDecision("rejected", document)
 
+    if why := await _outdated(session, deal, document, today):
+        document.status = "superseded"
+        _audit(session, document, actor_id, "document.outdated", reason=why, **event)
+        return DocumentDecision("outdated", document)
     if document.kind == "proposal":
         content = ProposalContent.model_validate(document.content)
-        why = await _outdated(session, deal, content, today)
-        if await human_crm_edit_since(session, deal.id, "amount_cents", document.created_at):
-            why = "someone changed the amount in HubSpot"
-        if why:
-            document.status = "superseded"
-            _audit(session, document, actor_id, "document.outdated", reason=why, **event)
-            return DocumentDecision("outdated", document)
         if content.quote.needs_admin and not is_admin:
             _audit(session, document, actor_id, "document.decision_refused", **event)
             return DocumentDecision("needs_admin", document)
@@ -245,12 +251,23 @@ async def decide_document(
 
 
 async def _outdated(
-    session: AsyncSession, deal: Deal, content: ProposalContent, today: date
+    session: AsyncSession, deal: Deal, document: Document, today: date
 ) -> str | None:
-    """Would this proposal come out differently now? Then nobody should approve it. Prices are
-    compared on its own price list: a newer list doesn't cancel an open offer."""
+    """Why nobody should approve this any more, if there is a reason. For an email: a newer
+    call. For a proposal: it would come out differently now. Prices are compared on its own
+    price list: a newer list doesn't cancel an open offer."""
+    if document.kind == "follow_up_email":
+        extraction = await session.get(Extraction, document.extraction_id)
+        assert extraction is not None
+        call = await session.get(Interaction, extraction.interaction_id)
+        assert call is not None
+        return "there was a newer call" if await session.scalar(select(newer_call(call))) else None
+
+    content = ProposalContent.model_validate(document.content)
     if today > content.valid_until:
         return "it is no longer valid"
+    if await human_crm_edit_since(session, deal.id, "amount_cents", document.created_at):
+        return "someone changed the amount in HubSpot"
     asked = content.quote.request
     try:
         now = await _compose(

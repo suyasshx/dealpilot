@@ -75,7 +75,8 @@ worse than a gap.
 - **Structured output via `create()`.** The SDK's `parse()` raises on a Pydantic failure
   and the response's token usage is lost, even though the call was paid for. So we call
   `create()` with a JSON schema and validate the text ourselves, and every paid attempt
-  lands in `llm_calls`.
+  lands in `llm_calls`. One exception: if the API fails between two attempts, the job starts
+  the run again, and what the first attempt cost is only in the log (`llm attempt`).
 - **No chunking.** The model's context is far larger than a sales call (about 15k tokens
   per hour). Chunking adds merge logic and splits evidence across chunks. Instead we count
   tokens and refuse outliers (`budget_exceeded`).
@@ -356,7 +357,8 @@ explain afterwards where the number came from.
   prices themselves, the list moves to the database, with the same versions.
 - Prices are net and in euros only. Tax depends on the customer's country and status, and
   belongs to invoicing. HubSpot shows an amount in the portal's currency, so the portal has
-  to use euros; `dealpilot hubspot setup` checks that.
+  to use euros; `dealpilot hubspot setup` checks that. A single deal switched to another
+  currency is not supported.
 - The company size comes from the CRM and may be wrong. It's printed on the proposal, so the
   customer can object.
 
@@ -375,7 +377,8 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
 - **It writes only the middle.** Code picks the recipients (people at the customer's own
   domain who were on the call), greets them and signs.
 - **One follow-up per call, and only for the latest.** After a newer call, an email about
-  the one before it would only confuse.
+  the one before it would only confuse. So none is drafted, and one still open can't be
+  approved any more.
 - **Code checks the text.** Any number, date, weekday, deadline, price, framework, guarantee
   or link that isn't in the facts sends the draft back with the reason, like an evidence
   error in ADR-004. If no draft passes, code writes a plain email by the same rules, so there
@@ -390,9 +393,8 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
   What a customer received can always be shown exactly.
 - **A proposal takes the normal path to the CRM.** Approving it sets the deal's amount with
   the same function as every approved change: audit entry and outbox event in one
-  transaction. If anything printed on it would be different now, or it
-  expired, it can't be approved any more. The same goes if someone changed the amount in
-  HubSpot since.
+  transaction. It can't be approved any more if it expired, if anything printed on it would
+  be different now, or if someone has changed the amount in HubSpot since.
 - **Whoever can approve gets to see it.** A discount above the rep's limit is posted to an
   admin, not to the rep.
 
