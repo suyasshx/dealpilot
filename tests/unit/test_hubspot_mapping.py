@@ -60,7 +60,9 @@ def test_stages_map_by_position_so_forward_means_the_same() -> None:
 
 def test_a_semicolon_inside_a_competitor_name_does_not_split_it() -> None:
     written = to_hubspot("competitors", ["Acme; Inc", "Vanta"])
-    assert from_hubspot("competitors", written) == ["Acme, Inc", "Vanta"]
+    back = from_hubspot("competitors", written)
+    assert back == ["Acme, Inc", "Vanta"]
+    assert same("competitors", back, ["Acme; Inc", "Vanta"])  # our own write, not an edit
 
 
 @pytest.mark.parametrize(

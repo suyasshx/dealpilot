@@ -144,6 +144,12 @@ STANDARD_DEAL_PROPERTIES = ("dealname", "pipeline", "dealstage", "amount", "hs_n
 STANDARD_COMPANY_PROPERTIES = ("name", "domain", "country", "numberofemployees")
 
 
+def _item(value: Json) -> str:
+    """One element of a set as HubSpot holds it. A ";" inside a name would split it in two on
+    the way back."""
+    return str(value).replace(";", ",").strip()
+
+
 def to_hubspot(field: str, value: Json) -> str:
     """A field's JSON value as the string HubSpot stores. "" clears the property."""
     kind = FIELDS[field].kind
@@ -152,9 +158,7 @@ def to_hubspot(field: str, value: Json) -> str:
     if kind == "stage":
         return STAGE_IDS[value]
     if kind == "set":
-        separator = DEAL_FIELDS[field].separator
-        # A ";" inside a name would split it in two on the way back.
-        return separator.join(sorted(str(v).replace(";", ",").strip() for v in value))
+        return DEAL_FIELDS[field].separator.join(sorted(_item(v) for v in value))
     if kind == "int":
         return str(int(value))
     return str(value)  # text, and dates already in ISO form
@@ -212,10 +216,10 @@ def _parse_date(raw: str) -> date:
 
 def same(field: str, a: Json, b: Json) -> bool:
     """Equal as far as sync is concerned: text ignores whitespace differences, an empty set
-    equals None."""
+    equals None, and a name in a set equals the form HubSpot holds it in."""
     kind = FIELDS[field].kind
     if kind == "set":
-        return sorted(a or []) == sorted(b or [])
+        return {_item(v) for v in a or []} == {_item(v) for v in b or []}
     if isinstance(a, str) and isinstance(b, str):
         return " ".join(a.split()) == " ".join(b.split())
     return bool(a == b)
