@@ -164,4 +164,5 @@ budget. It is safe to run at any time, as often as you like:
 
 Replay only after fixing the cause; otherwise the events go dead again (and cost requests).
 To give up on an event instead: `uv run dealpilot outbox skip <id> --reason "..."`; the
-reason goes in the audit log, and the deal's later events go ahead.
+reason goes in the audit log, and the deal's later events go ahead. The change itself stays
+approved: if the deal isn't in HubSpot yet, it is created with the skipped value.
