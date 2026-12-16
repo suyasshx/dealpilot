@@ -443,9 +443,10 @@ because the same model answers the same call differently each time.
 - **The raw answers are kept.** `dealpilot eval run` saves what the model wrote, before the quote
   check, in `data/evals/`. Asking the local model takes two hours per round, scoring a second. So
   a change to the quote check or the policy can be tried without asking again.
-- **It runs the real code:** the extractor, the quote check and the auto-apply policy. A test
-  compares the saved table with a fresh one, so whoever changes a rule or a label sees in the
-  same commit what it does to the numbers.
+- **It runs the real code:** the extractor, the quote check and the auto-apply policy. The one
+  difference: if a model declines, no other model answers for it, because this one is measured.
+  A test compares the saved table with a fresh one, so whoever changes a rule or a label sees in
+  the same commit what it does to the numbers.
 - **Code decides what counts as found.** A model as judge costs money, judges differently each
   time, and here Claude would be judging Claude. The rule depends on the kind of fact:
   - *One right answer:* the same framework, amount, date, person or company.
