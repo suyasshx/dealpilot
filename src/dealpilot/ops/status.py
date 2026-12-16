@@ -74,7 +74,9 @@ class Status:
     dead_jobs: int = 0
     dead_events: int = 0
     held_back: int = 0  # events that wait behind a dead one
-    crm_conflicts: int = 0  # approved, but not written: someone had changed it in HubSpot
+    # Approved in these days, but not written: someone had changed it in HubSpot. By the day of
+    # the approval, because the outbox doesn't keep when an event became a conflict.
+    crm_conflicts: int = 0
     models: list[ModelUse] = field(default_factory=list)
     extractions: dict[str, ExtractionQuality] = field(default_factory=dict)  # by model + prompt
     decisions: dict[str, Counter[str]] = field(default_factory=dict)  # field -> outcome -> count

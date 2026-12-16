@@ -83,15 +83,15 @@ def render(s: Status) -> str:
     rows = [*sorted(s.decisions.items()), ("total", total)] if s.decisions else []
     lines += _table(
         "<" + ">" * len(OUTCOMES),
-        ["proposals", *OUTCOMES.values()],
+        ["proposals made", *OUTCOMES.values()],
         [[name, *(str(counts[o]) for o in OUTCOMES)] for name, counts in rows],
     )
     if decided := total["approve"] + total["edit"] + total["reject"]:
         rejected = _share(total["reject"], decided)
         lines.append(f"People rejected {rejected} of the {decided} proposals they decided.")
     lines.append(
-        f"Approved changes not written, because someone had changed the field in HubSpot: "
-        f"{s.crm_conflicts}"
+        f"Approved in these {s.days} days, but not written, because someone had changed the "
+        f"field in HubSpot: {s.crm_conflicts}"
     )
     return "\n".join(lines)
 
