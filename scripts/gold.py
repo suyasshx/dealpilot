@@ -161,7 +161,10 @@ def review(name: str | None) -> None:
     if not sys.stdin.isatty():
         print("Not confirmed: only a person at a terminal can do that.")
         return
-    typed = input("All right? Type your name to confirm, or press Enter to leave it open: ")
+    try:
+        typed = input("All right? Type your name to confirm, or press Enter to leave it open: ")
+    except EOFError:  # Windows takes an empty input (NUL) for a terminal
+        typed = ""
     # Without what nobody can see: PowerShell may add a byte order mark to an empty line.
     person = "".join(c for c in typed if c.isprintable()).strip()
     if any(c.isalpha() for c in person):
