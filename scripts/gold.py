@@ -4,6 +4,9 @@
         Write an empty annotation (every field null / []) to data/synthetic/gold/.
     uv run python scripts/gold.py check
         Validate every gold file: schema-valid, and every quote found verbatim in its source.
+    uv run python scripts/gold.py review [brandt-spedition-call1]
+        Show a call with each label below the words it quotes, and ask a person to confirm
+        them. Without a name: the next call nobody has checked yet.
 
 Annotate by reading the transcript, not by correcting model output: a gold set seeded from
 the model inherits its mistakes and makes it look better than it is.
@@ -12,6 +15,8 @@ the model inherits its mistakes and makes it look better than it is.
 import argparse
 import json
 import sys
+from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,11 +24,13 @@ from pydantic import ValidationError
 
 from dealpilot.agents.evidence import verify_evidence
 from dealpilot.agents.schema import SCHEMA_VERSION, DealInsights
+from dealpilot.evals.scoring import Turns
 from dealpilot.ingestion.processing import parse_raw_event
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD_DIR = ROOT / "data" / "synthetic" / "gold"
 SOURCES = {"call.completed": "call_recorder", "email.message": "email"}
+UNCHECKED = "(not human-reviewed)"  # part of "annotator" until a person confirms the labels
 
 EMPTY: dict[str, Any] = {
     "pain_points": [],
@@ -93,6 +100,58 @@ def check() -> int:
     return 1 if failed else 0
 
 
+def labels(insights: dict[str, Any]) -> Iterator[tuple[str, str, str | None]]:
+    """(field, what the label says, its quote). Empty fields too: a missing label is a claim."""
+    for field, node in insights.items():
+        items = node.items() if field == "meddpicc" else [(field, n) for n in _as_list(node)]
+        for name, cited in items:
+            if cited is None:
+                yield name, "nothing", None
+                continue
+            value = cited["value"]
+            if isinstance(value, dict):
+                value = ", ".join(f"{k}: {v}" for k, v in value.items() if v is not None)
+            yield name, value, cited["quote"]
+
+
+def _as_list(node: Any) -> list[Any]:
+    return node or [None] if isinstance(node, list) else [node]
+
+
+def review(name: str | None) -> None:
+    files = sorted(GOLD_DIR.glob("*.json"))
+    todo = [f for f in files if UNCHECKED in f.read_text(encoding="utf-8")]
+    if name is None and not todo:
+        print(f"a person has checked all {len(files)} calls")
+        return
+    path = GOLD_DIR / f"{name}.json" if name else todo[0]
+    text = path.read_text(encoding="utf-8")
+    doc = json.loads(text)
+    content = transcript_text(ROOT / doc["source"])
+    turns = Turns(content)
+    said = list(labels(doc["insights"]))
+
+    print(f"{path.stem} ({len(todo)} of {len(files)} calls not checked yet)\n{doc['notes']}")
+    if "week_only" in doc:
+        print(f"Only the week was said, so any day of it is right: {', '.join(doc['week_only'])}")
+    for number, line in enumerate(content.split("\n")):
+        print(f"\n{line}")
+        for field, value, quote in said:
+            if quote is not None and number in turns.of(quote):
+                print(f'    > {field}: {value}\n      "{quote}"')
+    empty = [field for field, _, quote in said if quote is None]
+    print(f"\nThe labels say this is not in the call: {', '.join(empty) or '-'}\n")
+    if UNCHECKED not in text:
+        print(f"already checked: {doc['annotator']}")
+        return
+    print(f"Something wrong or missing? Change {path.relative_to(ROOT)} and run this again.")
+    person = input("All right? Type your name to confirm, or press Enter to leave it open: ")
+    if person.strip():
+        checked = f"(checked by {person.strip()}, {datetime.now(UTC):%Y-%m-%d})"
+        path.write_text(text.replace(UNCHECKED, checked, 1), encoding="utf-8", newline="\n")
+        print(f"saved: {checked}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter
@@ -100,11 +159,14 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("new").add_argument("source", type=Path)
     sub.add_parser("check")
+    sub.add_parser("review").add_argument("call", nargs="?", help="file name without .json")
     args = parser.parse_args()
     if args.command == "new":
         print(f"created {new(args.source)}")
-        return
-    sys.exit(check())
+    elif args.command == "review":
+        review(args.call)
+    else:
+        sys.exit(check())
 
 
 if __name__ == "__main__":
