@@ -155,6 +155,7 @@ def review(name: str | None) -> None:
         checked = f"(checked by {person}, {datetime.now(UTC):%Y-%m-%d})"
         path.write_text(text.replace(UNCHECKED, checked, 1), encoding="utf-8", newline="\n")
         print(f"saved: {checked}")
+        print("The results count checked calls: uv run dealpilot eval report --save")
 
 
 def main() -> None:
