@@ -1,0 +1,32 @@
+# ComplyCo's price list, December 2026. The company and the prices are fictional.
+# Whole euros, net of VAT. Never edit a list that a proposal has used: a price change is a
+# new file, so every stored proposal names the exact prices it was made from.
+version = "2026-12"
+proposal_valid_days = 30
+
+# One block per company size. yearly: subscription per framework. onboarding: once.
+# audit: the external certification audit, once per framework (GDPR has no certificate).
+[[sizes]]
+max_employees = 100
+onboarding = 4000
+yearly = { iso27001 = 7500, soc2 = 8500, tisax = 6500, gdpr = 3000 }
+audit = { iso27001 = 6000, soc2 = 9500, tisax = 6500 }
+
+[[sizes]]
+max_employees = 250
+onboarding = 6000
+yearly = { iso27001 = 12000, soc2 = 13500, tisax = 10500, gdpr = 4800 }
+audit = { iso27001 = 8500, soc2 = 14000, tisax = 9000 }
+
+[[sizes]]
+max_employees = 1000
+onboarding = 12000
+yearly = { iso27001 = 24000, soc2 = 27000, tisax = 21000, gdpr = 9600 }
+audit = { iso27001 = 14000, soc2 = 22000, tisax = 15000 }
+
+# Percent off the yearly subscription. Applied one after the other, each on what is left.
+[discounts]
+by_framework_count = { 2 = 10, 3 = 15, 4 = 20 }
+by_years = { 1 = 0, 2 = 5, 3 = 10 }
+rep_max = 10    # a rep can approve up to this much extra discount
+admin_max = 25  # an admin up to this much; nobody more

@@ -74,6 +74,12 @@ class Settings(BaseSettings):
     # Server-side fallback model on a refusal, where the model offers one (Haiku 5.5 doesn't).
     extraction_refusal_fallback: bool = True
 
+    # Follow-up emails (M5). The same model and provider as extraction; far less text.
+    follow_up_prompt_version: str = "follow_up.v1"
+    follow_up_max_output_tokens: int = 2_000
+    follow_up_max_attempts: int = 3
+    follow_up_budget_usd: Decimal = Decimal("0.20")  # hard cap per email
+
     # Change proposals (M3). Low-risk changes (filling an empty field, adding to a set) at or
     # above this confidence are applied without asking; everything else goes to a human.
     auto_apply_enabled: bool = True
