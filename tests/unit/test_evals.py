@@ -321,15 +321,15 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
     run = evaluate([a, b], answers, min_confidence=0.85)
     assert run is not None
     text = render([a, replace(b, checked=True)], [run])
-    assert "Rounds per model: m 2." in text
+    assert "Rounds: 2 with m extract.v2." in text
     assert "A person has checked 1 of 2 calls." in text
     assert "| Frameworks | 2 | 75% (50-100) | 0 (0-0) |" in text
     assert "| - without a valid answer in the end | 1 |" in text
     assert "| Time per call (median) | 1 min 30 s |" in text
     assert "| Cost per call (average) | $0.0020 |" in text
     details = explain([a, b], run, "b")
-    assert "m, round 1\n  found:\n    framework: iso27001" in details
-    assert "m, round 2\n  missed:" in details
+    assert "m extract.v2, round 1\n  found:\n    framework: iso27001" in details
+    assert "m extract.v2, round 2\n  missed:" in details
 
     assert evaluate([a, b], answers[:1], min_confidence=0.85) is None
     assert render([a, b], []) == "No model has answered every call yet."
