@@ -1,9 +1,9 @@
 """Ask a model about every labelled call and keep its raw answers.
 
-One JSON line per answer, in one file per model (with its thinking setting) and prompt
-version. The text is kept as the model wrote it, before the quote check, so the scoring (and the
-check itself) can change without asking the model again. A local model needs minutes per call, so
-a run can be stopped at any time: the next one asks only for what is missing.
+One JSON line per answer, in one file per model (with its settings) and prompt version. The
+text is kept as the model wrote it, before the quote check, so the scoring (and the check itself)
+can change without asking the model again. A local model needs minutes per call, so a run can be
+stopped at any time: the next one asks only for what is missing.
 """
 
 import re
@@ -65,13 +65,23 @@ class SavedAnswer(BaseModel):
     attempts: list[Attempt]
 
 
+# The settings that can change an answer, or decide whether there is one.
+ASKED_WITH = {
+    "ollama": ("ollama_think", "ollama_num_ctx", "ollama_reserved_output_tokens"),
+    "anthropic": ("extraction_effort", "extraction_budget_usd"),
+}
+LIMITS = ("extraction_max_attempts", "extraction_max_input_tokens", "extraction_max_output_tokens")
+
+
 def model_name(settings: Settings) -> str:
-    """The model, and how hard it may think. With another setting it gives other answers, so that
-    is measured apart: in its own file, and in its own column of the table."""
-    if settings.llm_provider == "anthropic":
-        return f"{settings.llm_model} effort={settings.extraction_effort}"
-    thinks = settings.ollama_think  # None: the model decides
-    return settings.llm_model if thinks is False else f"{settings.llm_model} think={thinks}"
+    """The model, and each of its settings that isn't our default. With another setting it is
+    measured apart: in its own file, and in its own column of the table."""
+    name = settings.llm_model
+    for setting in (*ASKED_WITH[settings.llm_provider], *LIMITS):
+        value = getattr(settings, setting)
+        if value != Settings.model_fields[setting].default:
+            name += f" {setting}={value}"
+    return name
 
 
 def answers_file(directory: Path, settings: Settings) -> Path:
@@ -99,7 +109,6 @@ class Capped:
     def __init__(self, llm: LlmClient, max_usd: Decimal) -> None:
         self._llm = llm
         self._max_usd = max_usd
-        self._worst = Decimal(0)  # of the next request: the extractor asks before each one
         self.spent = Decimal(0)
 
     @property
@@ -110,15 +119,16 @@ class Capped:
         return await self._llm.count_input_tokens(request)
 
     def worst_case_cost_usd(self, request: LlmRequest, input_tokens: int) -> Decimal:
-        self._worst = self._llm.worst_case_cost_usd(request, input_tokens)
-        if self.spent + self._worst > self._max_usd:
-            raise LimitReached(f"the next request could cost up to ${self._worst}")
-        return self._worst
+        return self._llm.worst_case_cost_usd(request, input_tokens)
 
     async def complete(self, request: LlmRequest) -> LlmResponse:
-        self.spent += self._worst
+        tokens = await self._llm.count_input_tokens(request)  # counting is free
+        worst = self._llm.worst_case_cost_usd(request, tokens)
+        if self.spent + worst > self._max_usd:
+            raise LimitReached(f"the next request could cost up to ${worst}")
+        self.spent += worst
         response = await self._llm.complete(request)
-        self.spent += response.cost_usd - self._worst
+        self.spent += response.cost_usd - worst
         return response
 
 
@@ -135,7 +145,7 @@ async def ask_missing(
     """Ask for every answer that isn't in the file yet, one after the other, and save each one
     at once. False if some are still missing at the end.
 
-    Giving up on a call is an answer too: one that is too long for the model stays too long."""
+    Giving up on a call is an answer too: what is too long for the model stays too long."""
     # If this model declines, no other one may answer for it: this one is measured, and the
     # limit only knows its price.
     alone = settings.model_copy(update={"extraction_refusal_fallback": False})
@@ -164,6 +174,8 @@ async def ask_missing(
                 f"round {number}  {call.name:28} {outcome.status}  "
                 f"{seconds // 60}m {seconds % 60:02}s  ${outcome.cost_usd}{why}"
             )
+    if capped.spent:  # with the attempts that were lost when a request failed
+        say(f"this run cost up to ${capped.spent}")
     return complete
 
 

@@ -68,6 +68,8 @@ async def test_the_next_run_asks_only_for_what_is_missing(tmp_path: Path) -> Non
     complete, said = await ask(llm, path, "a", "b", "c")
     assert not complete  # the timeout cost one answer, not the rest of the run
     assert "b: no answer (ReadTimeout: too slow)" in said[1]
+    # Two answers for $0.00115 each, and the most that the failed request can have cost.
+    assert said[-1] == "this run cost up to $0.010800"
     assert [(a.call, a.round) for a in load_answers(path)] == [("a", 1), ("c", 1)]
 
     complete, _ = await ask(llm, path, "a", "b", "c")
@@ -92,7 +94,7 @@ async def test_the_answer_is_saved_as_the_model_wrote_it(tmp_path: Path) -> None
     assert answer.status == "succeeded"
     assert [a.text for a in answer.attempts] == ["{not json", json.dumps(data)]
     assert answer.attempts[1].output_tokens == 1_500
-    assert (answer.model, answer.prompt) == ("claude-haiku-5-5 effort=medium", "extract.v2")
+    assert (answer.model, answer.prompt) == ("claude-haiku-5-5", "extract.v2")
 
 
 async def test_a_run_never_costs_more_than_its_limit(tmp_path: Path) -> None:
@@ -120,6 +122,15 @@ async def test_a_failed_request_counts_as_the_most_it_can_have_cost(tmp_path: Pa
     assert "a: no answer (APIConnectionError: connection lost)" in said[0]
     assert said[1].startswith("stopped at b: up to $0.008")
     assert len(llm.requests) == 1
+
+
+async def test_the_limit_counts_every_request_as_it_is_sent(tmp_path: Path) -> None:
+    # A repeated request is longer than the first: it says what was wrong with the answer.
+    llm = FakeLlm("{not json", VALID)
+    await ask(llm, tmp_path / "model.jsonl", "a")
+    first, second = llm.requests
+    assert len(second.user) > len(first.user)
+    assert second in llm.counted
 
 
 @pytest.mark.parametrize(
@@ -156,19 +167,38 @@ async def test_no_other_model_answers_for_the_one_that_is_measured(tmp_path: Pat
     ("settings", "name"),
     [
         ({"llm_provider": "ollama"}, "qwen3-4b_extract.v2.jsonl"),
-        ({"llm_provider": "ollama", "ollama_think": True}, "qwen3-4b-think-True_extract.v2.jsonl"),
+        ({"llm_provider": "ollama", "extraction_effort": "low"}, "qwen3-4b_extract.v2.jsonl"),
+        (
+            {"llm_provider": "ollama", "ollama_think": True, "ollama_num_ctx": 32_768},
+            "qwen3-4b-ollama_think-True-ollama_num_ctx-32768_extract.v2.jsonl",
+        ),
         # With a "/" the answers would be in a folder in which the report doesn't look.
         (
             {"llm_provider": "ollama", "ollama_model": "hf.co/ada/tiny:Q4"},
             "hf.co-ada-tiny-Q4_extract.v2.jsonl",
         ),
-        ({}, "claude-haiku-5-5-effort-medium_extract.v2.jsonl"),
+        ({}, "claude-haiku-5-5_extract.v2.jsonl"),
+        (
+            {"extraction_effort": "low", "extraction_max_attempts": 1},
+            "claude-haiku-5-5-extraction_effort-low-extraction_max_attempts-1_extract.v2.jsonl",
+        ),
     ],
 )
 def test_what_changes_the_answers_gets_its_own_file(
     settings: dict[str, object], name: str, tmp_path: Path
 ) -> None:
     assert answers_file(tmp_path, make_settings(**settings)) == tmp_path / name
+
+
+def test_a_plain_model_name_stands_for_these_settings() -> None:
+    """The answers in data/evals/ were given with them. Whoever changes a default has to rename
+    those files first. Otherwise old answers would count as answers with the new one."""
+    s = make_settings()
+    assert (s.ollama_think, s.ollama_num_ctx) == (False, 16_384)
+    assert s.ollama_reserved_output_tokens == 4_096
+    assert (s.extraction_effort, s.extraction_budget_usd) == ("medium", Decimal("1.00"))
+    assert (s.extraction_max_attempts, s.extraction_max_input_tokens) == (3, 150_000)
+    assert s.extraction_max_output_tokens == 16_000
 
 
 # --- scoring -----------------------------------------------------------------------------
