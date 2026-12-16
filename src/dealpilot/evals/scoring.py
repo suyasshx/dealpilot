@@ -175,8 +175,10 @@ class Said:
             self._spoken.append((start, len(self._text)))
             self._text += " "
 
-    def people_in(self, text: str) -> set[str]:
-        return {self._people[word] for word in _words(text) if word in self._people}
+    def people_in(self, text: str) -> list[str]:
+        """Everybody a text names, in that order."""
+        words = re.findall(r"\w+", text.lower())
+        return [self._people[word] for word in words if word in self._people]
 
     def turns_of(self, quote: str) -> set[int]:
         """Empty if the quote comes from nowhere. A bare name does, even if it is the name in
@@ -226,9 +228,11 @@ def _same(label: Fact, fact: Fact, said: Said) -> bool:
     if label.kind == "competitor":
         unnamed = label.value.startswith("Unnamed")  # somebody said "a firm from Bologna"
         return _same_name(label.value, fact.value) or (unnamed and same_turn)
-    if label.kind in WHO.values():  # some have no name: "our CEO"
-        named = said.people_in(fact.value)
-        return bool(named & said.people_in(label.value)) if named else same_turn
+    if label.kind in WHO.values():
+        # A label starts with the person it is about ("Peter signs if Noor agrees"), or it names
+        # nobody ("our CEO").
+        who, named = said.people_in(label.value)[:1], said.people_in(fact.value)
+        return any(person in named for person in who) if named else same_turn
     if label.kind in FREE_TEXT:
         return same_turn
     if label.kind in ("deadline", "next step date"):

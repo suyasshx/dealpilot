@@ -335,6 +335,7 @@ def test_names_may_lack_a_title_or_a_first_name() -> None:
         ("Tobias De Vries, up to 30k", "De Vries signs", True),
         # Seen from the local model: the wrong person, with a quote from the right turn.
         ("Tobias De Vries, up to 30k", "Matteo Byrne", False),
+        ("Tobias De Vries, if Matteo agrees", "Matteo Byrne", False),
         ("The owners", "Matteo Byrne", False),
         ("The owners", "the family that owns it", True),  # nobody is named: the place decides
     ],
