@@ -159,15 +159,11 @@ async def _process(
     deal = await session.get(Deal, deal_id, with_for_update=True)  # as decide() does
     assert deal is not None
     old = FIELDS[name].to_json(getattr(deal, name))
-    if our_write and same(name, current, old):
-        return "echo_ignored", {**detail, "reason": "DealPilot's own write"}
-    # HubSpot's answer is judged as of the moment we asked: what was on its way then counts, even
-    # if it has arrived since. What was approved in the meantime comes on top.
-    writes = before + [
-        w for w in await _unfinished_writes(session, deal_id, name) if w not in before
-    ]
     if our_write:
-        if writes:  # one of them may explain the difference
+        if same(name, current, old):
+            return "echo_ignored", {**detail, "reason": "DealPilot's own write"}
+        # A write of ours may explain the difference, also one that has finished since we asked.
+        if before or await _unfinished_writes(session, deal_id, name):
             raise RetryLater(WRITING_RETRY_S, f"a write of ours to {name} isn't finished yet")
         # An edit and a delivery crossed, and we were left with the edit while HubSpot has the
         # delivery. Or a newer write of ours was skipped. HubSpot is what people see, so its
@@ -184,7 +180,7 @@ async def _process(
             new=current,
         )
         return "ok", {**detail, "old": old, "reason": "taken over from HubSpot"}
-    conflicts = await _apply_edit(session, deal, name, old, current, now, writes, event, ctx)
+    conflicts = await _apply_edit(session, deal, name, old, current, now, before, event, ctx)
     return ("conflict" if conflicts else "ok"), {**detail, "old": old, "conflicts": conflicts}
 
 
@@ -294,12 +290,15 @@ async def _apply_edit(
     old: Json,
     new: Json,
     edit: PropertyValue,
-    writes: list[_Write],
+    before: list[_Write],
     event: HubSpotEvent,
     ctx: JobContext,
 ) -> int:
     """Someone changed the field in HubSpot: take their value. Returns how many pending
-    proposals for the field became conflicts."""
+    proposals for the field became conflicts.
+
+    before: the writes that were on their way when we asked HubSpot about the edit. They count
+    as they were then, even if one has finished since."""
     actor = edit.source or "hubspot"
     value = new  # what the field holds: their value, then each approved change that stands
 
@@ -314,9 +313,12 @@ async def _apply_edit(
         )
 
     outdated = []
-    for write in writes:
+    unfinished = await _unfinished_writes(session, deal.id, name)
+    for write in before + [w for w in unfinished if w not in before]:
         if stands(write.said_at, write.old):
             value = write.new
+        elif write not in unfinished:
+            break  # HubSpot may hold its value by now: the relay looks before it writes the rest
         else:
             outdated.append(write.outbox_id)
     await outbox.supersede(session, outdated, "edited in HubSpot before it was delivered")
