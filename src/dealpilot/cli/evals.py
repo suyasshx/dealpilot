@@ -51,7 +51,7 @@ def load_calls(settings: Settings) -> list[LabelledCall]:
 def run(
     provider: Annotated[Literal["ollama", "anthropic"], typer.Argument()],
     rounds: Annotated[
-        int, typer.Option(help="Answers per call. They differ, so one says little.")
+        int, typer.Option(min=1, help="Answers per call. They differ, so one says little.")
     ] = 3,
     max_usd: Annotated[float, typer.Option(min=0, help="Stop before this.")] = 0.50,
 ) -> None:
