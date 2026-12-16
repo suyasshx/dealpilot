@@ -661,6 +661,40 @@ async def test_a_proposal_from_a_newer_call_survives_a_late_edit(
     assert (await proposal(sessionmaker, "budget_max_eur")).status == "pending"
 
 
+@pytest.mark.parametrize(
+    ("left", "budget"),
+    [
+        ("", 35000),  # the approvals start from what the edit left, so they go on top of it
+        ("45000", 45000),  # they start from something else, so the person's value stands
+    ],
+)
+async def test_a_late_edit_does_not_undo_approvals_from_a_newer_call(
+    left: str,
+    budget: int,
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    prop = "dealpilot_budget_max_eur"
+    change = await proposal(sessionmaker, "budget_max_eur")
+    await slack_post(client, slack_click("approve", str(change.id), OWNER))  # queued: None->30000
+    await queue_change(sessionmaker, change.deal_id, "budget_max_eur", 30000, 35000)  # and again
+    async with sessionmaker() as s:
+        call = (await s.execute(select(Interaction))).scalar_one()
+    # We only hear now what a person did with the field before that call.
+    fake_crm.edit(synced, prop, left, at=call.occurred_at - timedelta(hours=1))
+    await hubspot_post(client, [hubspot_change(synced, prop, left)])
+    await drain(worker)
+    assert len(await crm_edits(sessionmaker)) == 1  # on record either way
+    assert (await deal_now(sessionmaker)).budget_max_eur == budget
+
+    await drain_relay(relay)
+    assert fake_crm.deals[synced][prop] == str(budget)
+
+
 async def test_a_difference_nothing_explains_is_taken_over_from_hubspot(
     synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions
 ) -> None:

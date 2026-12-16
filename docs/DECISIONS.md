@@ -255,10 +255,11 @@ id, and in `detail` every call of the attempt.
   - An edit from that moment is already applied: a late, repeated or out-of-order event.
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
     `human_crm` audit row with HubSpot's time and user. M3's conflict check compares that
-    time with the time of a call. Pending proposals for that field become `conflict`, unless
-    their call is newer than the edit and they start from the value it left. Approved
-    changes still in the outbox become `conflict` too: they were based on the value this
-    edit replaced.
+    time with the time of a call. Pending proposals for that field, and approved changes
+    still in the outbox, become `conflict`: they were based on the value this edit replaced.
+    But we can hear of an edit late, so one stays if its call is newer than the edit and it
+    starts from the value the edit left. DealPilot's field then keeps the approved value.
+    (An amount comes from a proposal, not a call: there the approval's time counts.)
 - **One event per deal at a time.** Otherwise an older answer from HubSpot could be applied
   after a newer one. This is an advisory lock, not the deal's row lock: an approval needs the
   row and can't wait for HubSpot, because Slack gives up after 3 seconds.
