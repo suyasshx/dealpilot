@@ -2,7 +2,8 @@
 
 When does an answer contain a labelled fact? That depends on the kind of fact:
 - one right answer (framework, budget, date, stage): the same value.
-- people and competitors: the same name, give or take a title or a missing first name.
+- people and competitors: the same name, give or take a title or a missing first name. If a
+  competitor is labelled as "Unnamed ...", its quote comes from the same speaker turn.
 - economic buyer and champion: the same person.
 - free text (pains, objections, next steps, MEDDPICC): its quote comes from the same speaker
   turn as the label's quote. Wording can't be compared in code, but a place in the call can.
@@ -218,8 +219,9 @@ def _same(label: Fact, fact: Fact, said: Said) -> bool:
     same_turn = bool(said.turns_of(label.quote) & said.turns_of(fact.quote))
     if label.kind == "person":
         return _same_name(label.value, fact.value)
-    if label.kind == "competitor":  # some have no name: "a firm from Bologna"
-        return _same_name(label.value, fact.value) or same_turn
+    if label.kind == "competitor":
+        unnamed = label.value.startswith("Unnamed")  # somebody said "a firm from Bologna"
+        return _same_name(label.value, fact.value) or (unnamed and same_turn)
     if label.kind in WHO.values():  # some have no name: "our CEO"
         named = said.people_in(fact.value)
         return bool(named & said.people_in(label.value)) if named else same_turn

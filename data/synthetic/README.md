@@ -65,3 +65,5 @@ calls a person has checked, so write it again afterwards: `uv run dealpilot eval
   competitor's price. All three have `null` as the gold `budget`.
 - **`week_only`** lists dates for which someone only said something like "next week". Any day of
   that week counts as right.
+- **"Unnamed ..."** is the label for a competitor whose name nobody says. An answer is right if
+  its quote comes from the same speaker turn.
