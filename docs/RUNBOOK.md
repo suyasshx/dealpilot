@@ -40,7 +40,8 @@ The rest of the screen is for a regular look:
   [data/evals/README.md](../data/evals/README.md), "share of all facts". A jump after a new model
   or prompt means it quotes badly.
 - **Proposals:** what was filled in without asking, and what people approved, edited or rejected.
-  A field that is rejected often is one the model gets wrong.
+  A field that is rejected often is one the model gets wrong. A proposal counts on the day it was
+  made, and a conflict on the day of the approval, whatever happened later.
 
 ## Where to look
 
