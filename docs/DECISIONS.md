@@ -168,7 +168,7 @@ rep to approve every trivial fact means they stop reading and click "approve all
 
 **Trade-offs.** Auto-apply is a policy choice. The threshold is a setting, and auto-apply can
 be switched off entirely, which a local model needs: of the dates it would have filled in
-unseen, 42% don't match the labels (ADR-010). The per-field risk list is in code
+unseen, more than half don't match the labels (ADR-010). The per-field risk list is in code
 (`changes/fields.py`), so changing it is a code review, which is the point.
 
 ---
@@ -469,12 +469,15 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
 - **The model finds mostly the same facts each time, but quotes them differently.** Without the
   quote check, 120 of the 167 labelled facts would be found in every round. With it, 69 are.
 - **Names can fill the CRM unseen, dates can't.** Of the values that would have filled an empty
-  field with nobody looking, 2 of 52 frameworks and competitors are not in the labels, but 34 of
-  81 dates: 9 of 40 for next steps, and 25 of 41 deadlines. In each round, three to five deadlines
-  had the wrong year, so they were over before the call.
+  field with nobody looking, 2 of 52 frameworks and competitors differ from the labels, but 44 of
+  81 dates:
+  - *Deadlines:* 25 of 41. In each round, three to five had the wrong year, so they were over before
+    the call.
+  - *Date of the next step:* 19 of 40. The CRM has room for one step, the soonest. Ten times the
+    model missed that one, so the date of a later step would have filled the field.
 - **The confidence threshold doesn't stop wrong dates.** The model says 0.9 almost every time. So
-  the threshold in ADR-006 stopped 9 of the 56 right dates, but only 3 of the 37 others. (Run the
-  report with `AUTO_APPLY_MIN_CONFIDENCE=0` to compare.)
+  the threshold in ADR-006 stopped 7 of the 44 right dates, but only 5 of the 49 wrong ones. (Run
+  the report with `AUTO_APPLY_MIN_CONFIDENCE=0` to compare.)
 - **A real quote can still prove nothing.** The evidence for one champion was "Markus, the truck
   from Brianza is here". The check only shows that somebody said it.
 - **The mistake from the M4 demo came back in every round.** The model takes a competitor's price
@@ -495,9 +498,9 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
 - **The calls are synthetic** and tidier than real ones, and at the time of writing nobody has
   checked the labels. The numbers compare models and rules. They don't promise the same quality
   on real calls.
-- **"Not in the labels" isn't always wrong.** The 2 of 52 are a rival vendor that the customer
-  mentions without a name. Five of the 34 dates can be defended, because the call names more than
-  one date that matters.
+- **What differs from the labels isn't always wrong.** The 2 of 52 are a rival vendor that the
+  customer mentions without a name. Five of the 25 deadlines can be defended, because the call
+  names more than one date that matters.
 - **"Same turn" is strict.** It misses a fact that the model quoted from another place in the
   call, and one fact in the answer can't count for two labels.
 - **Stage isn't measured.** The labels name the stage of the call itself, the prompt asks for the

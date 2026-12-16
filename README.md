@@ -335,8 +335,8 @@ code. No second model judges.
 | Found: frameworks, budget, dates and names | 56% (50-63) |
 | The same without the quote check | 79% (78-80) |
 | Found: free text (pains, objections, next steps, MEDDPICC) | 48% (44-52) |
-| Frameworks and competitors that fill an empty CRM field unseen: not in the labels | 2 of 52 |
-| Dates that do: not in the labels | 34 of 81 |
+| Frameworks and competitors that fill an empty CRM field unseen: different from the labels | 2 of 52 |
+| Dates that do: different from the labels | 44 of 81 |
 
 The percentages are averages, with the lowest and highest round in brackets.
 
@@ -346,8 +346,8 @@ The percentages are averages, with the lowest and highest round in brackets.
 
 - **The quote check drops more true facts than wrong ones** with this model, mostly because it
   quotes one word ("TISAX") where the prompt asks for the sentence.
-- **Dates from this model need a person.** It gets years wrong, with the same confidence as when
-  it's right. So with a local model, set `AUTO_APPLY_ENABLED=false`.
+- **Dates from this model need a person.** It gets years wrong or misses the soonest step, with the
+  same confidence as when it's right. So with a local model, set `AUTO_APPLY_ENABLED=false`.
 
 All numbers: [data/evals/README.md](data/evals/README.md). The rules behind them, and what
 follows: [ADR-010](docs/DECISIONS.md).

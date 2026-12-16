@@ -74,7 +74,7 @@ class Score:
     given: int = 0
     reasons: list[str] = field(default_factory=list)  # why the check dropped some of them
     unasked: list[Fact] = field(default_factory=list)  # would fill an empty CRM field unseen
-    unasked_extra: list[Fact] = field(default_factory=list)  # ... and is in no label
+    unasked_extra: list[Fact] = field(default_factory=list)  # ... where the labels differ
 
 
 def facts(insights: DealInsights) -> list[Fact]:
@@ -119,11 +119,12 @@ def facts(insights: DealInsights) -> list[Fact]:
 
 
 def label_facts(call: LabelledCall) -> list[Fact]:
-    """The labels as facts. A date for which someone only said "next week" becomes that week."""
-    return _unique(
-        replace(f, value=_week(f.value)) if f.value in call.week_only else f
-        for f in facts(call.labels)
-    )
+    return _weeks(call, _unique(facts(call.labels)))
+
+
+def _weeks(call: LabelledCall, labels: list[Fact]) -> list[Fact]:
+    """A date for which someone only said "next week" becomes that week."""
+    return [replace(f, value=_week(f.value)) if f.value in call.week_only else f for f in labels]
 
 
 def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: float) -> Score:
@@ -143,7 +144,8 @@ def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: fl
 
     found, not_found, extra = _match(labels, kept, said)
     lost, missed, stopped = _match(not_found, gone, said)
-    unseen = _fills_itself(checked, min_confidence)
+    unasked = _fills_itself(checked, min_confidence)
+    expected = _weeks(call, _fills_itself(call.labels, 0))  # what the labels would put there
     return Score(
         found=found,
         lost=lost,
@@ -152,8 +154,8 @@ def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: fl
         stopped=stopped,
         given=answer.model_dump_json().count('"quote":'),  # every fact has exactly one
         reasons=[fact.reason for fact in dropped],
-        unasked=[f for f in kept if (f.kind, f.value) in unseen],
-        unasked_extra=[f for f in extra if (f.kind, f.value) in unseen],
+        unasked=unasked,
+        unasked_extra=_match(expected, unasked, said)[2],
     )
 
 
@@ -266,8 +268,9 @@ def _unique(items: Iterable[Fact]) -> list[Fact]:
     return list(first.values())
 
 
-def _fills_itself(insights: DealInsights, min_confidence: float) -> set[tuple[str, str]]:
-    """What an empty deal would get from this answer without a person seeing it first."""
+def _fills_itself(insights: DealInsights, min_confidence: float) -> list[Fact]:
+    """What an empty deal would get from these insights without a person seeing it first. Of all
+    next steps, that is only the soonest."""
     unseen: set[tuple[str, str]] = set()
     for change in diff({}, insights):
         kind = FILLS_ITSELF.get(change.field)
@@ -276,4 +279,4 @@ def _fills_itself(insights: DealInsights, min_confidence: float) -> set[tuple[st
         if assess(change, auto_apply_enabled=True, min_confidence=min_confidence).auto_apply:
             values = change.new if isinstance(change.new, list) else [change.new]
             unseen |= {(kind, value) for value in values}
-    return unseen
+    return [fact for fact in _unique(facts(insights)) if (fact.kind, fact.value) in unseen]

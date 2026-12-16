@@ -109,6 +109,10 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
             "",
             *_table(["Per round", *(r.name for r in runs)], _unasked(runs)),
             "",
+            "Each value is compared with the one that the labels would put into the same field. "
+            "The CRM has room for one next step, the soonest. So if a model misses that one, the "
+            "date of a later step counts as different, although it is a real date from the call.",
+            "",
             "## Failures, time and cost",
             "",
             *_table(["", *(r.name for r in runs)], _effort(runs)),
@@ -177,11 +181,11 @@ def _unasked(runs: Sequence[Run]) -> list[list[str]]:
     for title, kinds in [
         ("Frameworks and competitors", ("framework", "competitor")),
         ("Deadlines", ("deadline",)),
-        ("Dates of next steps", ("next step date",)),
+        ("Dates of the next step", ("next step date",)),
     ]:
         counts += [
             (title, _count("unasked", kinds)),
-            ("- not in the labels", _count("unasked_extra", kinds)),
+            ("- different from the labels", _count("unasked_extra", kinds)),
         ]
     return _averages(runs, counts)
 
@@ -223,15 +227,15 @@ def explain(calls: Sequence[LabelledCall], run: Run, name: str) -> str:
             ("missed", s.missed),
             ("not in the labels", s.extra),
             ("dropped by the quote check, and not in the labels", s.stopped),
+            ("fill the CRM unseen, and differ from the labels", s.unasked_extra),
         ]:
-            lines += [f"  {title}:", *(f"    {_line(f, s)}" for f in found)] if found else []
+            lines += [f"  {title}:", *(f"    {_line(f)}" for f in found)] if found else []
     return "\n".join(lines)
 
 
-def _line(fact: Fact, s: Score) -> str:
+def _line(fact: Fact) -> str:
     kind = f"{fact.kind} {fact.slot}".strip()
-    unseen = "  <- would fill the CRM field unseen" if fact in s.unasked_extra else ""
-    return f'{kind}: {fact.value}  "{fact.quote}"{unseen}'
+    return f'{kind}: {fact.value}  "{fact.quote}"'
 
 
 # --- small helpers ------------------------------------------------------------------------
