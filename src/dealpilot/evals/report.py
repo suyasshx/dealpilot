@@ -176,7 +176,8 @@ def _unasked(runs: Sequence[Run]) -> list[list[str]]:
     counts = []
     for title, kinds in [
         ("Frameworks and competitors", ("framework", "competitor")),
-        ("Deadlines and dates of next steps", ("deadline", "next step date")),
+        ("Deadlines", ("deadline",)),
+        ("Dates of next steps", ("next step date",)),
     ]:
         counts += [
             (title, _count("unasked", kinds)),
