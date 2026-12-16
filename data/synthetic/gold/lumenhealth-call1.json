@@ -3,6 +3,7 @@
   "schema_version": "deal_insights.v1",
   "annotator": "claude-opus-5-5 (not human-reviewed)",
   "notes": "Call date 2026-11-17. Prospect declined to give a budget, so budget is null. Lena's concern about spreadsheets is about the consultancy, not us, so no objection is recorded.",
+  "week_only": ["2026-11-20"],
   "insights": {
     "pain_points": [
       {"value": "First US hospital contract blocked without a SOC 2 report", "confidence": 0.95, "quote": "no SOC 2 report, no contract"},
