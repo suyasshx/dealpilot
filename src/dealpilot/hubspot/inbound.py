@@ -167,7 +167,8 @@ async def _process(
         if writing or await _unfinished_writes(session, deal_id, name):
             raise RetryLater(WRITING_RETRY_S, f"a write of ours to {name} isn't finished yet")
         # An edit and a delivery crossed, and we were left with the edit while HubSpot has the
-        # delivery. HubSpot is what people see, so its value stands.
+        # delivery. Or a newer write of ours was skipped. HubSpot is what people see, so its
+        # value stands.
         setattr(deal, name, FIELDS[name].from_json(current))
         audit.record(
             session,

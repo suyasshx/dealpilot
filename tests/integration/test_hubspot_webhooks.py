@@ -245,6 +245,30 @@ async def test_an_older_write_of_ours_behind_a_queued_change_is_an_echo(
     assert fake_crm.deals[synced]["hs_next_step"] == "Book the audit"
 
 
+async def test_skipping_a_refused_write_ends_with_hubspots_value(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    sent = "Send ISO 27001 proposal"
+    deal = await deal_now(sessionmaker)
+    refused = await queue_change(sessionmaker, deal.id, "next_step", sent, "Book the audit")
+    fake_crm.fail("update_deal", CrmPermanentError("400 VALIDATION_ERROR", status=400))
+    await relay.run_once()
+    await hubspot_post(client, [hubspot_change(synced, "hs_next_step", sent)])
+    await drain(worker)  # the echo of our earlier write waits for the refused one
+    assert (await deal_now(sessionmaker)).next_step == "Book the audit"
+
+    async with sessionmaker() as s, s.begin():
+        assert await outbox.skip(s, refused, actor="ops", reason="a rule rejects the value")
+    await make_jobs_due(sessionmaker)
+    await drain(worker)
+    assert (await deal_now(sessionmaker)).next_step == sent
+
+
 async def test_a_late_event_leads_to_the_current_value_once(
     synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_crm: FakeCrm
 ) -> None:

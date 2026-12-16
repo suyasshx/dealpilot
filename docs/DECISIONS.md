@@ -250,8 +250,8 @@ id, and in `detail` every call of the attempt.
   entry of its history). Then:
   - Our own app set it: an echo of our write. If DealPilot holds something else, the event
     waits until no write of ours to that field is unfinished, because one may explain it. If
-    they still differ (an edit and a delivery crossed), DealPilot takes HubSpot's value over,
-    so the two can't stay different.
+    they still differ (an edit and a delivery crossed, or our write was skipped), DealPilot
+    takes HubSpot's value over, so the two can't stay different.
   - An edit from that moment is already applied: a late, repeated or out-of-order event.
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
     `human_crm` audit row with HubSpot's time and user. M3's conflict check compares that
