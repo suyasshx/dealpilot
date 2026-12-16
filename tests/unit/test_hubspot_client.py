@@ -77,24 +77,17 @@ async def test_a_property_comes_with_when_it_was_last_set_and_by_whom() -> None:
         {"value": "B", "timestamp": "2026-12-15T18:24:31Z", "sourceId": "67139988"},
         {"value": "A", "timestamp": "2026-12-15T18:24:31.350Z", "sourceId": "userId:1"},
     ]
-    cleared = {"id": "123", "properties": {"x": ""}, "propertiesWithHistory": {"x": history}}
-    no_value = {"id": "123", "properties": {}, "propertiesWithHistory": {"x": history}}
-    unset = {"id": "123", "properties": {"x": None}, "propertiesWithHistory": {"x": []}}
     route = respx.get(f"{DEAL}/123").mock(
         side_effect=[
-            httpx.Response(200, json=cleared),
-            httpx.Response(200, json=no_value),
-            httpx.Response(200, json=unset),
+            httpx.Response(200, json={"id": "123", "propertiesWithHistory": {"x": history}}),
+            httpx.Response(200, json={"id": "123", "propertiesWithHistory": {"x": []}}),
             error(404, category="OBJECT_NOT_FOUND"),
         ]
     )
     when = datetime(2026, 12, 15, 18, 24, 31, 350_000, tzinfo=UTC)
-    # The property's own value counts, even if the history isn't up to date yet...
-    assert await client().get_deal_property("123", "x") == PropertyValue("", when, "userId:1")
-    # ...but a value HubSpot leaves out isn't a cleared one: then the history has it.
-    assert await client().get_deal_property("123", "x") == PropertyValue("A", when, "userId:1")
-    asked = route.calls.last.request.url.params  # one request for the value and its history
-    assert (asked["properties"], asked["propertiesWithHistory"]) == ("x", "x")
+    newest = PropertyValue("A", when, "userId:1")
+    assert await client().get_deal_property("123", "x") == newest
+    assert route.calls.last.request.url.params["propertiesWithHistory"] == "x"
     never_set = PropertyValue(None, None, None)
     assert await client().get_deal_property("123", "x") == never_set
     assert await client().get_deal_property("123", "x") is None  # no such deal

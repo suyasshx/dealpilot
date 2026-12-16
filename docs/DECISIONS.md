@@ -215,14 +215,15 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
 - **A new deal starts from its values before the queued changes.** The queued changes then
   apply on top, in order, and each finds exactly the value it expects.
 - **Property writes are guarded.** HubSpot has no conditional update (no If-Match), so the
-  relay reads the property first. One request returns its value, when it was set and by whom:
+  relay reads the property first:
   - HubSpot holds the new value: already done (a redelivery), so nothing is written.
-  - HubSpot holds the old value, and no person has set it since the approval: the new value is
-    written.
-  - Anything else: someone changed the field after the approval, even if what they left is the
-    old value. The event becomes `conflict` and nothing is overwritten.
+  - HubSpot holds the old value: the new value is written, unless a person set the old one
+    after the approval. They may have typed it, or changed the field and put it back. The
+    property's history tells, in a second request, made only when there is something to write.
+  - HubSpot holds anything else: someone changed it after the approval.
 
-  This is M3's stale guard at the CRM boundary.
+  If someone did change it, the event becomes `conflict` and nothing is overwritten. This is
+  M3's stale guard at the CRM boundary.
 
 *Failures.* The HubSpot client classifies each error once:
 
@@ -289,7 +290,7 @@ from approvals. Our own writes come back at most as echoes.
   expected, only a person (`userId:…` in its history) counts as someone who changed it. If a
   workflow or another app put it back, the field looks untouched: the relay doesn't know our
   own app's id, so it can't tell them from our own previous write.
-- **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
+- **Extra reads.** Two GETs per write and one per inbound event come out of the rate budget.
   That's fine at this volume; batch reads are the next step.
 - **Two relays creating one company at the same instant** both upsert it, with the same
   values. A person's edit to it within those milliseconds would be lost.
