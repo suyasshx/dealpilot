@@ -232,14 +232,15 @@ async def _is_ours(session: AsyncSession, crm: CrmClient | None, event: HubSpotE
 
 async def _unfinished_writes(
     session: AsyncSession, deal_id: uuid.UUID, name: str
-) -> list[tuple[uuid.UUID, dict[str, Any], datetime]]:
-    """The approved changes to a field that aren't in HubSpot yet, oldest first: outbox id,
-    payload, and when the conversation behind it took place. A proposal's amount has no
+) -> list[tuple[uuid.UUID, Json, Json, datetime]]:
+    """The approved changes to a field that aren't in HubSpot yet, oldest first: outbox id, old
+    and new value, and when the conversation behind it took place. A proposal's amount has no
     conversation, so there the approval counts."""
     rows = await session.execute(
         select(
             OutboxEvent.id,
             OutboxEvent.payload,
+            ProposedChange.old_value,
             func.coalesce(Interaction.occurred_at, OutboxEvent.created_at),
         )
         .outerjoin(ProposedChange, ProposedChange.id == OutboxEvent.proposed_change_id)
@@ -252,7 +253,11 @@ async def _unfinished_writes(
         )
         .order_by(OutboxEvent.seq)
     )
-    return [(event_id, payload, said_at) for event_id, payload, said_at in rows]
+    # An event from before M4 has no "old"; its proposal does (as in the relay's _load).
+    return [
+        (event_id, payload.get("old", proposed_from), payload["value"], said_at)
+        for event_id, payload, proposed_from, said_at in rows
+    ]
 
 
 async def _already_applied(
@@ -298,9 +303,11 @@ async def _apply_edit(
         )
 
     outdated = []
-    for event_id, payload, said_at in await _unfinished_writes(session, deal.id, name):
-        if stands(said_at, payload.get("old")):
-            value = payload["value"]
+    for event_id, starts_from, approved, said_at in await _unfinished_writes(
+        session, deal.id, name
+    ):
+        if stands(said_at, starts_from):
+            value = approved
         else:
             outdated.append(event_id)
     await outbox.supersede(session, outdated, "edited in HubSpot before it was delivered")

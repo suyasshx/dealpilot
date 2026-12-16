@@ -74,6 +74,18 @@ async def test_a_new_deals_ids_are_stored_even_if_its_first_write_fails_for_good
     assert stored == [(crm.deal_for(DEAL_ID)[0], company_id)]
 
 
+async def test_a_relay_that_stalls_while_creating_a_deal_stores_no_ids() -> None:
+    # Its lease ran out, so another relay has the event now. If someone deleted the new deal in
+    # the meantime, that relay made another one: these ids could be the wrong ones.
+    crm = FakeCrm()
+    stored: list[tuple[str, str]] = []
+    in_time = iter([True, True, False])  # creating the company, then the deal, then the stall
+    stalled = replace(target(stored=stored), still_ours=lambda: next(in_time))
+    with pytest.raises(CrmTransientError, match="lease ran out"):
+        await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)}, stalled)
+    assert (len(crm.deals), stored) == (1, [])
+
+
 async def test_a_repeated_creation_links_what_exists_without_touching_it() -> None:
     # The first attempt created both records and wrote "B", then died before storing the ids.
     # Meanwhile someone filled in the champion and corrected the company name.
@@ -120,6 +132,7 @@ async def test_writes_when_hubspot_holds_the_expected_value() -> None:
                            target(deal_id="77", company_id="55"))  # fmt: skip
     assert result.outcome == "ok"
     assert crm.deals["77"]["dealpilot_budget_max_eur"] == "30000"
+    assert crm.reads == 2  # the value, then who set it
 
 
 async def test_a_relay_whose_lease_ran_out_writes_nothing() -> None:
@@ -144,6 +157,7 @@ async def test_a_redelivery_writes_nothing() -> None:
     )
     assert result.detail["already_applied"] is True
     assert crm.writes == []
+    assert crm.reads == 1  # nothing to write, so nobody asks who set it
 
 
 @pytest.mark.parametrize(

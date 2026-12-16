@@ -719,6 +719,30 @@ async def test_a_late_edit_does_not_undo_approvals_from_a_newer_call(
     assert fake_crm.deals[synced][prop] == str(budget)
 
 
+async def test_an_approval_from_before_m4_is_compared_with_its_proposal(
+    synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    prop = "dealpilot_budget_max_eur"
+    change = await proposal(sessionmaker, "budget_max_eur")
+    await slack_post(client, slack_click("approve", str(change.id), OWNER))
+    async with sessionmaker() as s, s.begin():
+        # As M3 queued it: 25000 -> 30000, and only the proposal knows about the 25000.
+        (await s.get_one(ProposedChange, change.id)).old_value = 25000
+        event = (
+            await s.execute(select(OutboxEvent).where(OutboxEvent.proposed_change_id == change.id))
+        ).scalar_one()
+        event.payload = {k: v for k, v in event.payload.items() if k != "old"}
+        call = (await s.execute(select(Interaction))).scalar_one()
+
+    # A person cleared the field before the call. The approval didn't start from that.
+    fake_crm.edit(synced, prop, "", at=call.occurred_at - timedelta(hours=1))
+    await hubspot_post(client, [hubspot_change(synced, prop, "")])
+    await drain(worker)
+    assert (await deal_now(sessionmaker)).budget_max_eur is None
+    async with sessionmaker() as s:
+        assert (await s.get_one(OutboxEvent, event.id)).status == "conflict"
+
+
 async def test_a_difference_nothing_explains_is_taken_over_from_hubspot(
     synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions
 ) -> None:

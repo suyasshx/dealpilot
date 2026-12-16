@@ -10,8 +10,8 @@ was marked delivered means the same event is sent again. So every step here is i
 - Writing a property: a guarded write. HubSpot has no conditional update (no If-Match), so we
   read the property first and compare it with the value the approval was based on:
       HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
-      HubSpot holds the old value  -> write the new value, unless a person set the old one
-                                      after the approval: that is a conflict too
+      HubSpot holds the old value  -> ask who set it, and when. If a person did after the
+                                      approval: conflict. Otherwise write the new value
       HubSpot holds anything else  -> someone changed it in HubSpot after the approval:
                                       conflict, nothing overwritten
   M3's stale guard (changes/service.py) does the same against our own copy of the deal.
@@ -104,6 +104,7 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, bool]:
     # Stored now, because the property write that follows can fail for good, and without the
     # ids DealPilot ignores every edit made to this deal in HubSpot. Not earlier: a linked deal
     # returns at the top, so an association that failed would never be tried again.
+    _check_lease(target)
     await target.store_ids(record.id, company_id)
     return record.id, created
 
@@ -120,16 +121,17 @@ async def _guarded_write(
     prop = DEAL_FIELDS[name].property
     old, new = payload["old"], payload["value"]
 
-    now = await crm.get_deal_property(deal_id, prop)
-    if now is None:
+    record = await crm.get_deal(deal_id, [prop])
+    if record is None:
         raise CrmPermanentError(
             f"HubSpot deal {deal_id} no longer exists (deleted or merged); not recreating it",
             status=404,
         )
+    raw = record.properties.get(prop)
     try:
-        current = from_hubspot(name, now.value)
+        current = from_hubspot(name, raw)
     except ValueError:
-        current = now.value  # a value DealPilot can't even represent: certainly not ours
+        current = raw  # a value DealPilot can't even represent: certainly not ours
         readable = False
     else:
         readable = True
@@ -139,11 +141,13 @@ async def _guarded_write(
         return Delivery("ok", deal_id, prop, {**detail, "already_applied": True})
     reason = f"expected {old!r}"
     if readable and same(name, current, old):
-        if not now.set_by_a_person_after(target.approved_at):
+        # The value we expect can still be a person's: they typed it, or changed the field and
+        # put it back. Asking costs a second request, so only now, right before a write.
+        last = await crm.get_deal_property(deal_id, prop)
+        if last is None or not last.set_by_a_person_after(target.approved_at):
             _check_lease(target)
             await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
             return Delivery("ok", deal_id, prop, {**detail, "written": True})
-        # The same value, but theirs: they typed it, or changed the field and put it back.
         reason = "set by a person after the approval"
-    detail |= {"expected": old, "hubspot": now.value, "ours": new, "reason": reason}
+    detail |= {"expected": old, "hubspot": raw, "ours": new, "reason": reason}
     return Delivery("conflict", deal_id, prop, detail)

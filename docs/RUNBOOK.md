@@ -47,8 +47,8 @@ without using up attempts.
 
 **What to do:**
 - Burst limit (`policyName` TEN_SECONDLY_ROLLING, 100 requests per 10 s per app on a free
-  portal): lower `OUTBOX_RELAY_CONCURRENCY` and restart the worker. Each delivery makes 2
-  calls (read, then write); each inbound event makes 1.
+  portal): lower `OUTBOX_RELAY_CONCURRENCY` and restart the worker. Each delivery makes 3
+  calls (read the value, ask who set it, write); each inbound event makes 1.
 - Daily limit (`DAILY`, 250,000 per day per portal on free, shared by all apps): find the
   other integration using the portal's budget. It resets at midnight in the portal's time
   zone; DealPilot retries every 15 minutes meanwhile.
