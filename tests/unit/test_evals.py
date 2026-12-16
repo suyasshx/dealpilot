@@ -299,6 +299,7 @@ def test_what_the_quote_check_drops_is_lost_if_it_was_true() -> None:
     s = compare(labels, answer)
     assert s.found == s.missed == []
     assert values(s.lost) == ["tisax", "No label"]
+    assert s.lost[0].quote == "TISAX"  # `eval explain` shows why it was dropped
     assert values(s.stopped) == ["soc2", "Too little time"]
     assert sorted(s.reasons) == ["not_found", "not_found", "too_short", "too_short"]
 
@@ -386,8 +387,10 @@ def test_the_free_text_rule_agrees_with_a_careful_reading() -> None:
     for call, scored in zip(calls, run.rounds[0], strict=True):
         for label in label_facts(call):
             field = label.slot.replace("_", " ") or label.kind
-            found = read.get((call.name, field, label.value))  # None: the label was changed
-            if found in ("yes", "no"):  # the rest is "partly": the rule may say either
-                agrees.append((label in scored.found) == (found == "yes"))
+            reading = read.get((call.name, field, label.value))  # None: the label was changed
+            by_rule = any((f.kind, f.slot, f.value) == (label.kind, label.slot, label.value)
+                          for f in scored.found)  # fmt: skip
+            if reading in ("yes", "no"):  # the rest is "partly": the rule may say either
+                agrees.append(by_rule == (reading == "yes"))
     assert len(agrees) > 100
     assert mean(agrees) > 0.9
