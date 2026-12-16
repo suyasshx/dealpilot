@@ -92,7 +92,7 @@ async def test_the_answer_is_saved_as_the_model_wrote_it(tmp_path: Path) -> None
     assert answer.status == "succeeded"
     assert [a.text for a in answer.attempts] == ["{not json", json.dumps(data)]
     assert answer.attempts[1].output_tokens == 1_500
-    assert (answer.model, answer.prompt) == ("claude-haiku-5-5", "extract.v2")
+    assert (answer.model, answer.prompt) == ("claude-haiku-5-5 effort=medium", "extract.v2")
 
 
 async def test_a_run_never_costs_more_than_its_limit(tmp_path: Path) -> None:
@@ -152,10 +152,23 @@ async def test_no_other_model_answers_for_the_one_that_is_measured(tmp_path: Pat
     assert not llm.requests[0].refusal_fallback
 
 
-def test_one_file_per_model_and_prompt(tmp_path: Path) -> None:
-    local = make_settings(llm_provider="ollama")
-    assert answers_file(tmp_path, local).name == "qwen3-4b_extract.v2.jsonl"
-    assert answers_file(tmp_path, make_settings()).name == "claude-haiku-5-5_extract.v2.jsonl"
+@pytest.mark.parametrize(
+    ("settings", "name"),
+    [
+        ({"llm_provider": "ollama"}, "qwen3-4b_extract.v2.jsonl"),
+        ({"llm_provider": "ollama", "ollama_think": True}, "qwen3-4b-think-True_extract.v2.jsonl"),
+        # With a "/" the answers would be in a folder in which the report doesn't look.
+        (
+            {"llm_provider": "ollama", "ollama_model": "hf.co/ada/tiny:Q4"},
+            "hf.co-ada-tiny-Q4_extract.v2.jsonl",
+        ),
+        ({}, "claude-haiku-5-5-effort-medium_extract.v2.jsonl"),
+    ],
+)
+def test_what_changes_the_answers_gets_its_own_file(
+    settings: dict[str, object], name: str, tmp_path: Path
+) -> None:
+    assert answers_file(tmp_path, make_settings(**settings)) == tmp_path / name
 
 
 # --- scoring -----------------------------------------------------------------------------

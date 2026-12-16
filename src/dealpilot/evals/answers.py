@@ -1,11 +1,12 @@
 """Ask a model about every labelled call and keep its raw answers.
 
-One JSON line per answer, in one file per model and prompt version. The text is kept as the
-model wrote it, before the quote check, so the scoring (and the check itself) can change
-without asking the model again. A local model needs minutes per call, so a run can be stopped
-at any time: the next one asks only for what is missing.
+One JSON line per answer, in one file per model (with its thinking setting) and prompt
+version. The text is kept as the model wrote it, before the quote check, so the scoring (and the
+check itself) can change without asking the model again. A local model needs minutes per call, so
+a run can be stopped at any time: the next one asks only for what is missing.
 """
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -47,7 +48,7 @@ class Attempt(BaseModel):
 class SavedAnswer(BaseModel):
     call: str
     round: int
-    model: str
+    model: str  # see model_name()
     prompt: str
     asked_at: datetime
     status: Status
@@ -55,9 +56,19 @@ class SavedAnswer(BaseModel):
     attempts: list[Attempt]
 
 
+def model_name(settings: Settings) -> str:
+    """The model, and how hard it may think. With another setting it gives other answers, so that
+    is measured apart: in its own file, and in its own column of the table."""
+    if settings.llm_provider == "anthropic":
+        return f"{settings.llm_model} effort={settings.extraction_effort}"
+    thinks = settings.ollama_think  # None: the model decides
+    return settings.llm_model if thinks is False else f"{settings.llm_model} think={thinks}"
+
+
 def answers_file(directory: Path, settings: Settings) -> Path:
-    model = settings.llm_model.replace(":", "-")  # Windows allows no ":" in a file name
-    return directory / f"{model}_{settings.extraction_prompt_version}.jsonl"
+    name = f"{model_name(settings)}_{settings.extraction_prompt_version}"
+    # A model's name can have a ":" (not allowed on Windows) or a "/" (a folder).
+    return directory / f"{re.sub(r'[^\w.]+', '-', name)}.jsonl"
 
 
 def load_answers(path: Path) -> list[SavedAnswer]:
@@ -137,7 +148,7 @@ async def ask_missing(
                 say(f"round {number}  {call.name}: no answer ({type(exc).__name__}: {exc})")
                 complete = False
                 continue
-            _append(path, _to_save(call.name, number, outcome))
+            _append(path, _to_save(call.name, number, model_name(settings), outcome))
             seconds = outcome.latency_ms // 1000
             why = f"  {outcome.error}" if outcome.error else ""
             say(
@@ -147,11 +158,11 @@ async def ask_missing(
     return complete
 
 
-def _to_save(call: str, number: int, outcome: ExtractionOutcome) -> SavedAnswer:
+def _to_save(call: str, number: int, model: str, outcome: ExtractionOutcome) -> SavedAnswer:
     return SavedAnswer(
         call=call,
         round=number,
-        model=outcome.model,
+        model=model,
         prompt=outcome.prompt_version,
         asked_at=datetime.now(UTC),
         status=outcome.status,
