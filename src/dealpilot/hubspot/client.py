@@ -43,6 +43,7 @@ class PropertyValue:
     value: str | None
     changed_at: datetime | None
     source: str | None
+    person_at: datetime | None = None  # when a person last set it, even if an app has since
 
 
 @dataclass(frozen=True)
@@ -224,9 +225,14 @@ class HttpHubSpotClient:
         history = (data.get("propertiesWithHistory") or {}).get(name) or []
         if not history:
             return PropertyValue(None, None, None)
-        last = max(history, key=lambda h: datetime.fromisoformat(h["timestamp"]))
+
+        def at(entry: dict[str, Any]) -> datetime:
+            return datetime.fromisoformat(entry["timestamp"])
+
+        last = max(history, key=at)
+        by_people = [at(h) for h in history if (h.get("sourceId") or "").startswith("userId:")]
         return PropertyValue(
-            last.get("value"), datetime.fromisoformat(last["timestamp"]), last.get("sourceId")
+            last.get("value"), at(last), last.get("sourceId"), max(by_people, default=None)
         )
 
     async def update_deal(self, deal_id: str, properties: dict[str, str]) -> CrmRecord:

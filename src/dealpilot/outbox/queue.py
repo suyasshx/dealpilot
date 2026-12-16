@@ -2,7 +2,7 @@
 
 Lifecycle of one event:
     pending --claim--> in_flight --delivered--> delivered
-                                 --conflict---> conflict    (HubSpot held a value we didn't expect)
+                                 --conflict---> conflict    (someone changed it in HubSpot)
                                  --429--------> pending     (after Retry-After; not a failure)
                                  --transient--> pending     (after backoff) or dead (limit hit)
                                  --permanent--> dead
@@ -20,12 +20,18 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from dealpilot.db import audit
-from dealpilot.db.models import OUTBOX_UNFINISHED, OutboxEvent
+from dealpilot.db.models import (
+    OUTBOX_UNFINISHED,
+    Extraction,
+    Interaction,
+    OutboxEvent,
+    ProposedChange,
+)
 
 
 @dataclass(frozen=True)
@@ -120,6 +126,21 @@ async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> C
     )
 
 
+def said_at() -> ColumnElement[datetime]:
+    """For a query on the outbox: when the conversation behind a change took place. What a person
+    did in HubSpot after that is newer than the change, and wins. A proposal's amount has no
+    conversation, so there the approval counts."""
+    conversation = (
+        select(Interaction.occurred_at)
+        .join(Extraction, Extraction.interaction_id == Interaction.id)
+        .join(ProposedChange, ProposedChange.extraction_id == Extraction.id)
+        .where(ProposedChange.id == OutboxEvent.proposed_change_id)
+        .correlate(OutboxEvent)
+        .scalar_subquery()
+    )
+    return func.coalesce(conversation, OutboxEvent.created_at)
+
+
 def _still_ours(event: ClaimedEvent) -> Any:
     # If our lease expired and another relay claimed the event, attempts and locked_by
     # changed: then we must not touch its state.
@@ -129,6 +150,13 @@ def _still_ours(event: ClaimedEvent) -> Any:
         OutboxEvent.locked_by == event.worker_id,
         OutboxEvent.attempts == event.attempts,
     )
+
+
+async def lock_if_ours(session: AsyncSession, event: ClaimedEvent) -> bool:
+    """False if we lost the lease. If not, no other relay can claim the event until the caller's
+    transaction ends."""
+    locked = select(OutboxEvent.id).where(_still_ours(event)).with_for_update()
+    return await session.scalar(locked) is not None
 
 
 async def _finish(session: AsyncSession, event: ClaimedEvent, **values: Any) -> bool:
@@ -172,18 +200,13 @@ async def reschedule(
     )
 
 
-async def supersede(session: AsyncSession, deal_id: uuid.UUID, field: str, reason: str) -> None:
-    """A person changed this field in HubSpot: the approved changes still waiting for it were
-    based on the value that edit replaced, so they become conflicts. One that is in flight is
-    left to its relay, whose guarded write finds the same thing out."""
+async def supersede(session: AsyncSession, event_ids: list[uuid.UUID], reason: str) -> None:
+    """A person's edit in HubSpot made these approved changes older news: they become
+    conflicts. One that is in flight is left to its relay, which looks at HubSpot itself before
+    it writes."""
     await session.execute(
         update(OutboxEvent)
-        .where(
-            OutboxEvent.aggregate_key == f"deal:{deal_id}",
-            OutboxEvent.event_type == "set_deal_property",
-            OutboxEvent.payload["field"].astext == field,
-            OutboxEvent.status.in_(("pending", "dead")),
-        )
+        .where(OutboxEvent.id.in_(event_ids), OutboxEvent.status.in_(("pending", "dead")))
         .values(status="conflict", last_error=reason)
     )
 

@@ -191,9 +191,8 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
   that stalled past its lease checks the clock before each write, and stops.
 - **Order per deal.** An event is claimed only if no earlier event of the same
   `aggregate_key` is pending, in flight or dead. Order is `seq`, an identity column, not
-  `created_at`: `now()` is the transaction start, so the events of one "approve all" share
-  it. Writers of a deal hold its row lock while inserting, so per deal, seq order is
-  commit order.
+  `created_at`: two events can have the same time. Writers of a deal hold its row lock while
+  inserting, so per deal, seq order is commit order.
 - **A dead event blocks the later events of its deal.** "In order" means nothing overtakes,
   a dead event included. Each change carries the value it expects HubSpot to hold, which is
   only true if every earlier change was applied. Letting a later event pass would turn into
@@ -207,7 +206,9 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
   `dealpilot_deal_id` and `dealpilot_account_id`). If an earlier attempt created it and
   died before storing its HubSpot id, the retry links it as it is: HubSpot may hold newer
   values by now, ours or a person's. Otherwise a batch upsert keyed by that id creates it,
-  so two attempts can't make two records. The deal-company association is a PUT.
+  so two attempts can't make two records. The deal-company association is a PUT. Then the
+  HubSpot ids are stored, before the property write: if that one fails for good, edits people
+  make in HubSpot still find the deal.
 - **A deal is created once.** A deal that was linked and has since disappeared from
   HubSpot (deleted or merged) is not recreated: that would undo a person's decision.
 - **A new deal starts from its values before the queued changes.** The queued changes then
@@ -215,11 +216,16 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
 - **Property writes are guarded.** HubSpot has no conditional update (no If-Match), so the
   relay reads the property first:
   - HubSpot holds the new value: already done (a redelivery), so nothing is written.
-  - HubSpot holds the old value: the new value is written.
-  - HubSpot holds anything else: someone changed it after the approval. The event becomes
-    `conflict` and nothing is overwritten.
+  - HubSpot holds the old value: the new value is written, unless a person has changed the
+    field since the conversation the change comes from. They may have typed that value, or put
+    it back. It's the rule proposals follow (ADR-006), so it doesn't matter whether the webhook
+    or the delivery comes first. The property's history tells, in a second request, made only
+    when there is something to write. If the two answers differ, the field is changing right
+    now, and the relay looks again.
+  - HubSpot holds anything else: someone changed it in the meantime.
 
-  This is M3's stale guard at the CRM boundary.
+  If someone did change it, the event becomes `conflict` and nothing is overwritten. This is
+  M3's stale guard at the CRM boundary.
 
 *Failures.* The HubSpot client classifies each error once:
 
@@ -244,17 +250,20 @@ id, and in `detail` every call of the attempt.
   retry differs only there.
 - **Processing.** An event only says which property of which deal to look at. The worker job
   asks HubSpot for that property: its current value, when it was set, and by whom (the newest
-  entry of its history). Then:
-  - Our own app set it: an echo of our write. If DealPilot holds something else with
-    nothing queued that explains it (an edit and a delivery crossed), it takes HubSpot's
-    value over, so the two can't stay different.
+  entry of its history). The answer is judged as of the moment it asked: an approved change that
+  was on its way then counts, even if it has arrived since. Then:
+  - Our own app set it: an echo of our write. If DealPilot holds something else, the event
+    waits until no write of ours to that field is unfinished, because one may explain it. If
+    they still differ (an edit and a delivery crossed, or our write was skipped), DealPilot
+    takes HubSpot's value over, so the two can't stay different.
   - An edit from that moment is already applied: a late, repeated or out-of-order event.
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
     `human_crm` audit row with HubSpot's time and user. M3's conflict check compares that
-    time with the time of a call. Pending proposals for that field become `conflict`, unless
-    their call is newer than the edit and they start from the value it left. Approved
-    changes still in the outbox become `conflict` too: they were based on the value this
-    edit replaced.
+    time with the time of a call. Pending proposals for that field, and approved changes
+    still in the outbox, become `conflict`: they were based on the value this edit replaced.
+    But we can hear of an edit late, so one stays if its call is newer than the edit and it
+    starts from the value the edit left. DealPilot's field then keeps the approved value.
+    (An amount comes from a proposal, not a call: there the approval's time counts.)
 - **One event per deal at a time.** Otherwise an older answer from HubSpot could be applied
   after a newer one. This is an advisory lock, not the deal's row lock: an approval needs the
   row and can't wait for HubSpot, because Slack gives up after 3 seconds.
@@ -280,10 +289,11 @@ from approvals. Our own writes come back at most as echoes.
 
 **Trade-offs.**
 - **The guard narrows a race but can't close it.** An edit landing in the milliseconds
-  between our read and our write is overwritten. It also compares values: a field that
-  someone changes and puts back between an approval and its delivery (about a second,
-  unless HubSpot is down) looks untouched.
-- **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
+  between our read and our write is overwritten. And when the value is the one the approval
+  expected, only a person (`userId:…` in its history) counts as someone who changed it. If a
+  workflow or another app put it back, the field looks untouched: the relay doesn't know our
+  own app's id, so it can't tell them from our own previous write.
+- **Extra reads.** Two GETs per write and one per inbound event come out of the rate budget.
   That's fine at this volume; batch reads are the next step.
 - **Two relays creating one company at the same instant** both upsert it, with the same
   values. A person's edit to it within those milliseconds would be lost.
