@@ -3,12 +3,14 @@
 When does an answer contain a labelled fact? That depends on the kind of fact:
 - one right answer (framework, budget, date, stage): the same value.
 - people and competitors: the same name, give or take a title or a missing first name.
+- economic buyer and champion: the same person.
 - free text (pains, objections, next steps, MEDDPICC): its quote comes from the same speaker
   turn as the label's quote. Wording can't be compared in code, but a place in the call can.
 No model judges anything, so scoring is free and gives the same result every time.
 """
 
 import re
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -20,7 +22,16 @@ from dealpilot.changes.diff import diff
 from dealpilot.changes.policy import assess
 from dealpilot.evals.answers import LabelledCall
 
-ONE_RIGHT_ANSWER = ("framework", "budget", "deadline", "next step date", "competitor", "person")
+WHO = {"economic_buyer": "economic buyer", "champion": "champion"}  # MEDDPICC fields for a person
+ONE_RIGHT_ANSWER = (
+    "framework",
+    "budget",
+    "deadline",
+    "next step date",
+    "competitor",
+    "person",
+    *WHO.values(),
+)
 FREE_TEXT = ("pain point", "objection", "next step", "compelling event", "MEDDPICC")
 # Counted apart: our prompt's stage definitions overlap, so more than one stage can be right.
 STAGE = "stage"
@@ -93,7 +104,9 @@ def facts(insights: DealInsights) -> list[Fact]:
     for objection in insights.objections:
         add("objection", objection.value.summary, objection)
     for slot, summary in insights.meddpicc:
-        if summary is not None:
+        if summary is not None and slot in WHO:
+            add(WHO[slot], summary.value, summary)
+        elif summary is not None:
             add("MEDDPICC", summary.value, summary, slot)
     if (stage := insights.stage_suggestion) is not None:
         add(STAGE, stage.value.stage, stage)
@@ -115,14 +128,16 @@ def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: fl
     if answer is None:
         return Score(missed=labels)
     content = call.transcript.content
-    turns, text = Turns(content), normalize(content)
+    names = [p.name for p in call.transcript.participants if p.name]
+    names += [person.value.name for person in call.labels.stakeholders]
+    said, text = Said(content, names), normalize(content)
     everything = [(fact, check_quote(fact.quote, text)) for fact in facts(answer)]
     kept = _unique(fact for fact, problem in everything if problem is None)
     also_kept = {_key(fact) for fact in kept}  # said twice, once with a good quote
     dropped = {f: why for f, why in everything if why is not None and _key(f) not in also_kept}
 
-    found, not_found, extra = _match(labels, kept, turns)
-    lost, missed, stopped = _match(not_found, _unique(dropped), turns)
+    found, not_found, extra = _match(labels, kept, said)
+    lost, missed, stopped = _match(not_found, _unique(dropped), said)
     unseen = _fills_itself(verify_evidence(answer, content)[0], min_confidence)
     return Score(
         found=found,
@@ -136,10 +151,14 @@ def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: fl
     )
 
 
-class Turns:
-    """The speaker turns of a call: which of them does a quote come from?"""
+class Said:
+    """What was said in a call: which turn does a quote come from, and who does a text name?"""
 
-    def __init__(self, content: str) -> None:
+    def __init__(self, content: str, names: Iterable[str] = ()) -> None:
+        parts = {name: _words(name) - _NOT_A_NAME for name in names}
+        shared = Counter(part for of_one in parts.values() for part in of_one)
+        # "Markus" names nobody in a call with two of them.
+        self._people = {p: n for n, of_one in parts.items() for p in of_one if shared[p] == 1}
         self._text = ""
         self._spoken: list[tuple[int, int]] = []  # where each turn's words start and end
         for line in content.split("\n"):  # ingestion writes one line per turn: "Name: words"
@@ -150,7 +169,10 @@ class Turns:
             self._spoken.append((start, len(self._text)))
             self._text += " "
 
-    def of(self, quote: str) -> set[int]:
+    def people_in(self, text: str) -> set[str]:
+        return {self._people[word] for word in _words(text) if word in self._people}
+
+    def turns_of(self, quote: str) -> set[int]:
         """Empty if the quote comes from nowhere. A bare name does, even if it is the name in
         front of a turn: nobody said it."""
         quote = normalize(quote).strip(" \"'")
@@ -174,13 +196,13 @@ class Turns:
 
 
 def _match(
-    labels: Sequence[Fact], candidates: Sequence[Fact], turns: Turns
+    labels: Sequence[Fact], candidates: Sequence[Fact], said: Said
 ) -> tuple[list[Fact], list[Fact], list[Fact]]:
     """Pair each label with at most one fact: (labels with one, labels without, facts left)."""
     left = list(candidates)
     matched, unmatched = [], []
     for label in labels:
-        partner = next((f for f in left if _same(label, f, turns)), None)
+        partner = next((f for f in left if _same(label, f, said)), None)
         if partner is None:
             unmatched.append(label)
         else:
@@ -189,22 +211,22 @@ def _match(
     return matched, unmatched, left
 
 
-def _same(label: Fact, fact: Fact, turns: Turns) -> bool:
+def _same(label: Fact, fact: Fact, said: Said) -> bool:
     if (label.kind, label.slot) != (fact.kind, fact.slot):
         return False
+    same_turn = bool(said.turns_of(label.quote) & said.turns_of(fact.quote))
     if label.kind == "person":
         return _same_name(label.value, fact.value)
     if label.kind == "competitor":  # some have no name: "a firm from Bologna"
-        return _same_name(label.value, fact.value) or _same_turn(label, fact, turns)
+        return _same_name(label.value, fact.value) or same_turn
+    if label.kind in WHO.values():  # some have no name: "our CEO"
+        named = said.people_in(fact.value)
+        return bool(named & said.people_in(label.value)) if named else same_turn
     if label.kind in FREE_TEXT:
-        return _same_turn(label, fact, turns)
+        return same_turn
     if label.kind in ("deadline", "next step date"):
         return label.value in (fact.value, _week(fact.value))
     return label.value == fact.value
-
-
-def _same_turn(label: Fact, fact: Fact, turns: Turns) -> bool:
-    return bool(turns.of(label.quote) & turns.of(fact.quote))
 
 
 def _same_name(a: str, b: str) -> bool:

@@ -24,7 +24,7 @@ from pydantic import ValidationError
 
 from dealpilot.agents.evidence import verify_evidence
 from dealpilot.agents.schema import SCHEMA_VERSION, DealInsights
-from dealpilot.evals.scoring import Turns
+from dealpilot.evals.scoring import Said
 from dealpilot.ingestion.processing import parse_raw_event
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -128,18 +128,18 @@ def review(name: str | None) -> None:
     text = path.read_text(encoding="utf-8")
     doc = json.loads(text)
     content = transcript_text(ROOT / doc["source"])
-    turns = Turns(content)
-    said = list(labels(doc["insights"]))
+    said = Said(content)
+    every = list(labels(doc["insights"]))
 
     print(f"{path.stem} ({len(todo)} of {len(files)} calls not checked yet)\n{doc['notes']}")
     if "week_only" in doc:
         print(f"Only the week was said, so any day of it is right: {', '.join(doc['week_only'])}")
     for number, line in enumerate(content.split("\n")):
         print(f"\n{line}")
-        for field, value, quote in said:
-            if quote is not None and number in turns.of(quote):
+        for field, value, quote in every:
+            if quote is not None and number in said.turns_of(quote):
                 print(f'    > {field}: {value}\n      "{quote}"')
-    empty = [field for field, _, quote in said if quote is None]
+    empty = [field for field, _, quote in every if quote is None]
     print(f"\nThe labels say this is not in the call: {', '.join(empty) or '-'}\n")
     if UNCHECKED not in text:
         print(f"already checked: {doc['annotator']}")

@@ -232,6 +232,28 @@ def test_names_may_lack_a_title_or_a_first_name() -> None:
     assert values(s.extra) == ["Matteo Nieminen"]
 
 
+@pytest.mark.parametrize(
+    ("label", "answer", "found"),
+    [
+        ("Tobias De Vries, up to 30k", "De Vries signs", True),
+        # Seen from the local model: the wrong person, with a quote from the right turn.
+        ("Tobias De Vries, up to 30k", "Matteo Byrne", False),
+        ("The owners", "Matteo Byrne", False),
+        ("The owners", "the family that owns it", True),  # nobody is named: the place decides
+    ],
+)
+def test_who_signs_has_to_be_the_same_person(label: str, answer: str, found: bool) -> None:
+    def buyer(who: str, quote: str) -> DealInsights:
+        return insights(meddpicc=NOTHING["meddpicc"] | {"economic_buyer": cited(who, quote)})
+
+    people = {"stakeholders": [person("Tobias De Vries"), person("Matteo Byrne")]}
+    labels = buyer(label, "We have around thirty thousand euros").model_copy(
+        update={"stakeholders": insights(**people).stakeholders}
+    )
+    s = compare(labels, buyer(answer, "thirty thousand euros for the first year"))
+    assert (label in values(s.found)) is found
+
+
 def test_a_competitor_without_a_name_is_found_by_its_place_in_the_call() -> None:
     bologna = "a small firm from Bologna helps us"
     s = compare(
@@ -324,6 +346,7 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
     assert "Rounds: 2 with m extract.v2." in text
     assert "A person has checked 1 of 2 calls." in text
     assert "| Frameworks | 2 | 75% (50-100) | 0 (0-0) |" in text
+    assert "| Champion | 0 | - | 0 (0-0) |" in text  # nothing to find in these two calls
     assert "| - without a valid answer in the end | 1 |" in text
     assert "| Time per call (median) | 1 min 30 s |" in text
     assert "| Cost per call (average) | $0.0020 |" in text
