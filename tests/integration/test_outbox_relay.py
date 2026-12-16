@@ -322,3 +322,21 @@ async def test_a_value_changed_in_hubspot_is_a_conflict_not_an_overwrite(
         "Send proposal",
     )
     assert conflict.context["hubspot_value"] == "Waiting for legal"
+
+
+async def test_a_queued_value_typed_by_a_person_meanwhile_is_not_overwritten(
+    relay: OutboxRelay, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    hubspot_id = await link(sessionmaker, relay, fake_crm, deal_id)
+    first = await queue_change(sessionmaker, deal_id, "next_step", None, "Intro call")
+    second = await queue_change(sessionmaker, deal_id, "next_step", "Intro call", "Send proposal")
+    # Nothing is delivered yet when a person sets the first value by hand. The second change
+    # then finds exactly what it expects, but it isn't our write.
+    fake_crm.edit(hubspot_id, "hs_next_step", "Intro call")
+    await drain_relay(relay)
+
+    by_id = {e.id: e for e in await outbox_events(sessionmaker)}
+    assert (by_id[first].status, by_id[second].status) == ("delivered", "conflict")
+    assert "set by a person after the approval" in (by_id[second].last_error or "")
+    assert fake_crm.deals[hubspot_id]["hs_next_step"] == "Intro call"

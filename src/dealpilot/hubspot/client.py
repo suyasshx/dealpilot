@@ -44,6 +44,13 @@ class PropertyValue:
     changed_at: datetime | None
     source: str | None
 
+    def set_by_a_person_after(self, moment: datetime) -> bool:
+        return (
+            (self.source or "").startswith("userId:")
+            and self.changed_at is not None
+            and self.changed_at > moment
+        )
+
 
 @dataclass(frozen=True)
 class CallRecord:
@@ -216,17 +223,22 @@ class HttpHubSpotClient:
         data = await self._request(
             "GET",
             f"/crm/objects/{self._v}/{DEALS}/{deal_id}",
-            params={"propertiesWithHistory": name},
+            # The value itself, and its history for when it was set and by whom. The history has
+            # the value too, but HubSpot doesn't say that it is updated at the same moment.
+            params={"properties": name, "propertiesWithHistory": name},
             allow_404=True,
         )
         if data is None:
             return None
+        properties = data.get("properties") or {}
         history = (data.get("propertiesWithHistory") or {}).get(name) or []
         if not history:
-            return PropertyValue(None, None, None)
+            return PropertyValue(properties.get(name), None, None)
         last = max(history, key=lambda h: datetime.fromisoformat(h["timestamp"]))
         return PropertyValue(
-            last.get("value"), datetime.fromisoformat(last["timestamp"]), last.get("sourceId")
+            properties.get(name, last.get("value")),
+            datetime.fromisoformat(last["timestamp"]),
+            last.get("sourceId"),
         )
 
     async def update_deal(self, deal_id: str, properties: dict[str, str]) -> CrmRecord:

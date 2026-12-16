@@ -143,11 +143,11 @@ A conflict means DealPilot did not overwrite something a person did. Two kinds:
 - **A proposal became `conflict`:** someone edited that field in HubSpot after the
   conversation, so the proposal is older news. `uv run dealpilot review list --all`
   shows it. Nothing to fix; if the proposal is still right, edit the field in HubSpot.
-- **An outbox event became `conflict`:** an approved change was not written because the
-  field in HubSpot no longer held the value the approval was based on (someone edited it
-  in between). `uv run dealpilot outbox list --status conflict`, `outbox show <id>` for the
-  values. The webhook for that edit brings DealPilot in line with HubSpot; if it doesn't
-  arrive, the field differs until someone edits it in HubSpot.
+- **An outbox event became `conflict`:** an approved change was not written because someone
+  changed the field in HubSpot after the approval, even if what they left is the value the
+  approval was based on. `uv run dealpilot outbox list --status conflict`, `outbox show <id>`
+  for the values. The webhook for that edit brings DealPilot in line with HubSpot; if it
+  doesn't arrive, the field differs until someone edits it in HubSpot.
 
 Conflicts don't hold back other events and are never retried.
 

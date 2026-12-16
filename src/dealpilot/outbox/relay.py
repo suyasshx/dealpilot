@@ -147,6 +147,7 @@ class OutboxRelay:
         target = Target(
             deal,
             account,
+            approved_at=event.created_at,
             store_ids=partial(self._store_ids, deal.id, account.id),
             before_queue=before_queue,
             still_ours=lambda: time.monotonic() < lease_ends,
@@ -184,7 +185,7 @@ class OutboxRelay:
                     detail = result.detail
                     reason = (
                         f"conflict: HubSpot holds {detail['hubspot']!r} for {result.property}, "
-                        f"expected {detail['expected']!r}; not overwritten"
+                        f"{detail['reason']}; not overwritten"
                     )
                     ours = await queue.mark_conflict(session, event, reason)
                     audit.record(
@@ -197,7 +198,11 @@ class OutboxRelay:
                         field=detail.get("field"),
                         old=detail["expected"],
                         new=detail["ours"],
-                        context={"outbox_id": str(event.id), "hubspot_value": detail["hubspot"]},
+                        context={
+                            "outbox_id": str(event.id),
+                            "hubspot_value": detail["hubspot"],
+                            "reason": detail["reason"],
+                        },
                     )
                 else:
                     ours = await queue.mark_delivered(session, event)

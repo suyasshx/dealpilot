@@ -215,11 +215,12 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
 - **A new deal starts from its values before the queued changes.** The queued changes then
   apply on top, in order, and each finds exactly the value it expects.
 - **Property writes are guarded.** HubSpot has no conditional update (no If-Match), so the
-  relay reads the property first:
+  relay reads the property first. One request returns its value, when it was set and by whom:
   - HubSpot holds the new value: already done (a redelivery), so nothing is written.
-  - HubSpot holds the old value: the new value is written.
-  - HubSpot holds anything else: someone changed it after the approval. The event becomes
-    `conflict` and nothing is overwritten.
+  - HubSpot holds the old value, and no person has set it since the approval: the new value is
+    written.
+  - Anything else: someone changed the field after the approval, even if what they left is the
+    old value. The event becomes `conflict` and nothing is overwritten.
 
   This is M3's stale guard at the CRM boundary.
 
@@ -282,9 +283,10 @@ from approvals. Our own writes come back at most as echoes.
 
 **Trade-offs.**
 - **The guard narrows a race but can't close it.** An edit landing in the milliseconds
-  between our read and our write is overwritten. It also compares values: a field that
-  someone changes and puts back between an approval and its delivery (about a second,
-  unless HubSpot is down) looks untouched.
+  between our read and our write is overwritten. And when the value is the one the approval
+  expected, only a person (`userId:…` in its history) counts as someone who changed it. If a
+  workflow or another app put it back, the field looks untouched: the relay doesn't know our
+  own app's id, so it can't tell them from our own previous write.
 - **Extra reads.** One GET per write and one per inbound event come out of the rate budget.
   That's fine at this volume; batch reads are the next step.
 - **Two relays creating one company at the same instant** both upsert it, with the same
