@@ -30,6 +30,7 @@ class LabelledCall:
     transcript: TranscriptInput
     labels: DealInsights
     checked: bool  # has a person checked the labels?
+    week_only: tuple[str, ...] = ()  # labelled dates for which only the week was said
 
 
 class Attempt(BaseModel):

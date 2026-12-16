@@ -1,0 +1,253 @@
+"""The results as Markdown: for the terminal, and for data/evals/README.md."""
+
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from statistics import mean, median
+
+from dealpilot.agents.schema import DealInsights
+from dealpilot.evals.answers import LabelledCall, SavedAnswer
+from dealpilot.evals.scoring import FREE_TEXT, ONE_RIGHT_ANSWER, STAGE, Fact, Score, score
+
+NAMES = {
+    "framework": "Frameworks",
+    "budget": "Budget",
+    "deadline": "Deadline",
+    "next step date": "Dates of next steps",
+    "competitor": "Competitors",
+    "person": "People",
+    "pain point": "Pain points",
+    "objection": "Objections",
+    "next step": "Next steps",
+    "compelling event": "Compelling event",
+    "MEDDPICC": "MEDDPICC",
+    STAGE: "Stage (in neither total)",
+}
+REASONS = {
+    "too_short": "the quote has one or two words",
+    "not_found": "the quote is not in the call",
+    "ellipsis": 'the quote is shortened with "..."',
+    "too_long": "the quote is too long",
+}
+
+
+@dataclass(frozen=True)
+class Run:
+    """One model's answers, scored. Only rounds in which it answered every call."""
+
+    model: str
+    rounds: list[list[Score]]
+    answers: list[SavedAnswer]
+
+    def per_round(self, count: Callable[[Score], int]) -> list[int]:
+        return [sum(count(s) for s in scores) for scores in self.rounds]
+
+
+def parsed(answer: SavedAnswer) -> DealInsights | None:
+    if answer.status != "succeeded":
+        return None
+    return DealInsights.model_validate_json(answer.attempts[-1].text or "")
+
+
+def evaluate(
+    calls: Sequence[LabelledCall], answers: Sequence[SavedAnswer], *, min_confidence: float
+) -> Run | None:
+    """None if no round is complete yet."""
+    by_key = {(a.round, a.call): a for a in answers}
+    complete = [
+        n for n in sorted({a.round for a in answers}) if all((n, c.name) in by_key for c in calls)
+    ]
+    if not complete:
+        return None
+    return Run(
+        model=answers[0].model,
+        rounds=[
+            [score(c, parsed(by_key[n, c.name]), min_confidence=min_confidence) for c in calls]
+            for n in complete
+        ],
+        answers=[by_key[n, c.name] for n in complete for c in calls],
+    )
+
+
+def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
+    if not runs:
+        return "No model has answered every call yet."
+    rounds = ", ".join(f"{r.model} {len(r.rounds)}" for r in runs)
+    checked = sum(c.checked for c in calls)
+    return "\n".join(
+        [
+            "# How good is the extraction?",
+            "",
+            f"{len(calls)} labelled calls. Rounds per model: {rounds}. Numbers are averages per "
+            "round, with the lowest and highest round in brackets.",
+            "",
+            f"**Labels:** written by Claude Opus 5.5. A person has checked {checked} of "
+            f"{len(calls)} calls.",
+            "",
+            "## Facts found",
+            "",
+            *_facts_table(runs),
+            "",
+            "Free text counts as found if its quote comes from the same speaker turn as the "
+            "label's quote. What is not in the labels there can still be true.",
+            "",
+            "## What the quote check costs",
+            "",
+            *_table(["Per round", *(r.model for r in runs)], _quote_check(runs)),
+            "",
+            "## Values nobody would have looked at",
+            "",
+            *_table(["Per round", *(r.model for r in runs)], _unasked(runs)),
+            "",
+            "## Failures, time and cost",
+            "",
+            *_table(["", *(r.model for r in runs)], _effort(runs)),
+            "",
+            "Written by `dealpilot eval report --save` from the answers in this folder. The rules "
+            "behind the numbers: ADR-010 in docs/DECISIONS.md.",
+        ]
+    )
+
+
+def _facts_table(runs: Sequence[Run]) -> list[str]:
+    header = ["", "Labels"]
+    for run in runs:
+        header += [f"{run.model}: found", "not in the labels"]
+    rows = []
+    for title, kinds in [
+        ("**One right answer**", ONE_RIGHT_ANSWER),
+        *((NAMES[k], (k,)) for k in ONE_RIGHT_ANSWER),
+        ("**Free text**", FREE_TEXT),
+        *((NAMES[k], (k,)) for k in FREE_TEXT),
+        (NAMES[STAGE], (STAGE,)),
+    ]:
+        row = [title, str(_labels(runs[0], kinds))]
+        for run in runs:
+            row += [
+                _percent(run.per_round(_count("found", kinds)), _labels(run, kinds)),
+                _average(run.per_round(_count("extra", kinds))),
+            ]
+        rows.append(row)
+    return _table(header, rows)
+
+
+def _quote_check(runs: Sequence[Run]) -> list[list[str]]:
+    def found(run: Run, kinds: Sequence[str], *, with_check: bool) -> str:
+        parts = ["found"] if with_check else ["found", "lost"]
+        return _percent(
+            run.per_round(lambda s: sum(_count(part, kinds)(s) for part in parts)),
+            _labels(run, kinds),
+        )
+
+    rows = _averages(
+        runs,
+        [
+            ("Facts dropped", lambda s: len(s.reasons)),
+            *((f"- {text}", _dropped_for(reason)) for reason, text in REASONS.items()),
+            ("Dropped, but in the labels", lambda s: len(s.lost)),
+        ],
+    )
+    for title, kinds in [("One right answer", ONE_RIGHT_ANSWER), ("Free text", FREE_TEXT)]:
+        rows += [
+            [f"{title}: found", *(found(r, kinds, with_check=True) for r in runs)],
+            [f"{title}: found without it", *(found(r, kinds, with_check=False) for r in runs)],
+        ]
+    return rows
+
+
+def _unasked(runs: Sequence[Run]) -> list[list[str]]:
+    title = "Frameworks, competitors and dates that fill an empty CRM field by themselves"
+    return _averages(
+        runs,
+        [
+            (title, lambda s: len(s.unasked)),
+            ("Of these, not in the labels", lambda s: len(s.unasked_extra)),
+        ],
+    )
+
+
+def _effort(runs: Sequence[Run]) -> list[list[str]]:
+    def seconds(run: Run) -> str:
+        middle = round(median(sum(t.latency_ms for t in a.attempts) for a in run.answers) / 1000)
+        return f"{middle // 60} min {middle % 60} s" if middle >= 60 else f"{middle} s"
+
+    def dollars(run: Run) -> str:
+        total = sum((t.cost_usd for a in run.answers for t in a.attempts), Decimal(0))
+        return f"${total / len(run.answers):.4f}"
+
+    return [
+        ["Answers", *(str(len(r.answers)) for r in runs)],
+        [
+            "- that needed more than one attempt",
+            *(str(sum(len(a.attempts) > 1 for a in r.answers)) for r in runs),
+        ],
+        [
+            "- without a valid answer in the end",
+            *(str(sum(a.status != "succeeded" for a in r.answers)) for r in runs),
+        ],
+        ["Time per call (median)", *(seconds(r) for r in runs)],
+        ["Cost per call (average)", *(dollars(r) for r in runs)],
+    ]
+
+
+def explain(calls: Sequence[LabelledCall], run: Run, name: str) -> str:
+    """Every fact of one call, round by round: what the numbers are made of."""
+    position = [c.name for c in calls].index(name)
+    lines = []
+    for number, scores in enumerate(run.rounds, start=1):
+        s = scores[position]
+        lines.append(f"{run.model}, round {number}")
+        for title, found in [
+            ("found", s.found),
+            ("dropped by the quote check, but in the labels", s.lost),
+            ("missed", s.missed),
+            ("not in the labels", s.extra),
+            ("dropped by the quote check, and not in the labels", s.stopped),
+        ]:
+            lines += [f"  {title}:", *(f"    {_line(f, s)}" for f in found)] if found else []
+    return "\n".join(lines)
+
+
+def _line(fact: Fact, s: Score) -> str:
+    kind = f"{fact.kind} {fact.slot}".strip()
+    unseen = "  <- would fill the CRM field unseen" if fact in s.unasked_extra else ""
+    return f'{kind}: {fact.value}  "{fact.quote}"{unseen}'
+
+
+# --- small helpers ------------------------------------------------------------------------
+
+
+def _count(part: str, kinds: Sequence[str]) -> Callable[[Score], int]:
+    return lambda s: sum(f.kind in kinds for f in getattr(s, part))
+
+
+def _dropped_for(reason: str) -> Callable[[Score], int]:
+    return lambda s: s.reasons.count(reason)
+
+
+def _averages(
+    runs: Sequence[Run], counts: Sequence[tuple[str, Callable[[Score], int]]]
+) -> list[list[str]]:
+    return [[title, *(_average(r.per_round(count)) for r in runs)] for title, count in counts]
+
+
+def _labels(run: Run, kinds: Sequence[str]) -> int:
+    """The same in every round: each label is found, lost or missed."""
+    parts = [_count(part, kinds) for part in ("found", "lost", "missed")]
+    return sum(part(s) for s in run.rounds[0] for part in parts)
+
+
+def _percent(counts: Sequence[int], of: int) -> str:
+    shares = [round(100 * n / of) for n in counts]
+    spread = f" ({min(shares)}-{max(shares)})" if len(shares) > 1 else ""
+    return f"{round(100 * mean(counts) / of)}%{spread}"
+
+
+def _average(counts: Sequence[int]) -> str:
+    spread = f" ({min(counts)}-{max(counts)})" if len(counts) > 1 else ""
+    return f"{mean(counts):.1f}".removesuffix(".0") + spread
+
+
+def _table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> list[str]:
+    align = ["---", *("--:" for _ in header[1:])]
+    return [f"| {' | '.join(row)} |" for row in (header, align, *rows)]

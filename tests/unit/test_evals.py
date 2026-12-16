@@ -1,13 +1,27 @@
-"""The eval, with a fake model: asking and saving."""
+"""The eval: asking (with a fake model), scoring and the results table."""
 
 import json
+from dataclasses import replace
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx
+import pytest
 
 from dealpilot.agents.schema import DealInsights
-from dealpilot.evals.answers import LabelledCall, answers_file, ask_missing, load_answers
+from dealpilot.cli.evals import load_calls
+from dealpilot.evals.answers import (
+    Attempt,
+    LabelledCall,
+    SavedAnswer,
+    answers_file,
+    ask_missing,
+    load_answers,
+)
+from dealpilot.evals.report import evaluate, explain, render
+from dealpilot.evals.scoring import Fact, Score, label_facts, score
 from tests.conftest import make_settings
 from tests.fakes import FakeLlm, brandt_insights
 from tests.unit.test_extractor import doc
@@ -88,3 +102,234 @@ def test_one_file_per_model_and_prompt(tmp_path: Path) -> None:
     local = make_settings(llm_provider="ollama")
     assert answers_file(tmp_path, local).name == "qwen3-4b_extract.v2.jsonl"
     assert answers_file(tmp_path, make_settings()).name == "claude-haiku-5-5_extract.v2.jsonl"
+
+
+# --- scoring -----------------------------------------------------------------------------
+
+CONTENT = """\
+Jonas Weber: What do you need, and by when?
+Tobias De Vries: The OEM wants a TISAX label by the end of March.
+Jonas Weber: Did you look at anyone else?
+Tobias De Vries: AuditFlow, they quoted us eighteen thousand a year.
+Matteo Byrne: And a small firm from Bologna helps us with the documents.
+Tobias De Vries: We have around thirty thousand euros for the first year.
+Jonas Weber: I'll send you the security pack next week."""
+
+NOTHING: dict[str, Any] = {
+    "pain_points": [],
+    "frameworks": [],
+    "compelling_event": None,
+    "budget": None,
+    "stakeholders": [],
+    "meddpicc": dict.fromkeys(
+        ("metrics", "economic_buyer", "decision_criteria", "decision_process", "paper_process",
+         "identified_pain", "champion")
+    ),
+    "objections": [],
+    "competitors": [],
+    "next_steps": [],
+    "stage_suggestion": None,
+}  # fmt: skip
+OEM = "The OEM wants a TISAX label by the end of March"
+
+
+def cited(value: object, quote: str, confidence: float = 0.9) -> dict[str, object]:
+    return {"value": value, "quote": quote, "confidence": confidence}
+
+
+def insights(**given: object) -> DealInsights:
+    return DealInsights.model_validate(NOTHING | given)
+
+
+def event(deadline: str | None, quote: str = OEM) -> dict[str, object]:
+    value = {"description": "OEM asks", "deadline": deadline, "deadline_text": None}
+    return cited(value, quote)
+
+
+def budget(low: int | None, high: int | None, quote: str) -> dict[str, object]:
+    return cited({"min_eur": low, "max_eur": high, "notes": None}, quote)
+
+
+def step(due: str | None, quote: str) -> dict[str, object]:
+    value = {"action": "Send it", "owner_name": None, "owner_side": "us", "due_date": due}
+    return cited(value, quote)
+
+
+def person(name: str, quote: str = OEM) -> dict[str, object]:
+    return cited({"name": name, "title": None, "side": "prospect", "role": "unknown"}, quote)
+
+
+def compare(
+    labels: DealInsights, answer: DealInsights | None, week_only: tuple[str, ...] = ()
+) -> Score:
+    call = replace(labelled("a"), labels=labels, week_only=week_only)
+    call = replace(call, transcript=replace(call.transcript, content=CONTENT))
+    return score(call, answer, min_confidence=0.85)
+
+
+def values(facts: list[Fact]) -> list[str]:
+    return [f.value for f in facts]
+
+
+def test_the_labels_score_100_percent_against_themselves_and_an_empty_answer_0() -> None:
+    calls = load_calls(make_settings())
+    assert len(calls) >= 16
+    for call in calls:
+        labels = label_facts(call)
+        same = score(call, call.labels, min_confidence=0.85)
+        assert same.found == labels, call.name
+        assert same.lost == same.missed == same.extra == same.stopped == []
+        assert sum("-W" in v for v in values(labels)) == len(call.week_only), call.name
+        for nothing in (insights(), None):
+            assert score(call, nothing, min_confidence=0.85).missed == labels
+
+
+def test_a_date_counts_only_if_it_is_the_right_one() -> None:
+    # Seen from the local model: "by the end of March", in a call from November, as a date that
+    # was already over. Nobody would have been asked about it.
+    s = compare(
+        insights(compelling_event=event("2027-03-31")),
+        insights(compelling_event=event("2026-03-31")),
+    )
+    assert values(s.found) == ["OEM asks"]  # the event itself is right
+    assert values(s.missed) == ["2027-03-31"]
+    assert values(s.extra) == values(s.unasked_extra) == ["2026-03-31"]
+
+
+@pytest.mark.parametrize(
+    ("due", "found"), [("2026-11-23", True), ("2026-11-27", True), ("2026-11-30", False)]
+)
+def test_any_day_of_the_week_is_right_if_only_the_week_was_said(due: str, found: bool) -> None:
+    quote = "I'll send you the security pack next week"
+    s = compare(
+        insights(next_steps=[step("2026-11-27", quote)]),
+        insights(next_steps=[step(due, quote)]),
+        week_only=("2026-11-27",),
+    )
+    assert ("2026-W48" in values(s.found)) is found
+
+
+def test_a_budget_is_the_same_amounts_and_not_a_competitors_price() -> None:
+    quote = "We have around thirty thousand euros for the first year"
+    labels = insights(budget=budget(None, 30_000, quote))
+    assert values(compare(labels, insights(budget=budget(30_000, 30_000, quote))).found) == [
+        "30000"
+    ]
+    wrong = compare(
+        labels, insights(budget=budget(None, 18_000, "they quoted us eighteen thousand a year"))
+    )
+    assert (values(wrong.missed), values(wrong.extra)) == (["30000"], ["18000"])
+    assert wrong.unasked_extra == []  # a budget is never filled in without asking
+
+
+def test_names_may_lack_a_title_or_a_first_name() -> None:
+    s = compare(
+        insights(stakeholders=[person("Dr. Tobias De Vries"), person("Matteo Byrne")]),
+        insights(stakeholders=[person("De Vries"), person("Matteo Nieminen")]),
+    )
+    assert values(s.found) == ["Dr. Tobias De Vries"]
+    assert values(s.missed) == ["Matteo Byrne"]
+    assert values(s.extra) == ["Matteo Nieminen"]
+
+
+def test_a_competitor_without_a_name_is_found_by_its_place_in_the_call() -> None:
+    bologna = "a small firm from Bologna helps us"
+    s = compare(
+        insights(competitors=[cited("Unnamed consultancy", bologna)]),
+        insights(competitors=[cited("local consultant", "And a small firm from Bologna")]),
+    )
+    assert values(s.found) == ["Unnamed consultancy"]
+
+
+def test_free_text_is_found_if_its_quote_comes_from_the_same_turn() -> None:
+    labels = insights(pain_points=[cited("No label, no new orders", OEM)])
+
+    def found(quote: str) -> bool:
+        return bool(compare(labels, insights(pain_points=[cited("Other words", quote)])).found)
+
+    assert found("wants a TISAX label")
+    assert found("Tobias De Vries: The OEM wants a TISAX label")
+    assert not found("they quoted us eighteen thousand a year")
+    # Three words that are in the text, so the quote check lets them pass. But it is only the
+    # name in front of the turn, which proves nothing.
+    assert not found("Tobias De Vries")
+
+
+def test_a_meddpicc_field_is_only_compared_with_the_same_field() -> None:
+    def meddpicc(field: str) -> DealInsights:
+        return insights(meddpicc=NOTHING["meddpicc"] | {field: cited("TISAX", OEM)})
+
+    assert compare(meddpicc("identified_pain"), meddpicc("identified_pain")).found
+    assert not compare(meddpicc("identified_pain"), meddpicc("paper_process")).found
+
+
+def test_what_the_quote_check_drops_is_lost_if_it_was_true() -> None:
+    labels = insights(frameworks=[cited("tisax", OEM)], pain_points=[cited("No label", OEM)])
+    answer = insights(
+        frameworks=[cited("tisax", "TISAX"), cited("soc2", "SOC 2")],
+        pain_points=[
+            cited("No label", "The OEM wants the TISAX label by end of March"),  # tidied up
+            cited("Too little time", "we will never make it in time"),  # invented
+        ],
+    )
+    s = compare(labels, answer)
+    assert s.found == s.missed == []
+    assert values(s.lost) == ["tisax", "No label"]
+    assert values(s.stopped) == ["soc2", "Too little time"]
+    assert sorted(s.reasons) == ["not_found", "not_found", "too_short", "too_short"]
+
+
+def test_a_fact_said_twice_is_not_lost_if_one_quote_is_good() -> None:
+    labels = insights(frameworks=[cited("tisax", OEM)])
+    s = compare(labels, insights(frameworks=[cited("tisax", "TISAX"), cited("tisax", OEM)]))
+    assert (values(s.found), s.lost, s.reasons) == (["tisax"], [], [])
+
+
+def test_a_low_confidence_fact_waits_for_a_person() -> None:
+    def wrong(confidence: float) -> list[Fact]:
+        rival = cited("Bologna Consulting", "And a small firm from Bologna", confidence)
+        return compare(insights(), insights(competitors=[rival])).unasked_extra
+
+    assert values(wrong(0.9)) == ["Bologna Consulting"]
+    assert wrong(0.6) == []
+
+
+# --- the results table ---------------------------------------------------------------------
+
+
+def saved(call: str, number: int, answer: DealInsights | None) -> SavedAnswer:
+    text = answer.model_dump_json() if answer else "{broken"
+    attempt = Attempt(
+        text=text, stop_reason="end_turn", input_tokens=1, output_tokens=1,
+        cost_usd=Decimal("0.002"), latency_ms=90_000,
+    )  # fmt: skip
+    return SavedAnswer(
+        call=call, round=number, model="m", prompt="extract.v2", asked_at=datetime.now(UTC),
+        status="succeeded" if answer else "invalid", error=None, attempts=[attempt],
+    )  # fmt: skip
+
+
+def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
+    a, b = labelled("a"), labelled("b")
+    answers = [
+        saved("a", 1, a.labels),
+        saved("b", 1, b.labels),
+        saved("a", 2, a.labels),
+        saved("b", 2, None),  # no valid answer: all of its labels are missed
+        saved("a", 3, None),  # b is still to come, so round 3 doesn't count yet
+    ]
+    run = evaluate([a, b], answers, min_confidence=0.85)
+    assert run is not None
+    text = render([a, replace(b, checked=True)], [run])
+    assert "Rounds per model: m 2." in text
+    assert "A person has checked 1 of 2 calls." in text
+    assert "| Frameworks | 2 | 75% (50-100) | 0 (0-0) |" in text
+    assert "| - without a valid answer in the end | 1 |" in text
+    assert "| Time per call (median) | 1 min 30 s |" in text
+    assert "| Cost per call (average) | $0.0020 |" in text
+    details = explain([a, b], run, "b")
+    assert "m, round 1\n  found:\n    framework: iso27001" in details
+    assert "m, round 2\n  missed:" in details
+
+    assert evaluate([a, b], answers[:1], min_confidence=0.85) is None
+    assert render([a, b], []) == "No model has answered every call yet."
