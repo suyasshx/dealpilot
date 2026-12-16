@@ -16,11 +16,13 @@ NAMES = {
     "next step date": "Dates of next steps",
     "competitor": "Competitors",
     "person": "People",
+    "economic buyer": "Economic buyer",
+    "champion": "Champion",
     "pain point": "Pain points",
     "objection": "Objections",
     "next step": "Next steps",
     "compelling event": "Compelling event",
-    "MEDDPICC": "MEDDPICC",
+    "MEDDPICC": "Other MEDDPICC fields",
     STAGE: "Stage (in neither total)",
 }
 REASONS = {
@@ -238,6 +240,8 @@ def _labels(run: Run, kinds: Sequence[str]) -> int:
 
 
 def _percent(counts: Sequence[int], of: int) -> str:
+    if of == 0:
+        return "-"
     shares = [round(100 * n / of) for n in counts]
     spread = f" ({min(shares)}-{max(shares)})" if len(shares) > 1 else ""
     return f"{round(100 * mean(counts) / of)}%{spread}"
