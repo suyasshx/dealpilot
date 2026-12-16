@@ -35,7 +35,7 @@ REASONS = {
 class Run:
     """One model's answers, scored. Only rounds in which it answered every call."""
 
-    model: str
+    name: str  # model and prompt version, as in `dealpilot status`
     rounds: list[list[Score]]
     answers: list[SavedAnswer]
 
@@ -60,7 +60,7 @@ def evaluate(
     if not complete:
         return None
     return Run(
-        model=answers[0].model,
+        name=f"{answers[0].model} {answers[0].prompt}",
         rounds=[
             [score(c, parsed(by_key[n, c.name]), min_confidence=min_confidence) for c in calls]
             for n in complete
@@ -72,14 +72,14 @@ def evaluate(
 def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
     if not runs:
         return "No model has answered every call yet."
-    rounds = ", ".join(f"{r.model} {len(r.rounds)}" for r in runs)
+    rounds = ", ".join(f"{len(r.rounds)} with {r.name}" for r in runs)
     checked = sum(c.checked for c in calls)
     return "\n".join(
         [
             "# How good is the extraction?",
             "",
-            f"{len(calls)} labelled calls. Rounds per model: {rounds}. Numbers are averages per "
-            "round, with the lowest and highest round in brackets.",
+            f"{len(calls)} labelled calls. Rounds: {rounds}. Numbers are averages per round, with "
+            "the lowest and highest round in brackets.",
             "",
             f"**Labels:** written by Claude Opus 5.5. A person has checked {checked} of "
             f"{len(calls)} calls.",
@@ -93,15 +93,15 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
             "",
             "## What the quote check costs",
             "",
-            *_table(["Per round", *(r.model for r in runs)], _quote_check(runs)),
+            *_table(["Per round", *(r.name for r in runs)], _quote_check(runs)),
             "",
             "## Values nobody would have looked at",
             "",
-            *_table(["Per round", *(r.model for r in runs)], _unasked(runs)),
+            *_table(["Per round", *(r.name for r in runs)], _unasked(runs)),
             "",
             "## Failures, time and cost",
             "",
-            *_table(["", *(r.model for r in runs)], _effort(runs)),
+            *_table(["", *(r.name for r in runs)], _effort(runs)),
             "",
             "Written by `dealpilot eval report --save` from the answers in this folder. The rules "
             "behind the numbers: ADR-010 in docs/DECISIONS.md.",
@@ -112,7 +112,7 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
 def _facts_table(runs: Sequence[Run]) -> list[str]:
     header = ["", "Labels"]
     for run in runs:
-        header += [f"{run.model}: found", "not in the labels"]
+        header += [f"{run.name}: found", "not in the labels"]
     rows = []
     for title, kinds in [
         ("**One right answer**", ONE_RIGHT_ANSWER),
@@ -196,7 +196,7 @@ def explain(calls: Sequence[LabelledCall], run: Run, name: str) -> str:
     lines = []
     for number, scores in enumerate(run.rounds, start=1):
         s = scores[position]
-        lines.append(f"{run.model}, round {number}")
+        lines.append(f"{run.name}, round {number}")
         for title, found in [
             ("found", s.found),
             ("dropped by the quote check, but in the labels", s.lost),
