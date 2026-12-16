@@ -24,13 +24,13 @@ from pydantic import ValidationError
 
 from dealpilot.agents.evidence import verify_evidence
 from dealpilot.agents.schema import SCHEMA_VERSION, DealInsights
+from dealpilot.evals.answers import CHECKED, UNCHECKED, is_checked
 from dealpilot.evals.scoring import Said
 from dealpilot.ingestion.processing import parse_raw_event
 
 ROOT = Path(__file__).resolve().parents[1]
 GOLD_DIR = ROOT / "data" / "synthetic" / "gold"
 SOURCES = {"call.completed": "call_recorder", "email.message": "email"}
-UNCHECKED = "(not human-reviewed)"  # part of "annotator" until a person confirms the labels
 
 EMPTY: dict[str, Any] = {
     "pain_points": [],
@@ -63,7 +63,7 @@ def new(source: Path) -> Path:
     doc = {
         "source": source.resolve().relative_to(ROOT).as_posix(),
         "schema_version": SCHEMA_VERSION,
-        "annotator": "",
+        "annotator": UNCHECKED,
         "notes": "",
         "insights": EMPTY,
     }
@@ -76,14 +76,24 @@ def check_file(path: Path) -> list[str]:
     problems = []
     if doc.get("schema_version") != SCHEMA_VERSION:
         problems.append(f"schema_version is {doc.get('schema_version')!r}, want {SCHEMA_VERSION}")
-    if not doc.get("annotator"):
-        problems.append("annotator is empty")
+    annotator = doc.get("annotator") or ""
+    if UNCHECKED not in annotator and not is_checked(doc):
+        problems.append(f"annotator needs {UNCHECKED!r} until a person has confirmed the labels")
+    elif annotator.startswith("("):
+        problems.append("annotator doesn't say who wrote the labels")
     try:
         insights = DealInsights.model_validate(doc["insights"])
     except ValidationError as exc:
         return [*problems, f"schema: {exc.error_count()} errors, first: {exc.errors()[0]['msg']}"]
-    _, dropped = verify_evidence(insights, transcript_text(ROOT / doc["source"]))
+    content = transcript_text(ROOT / doc["source"])
+    _, dropped = verify_evidence(insights, content)
     problems += [f"{d.path}: quote {d.reason}: {d.quote!r}" for d in dropped]
+    said, wrong = Said(content), {d.quote for d in dropped}
+    problems += [
+        f"{field}: nobody says {quote!r}"  # it is only the name in front of a turn
+        for field, _, quote in labels(doc["insights"])
+        if quote is not None and quote not in wrong and not said.turns_of(quote)
+    ]
     return problems
 
 
@@ -120,7 +130,7 @@ def _as_list(node: Any) -> list[Any]:
 
 def review(name: str | None) -> None:
     files = sorted(GOLD_DIR.glob("*.json"))
-    todo = [f for f in files if UNCHECKED in f.read_text(encoding="utf-8")]
+    todo = [f for f in files if not is_checked(json.loads(f.read_text(encoding="utf-8")))]
     if name is None and not todo:
         print(f"a person has checked all {len(files)} calls")
         return
@@ -141,10 +151,13 @@ def review(name: str | None) -> None:
                 print(f'    > {field}: {value}\n      "{quote}"')
     empty = [field for field, _, quote in every if quote is None]
     print(f"\nThe labels say this is not in the call: {', '.join(empty) or '-'}\n")
-    if UNCHECKED not in text:
+    if is_checked(doc):
         print(f"already checked: {doc['annotator']}")
         return
     print(f"Something wrong or missing? Change {path.relative_to(ROOT)} and run this again.")
+    if problems := check_file(path):  # a label with a wrong quote may not even be shown above
+        print("Nobody can confirm this before it is corrected:", *problems, sep="\n    ")
+        return
     if not sys.stdin.isatty():
         print("Not confirmed: only a person at a terminal can do that.")
         return
@@ -152,7 +165,7 @@ def review(name: str | None) -> None:
     # Without what nobody can see: PowerShell may add a byte order mark to an empty line.
     person = "".join(c for c in typed if c.isprintable()).strip()
     if any(c.isalpha() for c in person):
-        checked = f"(checked by {person}, {datetime.now(UTC):%Y-%m-%d})"
+        checked = f"{CHECKED}{person}, {datetime.now(UTC):%Y-%m-%d})"
         as_json = json.dumps(checked, ensure_ascii=False)[1:-1]  # a name can contain a "
         path.write_text(text.replace(UNCHECKED, as_json, 1), encoding="utf-8", newline="\n")
         print(f"saved: {checked}")

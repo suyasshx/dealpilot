@@ -12,6 +12,7 @@ import pytest
 
 from dealpilot.agents.costs import worst_case_cost_usd
 from dealpilot.agents.llm import LlmRequest, LlmResponse
+from dealpilot.evals.answers import is_checked
 from dealpilot.ingestion.schemas import CallCompleted, EmailMessage
 from tests.conftest import REPO_ROOT
 from tests.fakes import brandt_insights, reply
@@ -129,7 +130,7 @@ def _gold_doc(insights: dict[str, Any]) -> dict[str, Any]:
     return {
         "source": "data/synthetic/fixtures/brandt_discovery_call.json",
         "schema_version": "deal_insights.v1",
-        "annotator": "test",
+        "annotator": "test (not human-reviewed)",
         "notes": "",
         "insights": insights,
     }
@@ -149,10 +150,34 @@ def test_gold_check_accepts_real_quotes_and_flags_invented_ones(tmp_path: Path) 
     ]
 
 
-def test_gold_template_is_schema_valid_when_empty() -> None:
-    from dealpilot.agents.schema import DealInsights
+def test_gold_check_flags_a_quote_that_is_only_a_speakers_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The quote check lets three words pass, but they are the name in front of a turn.
+    data = brandt_insights()
+    data["competitors"][0]["quote"] = "Tobias De Vries"
+    path = tmp_path / "call.json"
+    path.write_text(json.dumps(_gold_doc(data)), encoding="utf-8")
+    content = f"{_brandt_content()}\nTobias De Vries: Hi."
+    monkeypatch.setattr(gold, "transcript_text", lambda _: content)
+    assert gold.check_file(path) == ["competitors: nobody says 'Tobias De Vries'"]
 
-    DealInsights.model_validate(gold.EMPTY)
+
+def test_a_new_gold_file_does_not_count_as_checked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(gold, "GOLD_DIR", tmp_path)
+    source = REPO_ROOT / "data/synthetic/fixtures/brandt_discovery_call.json"
+    new = gold.new(source)
+    doc = json.loads(new.read_text(encoding="utf-8"))
+    assert not is_checked(doc)
+    assert gold.check_file(new) == ["annotator doesn't say who wrote the labels"]
+
+    new.write_text(json.dumps(doc | {"annotator": "Ada"}), encoding="utf-8")
+    assert not is_checked(json.loads(new.read_text(encoding="utf-8")))
+    assert gold.check_file(new) == [
+        "annotator needs '(not human-reviewed)' until a person has confirmed the labels"
+    ]
 
 
 @pytest.mark.parametrize(
@@ -198,6 +223,28 @@ def test_only_a_person_who_types_a_name_marks_labels_as_checked(
     assert annotator.startswith(f"claude (checked by {name}, 20")
     gold.review(None)
     assert "a person has checked all 1 calls" in capsys.readouterr().out
+
+
+def test_labels_with_a_wrong_quote_are_shown_but_not_confirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = brandt_insights()
+    data["competitors"][0]["quote"] = "We looked at Vanta last year"
+    path = tmp_path / "brandt.json"
+    path.write_text(json.dumps(_gold_doc(data)), encoding="utf-8")
+    before = path.read_bytes()
+    monkeypatch.setattr(gold, "GOLD_DIR", tmp_path)
+    monkeypatch.setattr(gold, "ROOT", tmp_path)
+    monkeypatch.setattr(gold, "transcript_text", lambda _: _brandt_content())
+    monkeypatch.setattr("builtins.input", lambda _: "Ada")
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(isatty=lambda: True))
+
+    gold.review("brandt")
+
+    assert "competitors[0]: quote not_found: 'We looked at Vanta last year'" in (
+        capsys.readouterr().out
+    )
+    assert path.read_bytes() == before
 
 
 def test_committed_transcripts_match_their_specs() -> None:

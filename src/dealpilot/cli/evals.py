@@ -23,7 +23,13 @@ from dealpilot.agents.schema import DealInsights
 from dealpilot.cli.extract import input_from_payload_file
 from dealpilot.core.config import Settings, get_settings
 from dealpilot.evals import report as results
-from dealpilot.evals.answers import LabelledCall, answers_file, ask_missing, load_answers
+from dealpilot.evals.answers import (
+    LabelledCall,
+    answers_file,
+    ask_missing,
+    is_checked,
+    load_answers,
+)
 
 app = typer.Typer(help="Measure the extraction against the labelled calls.", no_args_is_help=True)
 
@@ -40,7 +46,7 @@ def load_calls(settings: Settings) -> list[LabelledCall]:
                 name=path.stem,
                 transcript=input_from_payload_file(DATA.parent / doc["source"], settings),
                 labels=DealInsights.model_validate(doc["insights"]),
-                checked="not human-reviewed" not in doc["annotator"],
+                checked=is_checked(doc),
                 week_only=tuple(doc.get("week_only", ())),
             )
         )

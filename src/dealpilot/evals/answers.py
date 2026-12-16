@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import anthropic
 import httpx
@@ -23,6 +24,14 @@ from dealpilot.agents.llm import LlmClient, LlmRequest, LlmResponse
 from dealpilot.agents.prompts import load_prompt
 from dealpilot.agents.schema import DealInsights
 from dealpilot.core.config import Settings
+
+# In a label file's "annotator", after the name of who wrote the labels.
+UNCHECKED = "(not human-reviewed)"
+CHECKED = "(checked by "  # ... a person, on a date. Only `gold.py review` writes this.
+
+
+def is_checked(label_file: dict[str, Any]) -> bool:
+    return CHECKED in (label_file.get("annotator") or "")
 
 
 @dataclass(frozen=True)
