@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from dealpilot.db.models import Account, Deal
-from dealpilot.hubspot.client import CrmPermanentError, CrmTransientError
+from dealpilot.hubspot.client import CrmPermanentError, CrmTransientError, PropertyValue
 from dealpilot.hubspot.mapping import ACCOUNT_ID_PROPERTY, DEAL_ID_PROPERTY
 from dealpilot.hubspot.sync import Target, deliver
 from tests.conftest import HUBSPOT_APP
@@ -201,10 +201,22 @@ async def test_a_value_that_changes_between_the_two_reads_is_read_again() -> Non
 
     crm.meanwhile("get_deal", a_workflow_sets_it)
     change = set_event("next_step", "Intro call", "Send proposal")
+    result = await deliver(crm, "set_deal_property", change, target(deal_id="77"))
+    assert (result.outcome, result.detail["hubspot"]) == ("conflict", "Waiting for legal")
+    assert crm.writes == []
+
+
+async def test_two_reads_that_keep_disagreeing_are_left_for_later() -> None:
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID), "hs_next_step": "Intro call"}
+
+    async def out_of_date(deal_id: str, name: str) -> PropertyValue:
+        return PropertyValue("An older value", SAID_AT, str(HUBSPOT_APP))
+
+    crm.get_deal_property = out_of_date  # type: ignore[method-assign]
+    change = set_event("next_step", "Intro call", "Send proposal")
     with pytest.raises(CrmTransientError, match="changed between two reads"):
         await deliver(crm, "set_deal_property", change, target(deal_id="77"))
-    again = await deliver(crm, "set_deal_property", change, target(deal_id="77"))
-    assert (again.outcome, again.detail["hubspot"]) == ("conflict", "Waiting for legal")
     assert crm.writes == []
 
 
