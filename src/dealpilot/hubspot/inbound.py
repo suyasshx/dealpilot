@@ -7,8 +7,9 @@ whom. From that:
 
   1. not a DealPilot property of a deal we synced  -> ignored
   2. our own app set it                            -> echo: our write coming back. If we hold
-                                                      something else by now, with nothing
-                                                      queued that explains it, we take it over
+                                                      something else by now, we wait until no
+                                                      write of ours is left that could explain
+                                                      it, and then take HubSpot's value over
   3. we already applied an edit from that moment   -> ignored: a late or repeated event
   4. anything else is someone's edit               -> applied. The deal field takes HubSpot's
      value; a human_crm audit row is written with HubSpot's time (M3's conflict check reads
@@ -73,6 +74,7 @@ log = logging.getLogger(__name__)
 TOKEN_RETRY_S = 300.0  # no token, or HubSpot rejects it: someone has to fix that
 OUTAGE_RETRY_S = 30.0  # 5xx, timeout, no connection
 CREATING_RETRY_S = 30.0  # the relay hasn't stored the new deal's HubSpot id yet
+WRITING_RETRY_S = 30.0  # the relay isn't done with our own write yet
 
 
 def make_hubspot_handler(crm: CrmClient | None) -> Handler:
@@ -157,9 +159,12 @@ async def _process(
     assert deal is not None
     old = FIELDS[name].to_json(getattr(deal, name))
     if our_write:
-        writing = writing or await _has_unfinished_write(session, deal_id, name)
-        if writing or same(name, current, old):
+        if same(name, current, old):
             return "echo_ignored", {**detail, "reason": "DealPilot's own write"}
+        # A write of ours may explain the difference. It counts even if it finished after we
+        # asked HubSpot: the answer is from before it.
+        if writing or await _has_unfinished_write(session, deal_id, name):
+            raise RetryLater(WRITING_RETRY_S, f"a write of ours to {name} isn't finished yet")
         # An edit and a delivery crossed, and we were left with the edit while HubSpot has the
         # delivery. HubSpot is what people see, so its value stands.
         setattr(deal, name, FIELDS[name].from_json(current))
