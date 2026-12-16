@@ -144,10 +144,14 @@ class OutboxRelay:
                         if "old" in queued_payload
                         else await _old_from_proposal(session, change_id)
                     )
+            said_at = await session.scalar(
+                select(queue.said_at()).where(OutboxEvent.id == event.id)
+            )
+            assert said_at is not None
         target = Target(
             deal,
             account,
-            approved_at=event.created_at,
+            said_at=said_at,
             store_ids=partial(self._store_ids, event, deal.id, account.id),
             before_queue=before_queue,
             still_ours=lambda: time.monotonic() < lease_ends,

@@ -16,7 +16,7 @@ from tests.fakes import FakeCrm
 
 DEAL_ID = uuid.UUID(int=1)
 ACCOUNT_ID = uuid.UUID(int=2)
-APPROVED_AT = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
+SAID_AT = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
 
 
 def target(*, deal_id: str | None = None, company_id: str | None = None,
@@ -36,7 +36,7 @@ def target(*, deal_id: str | None = None, company_id: str | None = None,
         if stored is not None:
             stored.append((hubspot_deal_id, hubspot_company_id))
 
-    return Target(deal, account, APPROVED_AT, store_ids, before_queue or {})
+    return Target(deal, account, SAID_AT, store_ids, before_queue or {})
 
 
 def set_event(field: str, old: Any, new: Any) -> dict[str, Any]:
@@ -167,19 +167,19 @@ async def test_a_value_changed_in_hubspot_is_not_overwritten(hubspot_value: str,
 
 
 @pytest.mark.parametrize(
-    ("by", "minutes_after_approval", "outcome"),
+    ("by", "minutes_after_call", "outcome"),
     [
         ("userId:1", 5, "conflict"),  # a person typed it, or changed the field and put it back
-        ("userId:1", -5, "ok"),  # the approval started from their value
+        ("userId:1", -5, "ok"),  # the call is newer than their value
         (str(HUBSPOT_APP), 5, "ok"),  # our own previous change to this field, just delivered
     ],
 )
 async def test_the_expected_value_is_not_overwritten_if_a_person_set_it_since(
-    by: str, minutes_after_approval: int, outcome: str
+    by: str, minutes_after_call: int, outcome: str
 ) -> None:
     crm = FakeCrm()
     crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID)}
-    at = APPROVED_AT + timedelta(minutes=minutes_after_approval)
+    at = SAID_AT + timedelta(minutes=minutes_after_call)
     crm.edit("77", "hs_next_step", "Intro call", at=at, by=by)
     result = await deliver(
         crm,

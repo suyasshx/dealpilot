@@ -217,8 +217,9 @@ async def write_field(
             # writes only if it does (a guarded write, ADR-007).
             payload={"deal_id": str(deal.id), "field": field, "old": old, "value": value},
             correlation_id=correlation_id_var.get() or "",
-            # The moment of the approval: an edit in HubSpot is older or newer than this. The
-            # default, now(), is when the transaction began, before it waited for the deal.
+            # The moment of the approval: for an amount, an edit in HubSpot is older or newer than
+            # this. The default, now(), is when the transaction began, before it waited for the
+            # deal.
             created_at=func.clock_timestamp(),
         )
     )

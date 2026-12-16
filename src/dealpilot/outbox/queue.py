@@ -2,7 +2,7 @@
 
 Lifecycle of one event:
     pending --claim--> in_flight --delivered--> delivered
-                                 --conflict---> conflict    (changed in HubSpot since the approval)
+                                 --conflict---> conflict    (someone changed it in HubSpot)
                                  --429--------> pending     (after Retry-After; not a failure)
                                  --transient--> pending     (after backoff) or dead (limit hit)
                                  --permanent--> dead
@@ -20,12 +20,18 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from dealpilot.db import audit
-from dealpilot.db.models import OUTBOX_UNFINISHED, OutboxEvent
+from dealpilot.db.models import (
+    OUTBOX_UNFINISHED,
+    Extraction,
+    Interaction,
+    OutboxEvent,
+    ProposedChange,
+)
 
 
 @dataclass(frozen=True)
@@ -41,7 +47,6 @@ class ClaimedEvent:
     correlation_id: str
     worker_id: str
     claimed_at: datetime
-    created_at: datetime  # for a change: when it was approved
 
 
 async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> ClaimedEvent | None:
@@ -101,7 +106,6 @@ async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> C
                 OutboxEvent.failures,
                 OutboxEvent.correlation_id,
                 func.now(),
-                OutboxEvent.created_at,
             )
         )
     ).one_or_none()
@@ -119,8 +123,22 @@ async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> C
         correlation_id=row[8],
         worker_id=worker_id,
         claimed_at=row[9],
-        created_at=row[10],
     )
+
+
+def said_at() -> ColumnElement[datetime]:
+    """For a query on the outbox: when the conversation behind a change took place. What a person
+    did in HubSpot after that is newer than the change, and wins. A proposal's amount has no
+    conversation, so there the approval counts."""
+    conversation = (
+        select(Interaction.occurred_at)
+        .join(Extraction, Extraction.interaction_id == Interaction.id)
+        .join(ProposedChange, ProposedChange.extraction_id == Extraction.id)
+        .where(ProposedChange.id == OutboxEvent.proposed_change_id)
+        .correlate(OutboxEvent)
+        .scalar_subquery()
+    )
+    return func.coalesce(conversation, OutboxEvent.created_at)
 
 
 def _still_ours(event: ClaimedEvent) -> Any:
