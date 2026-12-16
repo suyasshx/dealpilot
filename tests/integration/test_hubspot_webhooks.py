@@ -24,6 +24,7 @@ from dealpilot.db.models import (
 )
 from dealpilot.hubspot.client import CrmPermanentError, CrmRateLimited, CrmTransientError
 from dealpilot.hubspot.signatures import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
+from dealpilot.outbox import queue as outbox
 from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.worker import queue as jobs
 from dealpilot.worker.handlers import build_handlers
@@ -649,7 +650,7 @@ async def test_an_edit_before_the_deals_id_is_stored_is_not_lost(
     await queue_change(sessionmaker, deal_id, "next_step", None, "Send proposal")
 
     async def a_person_is_quick() -> None:
-        # The deal exists in HubSpot, but its id isn't stored here until the delivery is done.
+        # The deal exists in HubSpot, but its id isn't stored here yet.
         hubspot_id, _ = fake_crm.deal_for(deal_id)
         fake_crm.edit(hubspot_id, "dealpilot_champion", "Petra Brandt")
         await hubspot_post(
@@ -660,9 +661,30 @@ async def test_an_edit_before_the_deals_id_is_stored_is_not_lost(
         assert (job.status, job.attempts) == ("queued", 0)
         assert wait > 20
 
-    fake_crm.meanwhile("update_deal", a_person_is_quick)
+    fake_crm.meanwhile("upsert_deal", a_person_is_quick)
     await relay.run_once()
     await make_jobs_due(sessionmaker)
+    await drain(worker)
+    assert (await deal_now(sessionmaker)).champion == "Petra Brandt"
+
+
+async def test_a_deal_whose_first_write_was_skipped_still_takes_edits(
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    change = await queue_change(sessionmaker, deal_id, "next_step", None, "Send proposal")
+    fake_crm.fail("update_deal", CrmPermanentError("400 VALIDATION_ERROR", status=400))
+    await relay.run_once()  # the deal is in HubSpot now, but its first change is refused
+    async with sessionmaker() as s, s.begin():
+        assert await outbox.skip(s, change, actor="ops", reason="a rule rejects the value")
+
+    hubspot_id, _ = fake_crm.deal_for(deal_id)
+    fake_crm.edit(hubspot_id, "dealpilot_champion", "Petra Brandt")
+    await hubspot_post(client, [hubspot_change(hubspot_id, "dealpilot_champion", "Petra Brandt")])
     await drain(worker)
     assert (await deal_now(sessionmaker)).champion == "Petra Brandt"
 

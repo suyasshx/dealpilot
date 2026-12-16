@@ -229,11 +229,13 @@ class FakeCrm:
         return record
 
     async def upsert_deal(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
-        return self._run(
+        record = self._run(
             "upsert_deal",
             "POST",
             lambda: self._upsert(self.deals, DEAL_ID_PROPERTY, dealpilot_id, properties),
         )
+        await self._let_others_run("upsert_deal")
+        return record
 
     async def upsert_company(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
         return self._run(
