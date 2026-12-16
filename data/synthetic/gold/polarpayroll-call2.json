@@ -3,6 +3,7 @@
   "schema_version": "deal_insights.v1",
   "annotator": "claude-opus-5-5 (not human-reviewed)",
   "notes": "Call date 2026-11-11. Budget withheld, so null. 'Fourth week of May 2027' resolved to its Monday, 2027-05-24.",
+  "week_only": ["2027-05-24"],
   "insights": {
     "pain_points": [
       {"value": "Largest customer's vendor audit requires ISO 27001 and GDPR proof", "confidence": 0.9, "quote": "they asked for an ISO 27001 certificate and proof of GDPR compliance"},
@@ -20,7 +21,6 @@
     "budget": null,
     "stakeholders": [
       {"value": {"name": "Markus Moreau", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.85, "quote": "She decides together with me."},
-      {"value": {"name": "CEO (unnamed)", "title": "CEO", "side": "prospect", "role": "economic_buyer"}, "confidence": 0.75, "quote": "I'll review it with our CEO."},
       {"value": {"name": "Markus Rossi", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.6, "quote": "What I like is the link between processing activities and risks."},
       {"value": {"name": "Lucas Lindgren", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.75, "quote": "Yes, I can do that."}
     ],

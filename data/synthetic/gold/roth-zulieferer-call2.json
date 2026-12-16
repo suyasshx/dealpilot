@@ -3,6 +3,7 @@
   "schema_version": "deal_insights.v1",
   "annotator": "claude-opus-5-5 (not human-reviewed)",
   "notes": "Call date 2026-11-20. Verbal commit; order form to be signed next week. 'Next week' resolved to Friday 2026-11-27.",
+  "week_only": ["2026-11-27"],
   "insights": {
     "pain_points": [
       {"value": "Information security is one person plus a part-time apprentice", "confidence": 0.9, "quote": "it's me and, um, a part-time apprentice"},
@@ -27,7 +28,7 @@
       {"value": {"name": "Matteo Vogel", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.6, "quote": "The data protection part I can do"}
     ],
     "meddpicc": {
-      "metrics": {"value": "1 to 1.5 days/week of CISO time until February; contributors a few hours each", "confidence": 0.6, "quote": "I'd plan one to one and a half days per week for you until February"},
+      "metrics": null,
       "economic_buyer": {"value": "Mikkel De Vries, approves up to EUR 20k himself", "confidence": 0.9, "quote": "I can approve up to twenty thousand myself."},
       "decision_criteria": {"value": "Fits a one-person security team; within EUR 15-20k; readiness review", "confidence": 0.6, "quote": "How much time would I need per week, honestly?"},
       "decision_process": {"value": "Mikkel approves within his limit; signs order form next week", "confidence": 0.85, "quote": "Send me the order form today, I'll sign it next week."},
