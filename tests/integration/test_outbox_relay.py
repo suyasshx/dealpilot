@@ -259,6 +259,22 @@ async def test_skipping_a_dead_event_releases_the_deal(
     assert (by_id[first].status, by_id[second].status) == ("skipped", "delivered")
 
 
+async def test_a_skipped_change_is_part_of_a_deal_created_later(
+    relay: OutboxRelay, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    first = await queue_change(sessionmaker, deal_id, "next_step", None, "Send proposal")
+    await queue_change(sessionmaker, deal_id, "budget_max_eur", None, 30000)
+    fake_crm.fail("upsert_deal", CrmPermanentError("400", status=400))
+    await relay.run_once()  # the deal can't be created
+    async with sessionmaker() as s, s.begin():
+        assert await queue.skip(s, first, actor="ops", reason="can't be delivered")
+    await drain_relay(relay)  # the next change creates it
+    # Skipping gives up on the delivery, not on the approval: DealPilot still holds the value.
+    _, props = fake_crm.deal_for(deal_id)
+    assert (props["hs_next_step"], props["dealpilot_budget_max_eur"]) == ("Send proposal", "30000")
+
+
 async def test_transient_failures_end_dead_after_the_limit(
     sessionmaker: Sessions, settings: Any, fake_crm: FakeCrm
 ) -> None:
