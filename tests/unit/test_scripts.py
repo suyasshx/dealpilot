@@ -156,21 +156,22 @@ def test_gold_template_is_schema_valid_when_empty() -> None:
 
 
 @pytest.mark.parametrize(
-    ("typed", "at_a_terminal", "confirmed"),
+    ("typed", "at_a_terminal", "name"),
     [
-        ("Ada", True, True),
-        ("\ufeffAda ", True, True),
-        ("", True, False),
-        ("  ", True, False),
-        ("\ufeff", True, False),  # happened: PowerShell's byte order mark counted as a name
-        ("?", True, False),
-        ("Ada", False, False),  # piped in by a script, not typed by a person
+        ("Ada", True, "Ada"),
+        ("\ufeffAda ", True, "Ada"),
+        ('Ada "Countess" L', True, 'Ada "Countess" L'),  # the file must stay valid JSON
+        ("", True, None),
+        ("  ", True, None),
+        ("\ufeff", True, None),  # happened: PowerShell's byte order mark counted as a name
+        ("?", True, None),
+        ("Ada", False, None),  # piped in by a script, not typed by a person
     ],
 )
 def test_only_a_person_who_types_a_name_marks_labels_as_checked(
     typed: str,
     at_a_terminal: bool,
-    confirmed: bool,
+    name: str | None,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -191,10 +192,10 @@ def test_only_a_person_who_types_a_name_marks_labels_as_checked(
     assert '> competitors: Certivo\n      "We had one call with Certivo."' in shown
     assert "not in the call: metrics, decision_criteria" in shown
     annotator = json.loads(path.read_text(encoding="utf-8"))["annotator"]
-    if not confirmed:
+    if name is None:
         assert annotator == "claude (not human-reviewed)"
         return
-    assert annotator.startswith("claude (checked by Ada, 20")
+    assert annotator.startswith(f"claude (checked by {name}, 20")
     gold.review(None)
     assert "a person has checked all 1 calls" in capsys.readouterr().out
 
