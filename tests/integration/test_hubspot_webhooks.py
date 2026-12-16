@@ -719,7 +719,7 @@ async def test_a_late_edit_does_not_undo_approvals_from_a_newer_call(
     assert fake_crm.deals[synced][prop] == str(budget)
 
 
-async def test_a_late_edit_is_read_again_if_one_of_our_writes_finishes_meanwhile(
+async def test_an_approval_that_arrives_while_we_read_a_late_edit_still_counts(
     synced: str,
     client: AsyncClient,
     worker: Worker,
@@ -738,18 +738,16 @@ async def test_a_late_edit_is_read_again_if_one_of_our_writes_finishes_meanwhile
         await relay.run_once()
 
     # HubSpot tells the worker that a person cleared the field before the call. By the time the
-    # worker acts on it that is old news, and the second approval starts from the first one.
+    # worker acts on it, the first approval has arrived, and the second one starts from that.
     fake_crm.edit(synced, prop, "", at=call.occurred_at - timedelta(hours=1))
     await hubspot_post(client, [hubspot_change(synced, prop, "")])
     fake_crm.meanwhile("get_deal_property", the_first_approval_arrives)
     await drain(worker)
-    assert (await deal_now(sessionmaker)).budget_max_eur == 35000
+    assert len(await crm_edits(sessionmaker)) == 1  # the edit is on record...
+    assert (await deal_now(sessionmaker)).budget_max_eur == 35000  # ...below both approvals
 
     await drain_relay(relay)
-    await make_jobs_due(sessionmaker)
-    await drain(worker)
     assert fake_crm.deals[synced][prop] == "35000"
-    assert (await deal_now(sessionmaker)).budget_max_eur == 35000
 
 
 async def test_an_approval_from_before_m4_is_compared_with_its_proposal(

@@ -191,9 +191,8 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
   that stalled past its lease checks the clock before each write, and stops.
 - **Order per deal.** An event is claimed only if no earlier event of the same
   `aggregate_key` is pending, in flight or dead. Order is `seq`, an identity column, not
-  `created_at`: `now()` is the transaction start, so the events of one "approve all" share
-  it. Writers of a deal hold its row lock while inserting, so per deal, seq order is
-  commit order.
+  `created_at`: two events can have the same time. Writers of a deal hold its row lock while
+  inserting, so per deal, seq order is commit order.
 - **A dead event blocks the later events of its deal.** "In order" means nothing overtakes,
   a dead event included. Each change carries the value it expects HubSpot to hold, which is
   only true if every earlier change was applied. Letting a later event pass would turn into
@@ -249,8 +248,8 @@ id, and in `detail` every call of the attempt.
   retry differs only there.
 - **Processing.** An event only says which property of which deal to look at. The worker job
   asks HubSpot for that property: its current value, when it was set, and by whom (the newest
-  entry of its history). If one of our own writes to the field finishes meanwhile, the answer
-  may be from before it, so the job asks again later. Otherwise:
+  entry of its history). The answer is judged as of the moment it asked: an approved change that
+  was on its way then counts, even if it has arrived since. Then:
   - Our own app set it: an echo of our write. If DealPilot holds something else, the event
     waits until no write of ours to that field is unfinished, because one may explain it. If
     they still differ (an edit and a delivery crossed, or our write was skipped), DealPilot

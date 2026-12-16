@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.agents.schema import DealInsights
@@ -217,6 +217,9 @@ async def write_field(
             # writes only if it does (a guarded write, ADR-007).
             payload={"deal_id": str(deal.id), "field": field, "old": old, "value": value},
             correlation_id=correlation_id_var.get() or "",
+            # The moment of the approval: an edit in HubSpot is older or newer than this. The
+            # default, now(), is when the transaction began, before it waited for the deal.
+            created_at=func.clock_timestamp(),
         )
     )
     await session.flush()  # surfaces a concurrent deal update (row_version) right here
