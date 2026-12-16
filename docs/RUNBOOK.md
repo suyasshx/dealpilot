@@ -21,7 +21,7 @@ uv run dealpilot status || echo "DealPilot needs attention"
 | It says | What it means | What to do |
 |---|---|---|
 | job(s) open for more than 15 minutes | the worker is down or overloaded, or the job waits for something: its last error is in the list | start the worker; for a HubSpot error see below |
-| dead job(s) | a job gave up after its last attempt, or at once because trying again can't help | fix what the error names, then run the job again (below) |
+| dead job(s) | a job gave up after its last attempt, or at once because trying again can't help | fix what the error names, then run the job again or close it (below) |
 | change(s) for HubSpot are dead and hold back more | HubSpot refused an approved change; the later ones of that deal wait | "Dead letters growing" below |
 | change(s) for HubSpot open for more than 15 minutes | the relay isn't running: no worker, or no `HUBSPOT_ACCESS_TOKEN` | set the token, restart the worker |
 
@@ -31,6 +31,13 @@ is only saved together with its success. At worst, a Slack message is posted a s
 ```sql
 update jobs set status = 'queued', attempts = 0, run_after = now(), finished_at = null
 where id::text like '3f2a9c1e%' and status = 'dead';
+```
+
+**Or close it** if it isn't worth running again. Until then it counts as needing attention,
+however old it is. Its failed attempts and their errors stay in `job_runs`.
+
+```sql
+update jobs set status = 'succeeded' where id::text like '3f2a9c1e%' and status = 'dead';
 ```
 
 The rest of the screen is for a regular look:

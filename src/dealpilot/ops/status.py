@@ -86,7 +86,7 @@ def alarms(s: Status) -> list[str]:
     """What needs a person now. Empty: all is well."""
     found = []
     if s.dead_jobs:
-        found.append(f"{s.dead_jobs} dead job(s) in the last {s.days} days, listed below")
+        found.append(f"{s.dead_jobs} dead job(s), see below")
     if s.jobs.stuck:
         found.append(
             f"{s.jobs.stuck} job(s) open for more than {_minutes(STUCK_AFTER)} minutes: "
@@ -114,9 +114,8 @@ async def load_status(session: AsyncSession, *, days: int) -> Status:
         earlier.seq < OutboxEvent.seq,
         earlier.status == "dead",
     )
+    gave_up = Job.status == "dead"
     unfinished = Job.status.in_(("queued", "running"))
-    # A dead job stays in the table, so it counts for as long as the report looks back.
-    gave_up = and_(Job.status == "dead", Job.finished_at >= since)
     in_trouble = await session.scalars(
         select(Job)
         .where(or_(gave_up, and_(unfinished, Job.created_at < func.now() - STUCK_AFTER)))
