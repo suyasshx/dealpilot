@@ -135,6 +135,8 @@ def review(name: str | None) -> None:
         print(f"a person has checked all {len(files)} calls")
         return
     path = GOLD_DIR / f"{name}.json" if name else todo[0]
+    if path not in files:
+        raise SystemExit(f"no labels for {name}; use one of: {', '.join(f.stem for f in files)}")
     text = path.read_text(encoding="utf-8")
     doc = json.loads(text)
     content = transcript_text(ROOT / doc["source"])
