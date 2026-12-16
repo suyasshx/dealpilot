@@ -1,17 +1,19 @@
 """The eval: asking (with a fake model), scoring and the results table."""
 
+import csv
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
+from statistics import mean
 from typing import Any
 
 import httpx
 import pytest
 
 from dealpilot.agents.schema import DealInsights
-from dealpilot.cli.evals import load_calls
+from dealpilot.cli.evals import ANSWERS, load_calls, load_runs
 from dealpilot.evals.answers import (
     Attempt,
     LabelledCall,
@@ -356,3 +358,36 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
 
     assert evaluate([a, b], answers[:1], min_confidence=0.85) is None
     assert render([a, b], []) == "No model has answered every call yet."
+
+
+# --- the saved results ---------------------------------------------------------------------
+
+
+def test_the_saved_table_is_up_to_date() -> None:
+    """So a change to a label, the quote check or the scoring shows in the same commit what it
+    does to the numbers."""
+    settings = make_settings()
+    calls = load_calls(settings)
+    table = (ANSWERS / "README.md").read_text(encoding="utf-8")
+    fresh = render(calls, load_runs(calls, settings))
+    assert table == f"{fresh}\n", "Run: uv run dealpilot eval report --save"
+
+
+def test_the_free_text_rule_agrees_with_a_careful_reading() -> None:
+    """Nobody can see from a percentage whether "same turn" is a good rule. So all free-text
+    labels of one round were read next to the answers, without knowing what the rule says."""
+    with (ANSWERS / "free_text_reading.csv").open(encoding="utf-8", newline="") as rows:
+        read = {(r["call"], r["field"], r["label"]): r["found"] for r in csv.DictReader(rows)}
+    calls = load_calls(make_settings())
+    answers = load_answers(answers_file(ANSWERS, make_settings(llm_provider="ollama")))
+    run = evaluate(calls, answers, min_confidence=0.85)
+    assert run is not None
+    agrees = []
+    for call, scored in zip(calls, run.rounds[0], strict=True):
+        for label in label_facts(call):
+            field = label.slot.replace("_", " ") or label.kind
+            found = read.get((call.name, field, label.value))  # None: the label was changed
+            if found in ("yes", "no"):  # the rest is "partly": the rule may say either
+                agrees.append((label in scored.found) == (found == "yes"))
+    assert len(agrees) > 100
+    assert mean(agrees) > 0.9
