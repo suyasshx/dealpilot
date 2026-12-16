@@ -17,7 +17,9 @@ ACCOUNT_ID = uuid.UUID(int=2)
 
 
 def target(*, deal_id: str | None = None, company_id: str | None = None,
-           before_queue: dict[str, Any] | None = None, **fields: Any) -> Target:  # fmt: skip
+           before_queue: dict[str, Any] | None = None,
+           stored: list[tuple[str, str]] | None = None, **fields: Any) -> Target:  # fmt: skip
+    """stored: collects the HubSpot ids (deal, company) the relay would store."""
     account = Account(
         id=ACCOUNT_ID, name="Brandt Spedition GmbH", domain="brandt-spedition.example",
         hubspot_company_id=company_id,
@@ -26,7 +28,12 @@ def target(*, deal_id: str | None = None, company_id: str | None = None,
         id=DEAL_ID, account_id=ACCOUNT_ID, name="Brandt - ISO27001", stage="discovery",
         frameworks=[], competitors=[], hubspot_deal_id=deal_id, **fields,
     )  # fmt: skip
-    return Target(deal, account, before_queue or {})
+
+    async def store_ids(hubspot_deal_id: str, hubspot_company_id: str) -> None:
+        if stored is not None:
+            stored.append((hubspot_deal_id, hubspot_company_id))
+
+    return Target(deal, account, store_ids, before_queue or {})
 
 
 def set_event(field: str, old: Any, new: Any) -> dict[str, Any]:
@@ -35,14 +42,12 @@ def set_event(field: str, old: Any, new: Any) -> dict[str, Any]:
 
 async def test_first_delivery_creates_company_deal_and_association() -> None:
     crm = FakeCrm()
-    result = await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)}, target())
+    stored: list[tuple[str, str]] = []
+    result = await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)}, target(stored=stored))
     deal_id, props = crm.deal_for(DEAL_ID)
     [company_id] = crm.companies
-    assert (result.outcome, result.hubspot_deal_id, result.hubspot_company_id) == (
-        "ok",
-        deal_id,
-        company_id,
-    )
+    assert (result.outcome, result.hubspot_deal_id) == ("ok", deal_id)
+    assert stored == [(deal_id, company_id)]
     assert props["dealstage"] == "appointmentscheduled"
     assert crm.associations == {(deal_id, company_id)}
 
@@ -51,8 +56,19 @@ async def test_a_linked_deal_is_not_created_again() -> None:
     crm = FakeCrm()
     result = await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)},
                            target(deal_id="77", company_id="55"))  # fmt: skip
-    assert (result.hubspot_deal_id, result.hubspot_company_id) == ("77", "55")
+    assert result.hubspot_deal_id == "77"
     assert crm.writes == []
+
+
+async def test_a_new_deals_ids_are_stored_even_if_its_first_write_fails_for_good() -> None:
+    crm = FakeCrm()
+    crm.fail("update_deal", CrmPermanentError("400 VALIDATION_ERROR", status=400))
+    stored: list[tuple[str, str]] = []
+    t = target(next_step="x", before_queue={"next_step": None}, stored=stored)
+    with pytest.raises(CrmPermanentError, match="VALIDATION_ERROR"):
+        await deliver(crm, "set_deal_property", set_event("next_step", None, "x"), t)
+    [company_id] = crm.companies
+    assert stored == [(crm.deal_for(DEAL_ID)[0], company_id)]
 
 
 async def test_a_repeated_creation_links_what_exists_without_touching_it() -> None:
@@ -65,10 +81,12 @@ async def test_a_repeated_creation_links_what_exists_without_touching_it() -> No
         "hs_next_step": "B",
         "dealpilot_champion": "Petra Brandt",
     }
-    t = target(next_step="B", champion="Katrin Vogel", before_queue={"next_step": "A"})
+    stored: list[tuple[str, str]] = []
+    t = target(next_step="B", champion="Katrin Vogel", before_queue={"next_step": "A"},
+               stored=stored)  # fmt: skip
     result = await deliver(crm, "set_deal_property", set_event("next_step", "A", "B"), t)
 
-    assert (result.hubspot_deal_id, result.hubspot_company_id) == ("77", "55")
+    assert stored == [("77", "55")]
     assert result.detail == {"field": "next_step", "created": False, "already_applied": True}
     assert crm.writes == []  # next_step wasn't reset to "A", the person's edits are intact
     assert crm.associations == {("77", "55")}  # the first attempt may have died before this
@@ -83,7 +101,7 @@ async def test_a_new_deal_gets_its_values_from_before_the_queued_changes() -> No
     assert first.detail == {"field": "next_step", "created": True, "written": True}
     assert props["hs_next_step"] == "B"  # created empty, then the first change applied
 
-    linked = target(deal_id=deal_id, company_id=first.hubspot_company_id, next_step="C")
+    linked = target(deal_id=deal_id, next_step="C")
     await deliver(crm, "set_deal_property", set_event("next_step", "B", "C"), linked)
     assert props["hs_next_step"] == "C"
     assert [w[2] for w in crm.writes if w[0] == "update_deal"] == [

@@ -17,10 +17,11 @@ was marked delivered means the same event is sent again. So every step here is i
   What's left is the gap between the read and the write, milliseconds wide.
 
 No database access here: the relay loads a Target before any HTTP call and stores the
-result after, so no transaction stays open while HubSpot answers.
+result after, so no transaction stays open while HubSpot answers. Only a new deal's HubSpot
+ids can't wait for the result: Target.store_ids stores them as soon as the deal exists.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -43,6 +44,8 @@ class Target:
 
     deal: Deal
     account: Account
+    # Stores the HubSpot ids (deal, company) of a deal that had none yet.
+    store_ids: Callable[[str, str], Awaitable[None]]
     # For each field with changes still waiting in the outbox: its value before the first of
     # them. A deal created now gets these values, and the queued changes then apply on top,
     # in order, each one finding exactly the value it expects.
@@ -56,7 +59,6 @@ class Target:
 class Delivery:
     outcome: Literal["ok", "conflict"]
     hubspot_deal_id: str
-    hubspot_company_id: str | None
     property: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
 
@@ -64,24 +66,24 @@ class Delivery:
 async def deliver(
     crm: CrmClient, event_type: str, payload: dict[str, Any], target: Target
 ) -> Delivery:
-    deal_id, company_id, created = await ensure_deal(crm, target)
+    deal_id, created = await ensure_deal(crm, target)
     if event_type == "upsert_deal":
-        return Delivery("ok", deal_id, company_id, detail={"created": created})
+        return Delivery("ok", deal_id, detail={"created": created})
     if event_type != "set_deal_property":
         raise CrmPermanentError(f"unknown outbox event type {event_type!r}")
-    return await _guarded_write(crm, deal_id, company_id, payload, created, target)
+    return await _guarded_write(crm, deal_id, payload, created, target)
 
 
-async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, bool]:
+async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, bool]:
     """The deal's HubSpot id, creating the deal (and its company) the first time.
 
-    Returns (deal id, company id, created). A deal that was linked once is never created
-    again, even if it has since disappeared from HubSpot: someone deleted or merged it there,
-    and recreating it would undo their decision.
+    Returns (deal id, created). A deal that was linked once is never created again, even if
+    it has since disappeared from HubSpot: someone deleted or merged it there, and recreating
+    it would undo their decision.
     """
     deal, account = target.deal, target.account
     if deal.hubspot_deal_id is not None:
-        return deal.hubspot_deal_id, account.hubspot_company_id, False
+        return deal.hubspot_deal_id, False
     company_id = account.hubspot_company_id
     if company_id is None:
         company = await crm.find_company(str(account.id))
@@ -96,7 +98,11 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, 
         _check_lease(target)
         record = await crm.upsert_deal(str(deal.id), deal_properties(deal, target.before_queue))
     await crm.associate_deal_with_company(record.id, company_id)
-    return record.id, company_id, created
+    # Stored now, because the property write that follows can fail for good, and without the
+    # ids DealPilot ignores every edit made to this deal in HubSpot. Not earlier: a linked deal
+    # returns at the top, so an association that failed would never be tried again.
+    await target.store_ids(record.id, company_id)
+    return record.id, created
 
 
 def _check_lease(target: Target) -> None:
@@ -105,12 +111,7 @@ def _check_lease(target: Target) -> None:
 
 
 async def _guarded_write(
-    crm: CrmClient,
-    deal_id: str,
-    company_id: str | None,
-    payload: dict[str, Any],
-    created: bool,
-    target: Target,
+    crm: CrmClient, deal_id: str, payload: dict[str, Any], created: bool, target: Target
 ) -> Delivery:
     name = payload["field"]
     prop = DEAL_FIELDS[name].property
@@ -133,15 +134,11 @@ async def _guarded_write(
 
     detail: dict[str, Any] = {"field": name, "created": created}
     if readable and same(name, current, new):
-        return Delivery("ok", deal_id, company_id, prop, {**detail, "already_applied": True})
+        return Delivery("ok", deal_id, prop, {**detail, "already_applied": True})
     if readable and same(name, current, old):
         _check_lease(target)
         await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
-        return Delivery("ok", deal_id, company_id, prop, {**detail, "written": True})
+        return Delivery("ok", deal_id, prop, {**detail, "written": True})
     return Delivery(
-        "conflict",
-        deal_id,
-        company_id,
-        prop,
-        {**detail, "expected": old, "hubspot": raw, "ours": new},
+        "conflict", deal_id, prop, {**detail, "expected": old, "hubspot": raw, "ours": new}
     )

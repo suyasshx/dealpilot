@@ -207,7 +207,9 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
   `dealpilot_deal_id` and `dealpilot_account_id`). If an earlier attempt created it and
   died before storing its HubSpot id, the retry links it as it is: HubSpot may hold newer
   values by now, ours or a person's. Otherwise a batch upsert keyed by that id creates it,
-  so two attempts can't make two records. The deal-company association is a PUT.
+  so two attempts can't make two records. The deal-company association is a PUT. Then the
+  HubSpot ids are stored, before the property write: if that one fails for good, edits people
+  make in HubSpot still find the deal.
 - **A deal is created once.** A deal that was linked and has since disappeared from
   HubSpot (deleted or merged) is not recreated: that would undo a person's decision.
 - **A new deal starts from its values before the queued changes.** The queued changes then

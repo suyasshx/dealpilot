@@ -131,7 +131,7 @@ async def test_a_crash_between_send_and_mark_delivered_redelivers_without_duplic
     assert await relay.run_once()
     [event] = await outbox_events(sessionmaker)
     assert (event.status, event.attempts) == ("delivered", 2)
-    assert len(fake_crm.deals) == 1  # upserted by dealpilot_deal_id: found, not created again
+    assert len(fake_crm.deals) == 1  # its id was stored before the crash: not created again
     assert len(fake_crm.companies) == 1
     assert updates(fake_crm, "hs_next_step") == ["Send proposal"]  # not written twice
     [row] = await sync_rows(sessionmaker)  # the crashed attempt recorded nothing
