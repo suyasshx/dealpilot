@@ -15,6 +15,7 @@ from dealpilot.agents.llm import LlmRequest, LlmResponse
 from dealpilot.ingestion.schemas import CallCompleted, EmailMessage
 from tests.conftest import REPO_ROOT
 from tests.fakes import brandt_insights, reply
+from tests.unit.test_evidence import _brandt_content
 
 
 def load_script(name: str) -> ModuleType:
@@ -152,6 +153,36 @@ def test_gold_template_is_schema_valid_when_empty() -> None:
     from dealpilot.agents.schema import DealInsights
 
     DealInsights.model_validate(gold.EMPTY)
+
+
+@pytest.mark.parametrize("typed", ["", "  ", "Ada"])
+def test_only_a_person_who_types_a_name_marks_labels_as_checked(
+    typed: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    doc = _gold_doc(brandt_insights()) | {"annotator": "claude (not human-reviewed)"}
+    path = tmp_path / "brandt.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    monkeypatch.setattr(gold, "GOLD_DIR", tmp_path)
+    monkeypatch.setattr(gold, "ROOT", tmp_path)  # for the hint where to change a label
+    monkeypatch.setattr(gold, "transcript_text", lambda _: _brandt_content())
+    monkeypatch.setattr("builtins.input", lambda _: typed)
+
+    gold.review(None)  # the next call nobody has checked
+
+    shown = capsys.readouterr().out
+    assert "Katrin Vogel: " in shown
+    assert '> competitors: Certivo\n      "We had one call with Certivo."' in shown
+    assert "not in the call: metrics, decision_criteria" in shown
+    annotator = json.loads(path.read_text(encoding="utf-8"))["annotator"]
+    if not typed.strip():
+        assert annotator == "claude (not human-reviewed)"
+        return
+    assert annotator.startswith("claude (checked by Ada, 20")
+    gold.review(None)
+    assert "a person has checked all 1 calls" in capsys.readouterr().out
 
 
 def test_committed_transcripts_match_their_specs() -> None:
