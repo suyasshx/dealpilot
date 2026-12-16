@@ -53,9 +53,7 @@ def run(
     rounds: Annotated[
         int, typer.Option(help="Answers per call. They differ, so one says little.")
     ] = 3,
-    max_usd: Annotated[Decimal, typer.Option(parser=Decimal, help="Stop before this.")] = Decimal(
-        "0.50"
-    ),
+    max_usd: Annotated[float, typer.Option(min=0, help="Stop before this.")] = 0.50,
 ) -> None:
     """Ask the model for every answer that is still missing."""
     settings = get_settings().model_copy(update={"llm_provider": provider})
@@ -70,7 +68,7 @@ def run(
                 settings,
                 path,
                 rounds=rounds,
-                max_usd=max_usd,
+                max_usd=Decimal(str(max_usd)),
                 say=typer.echo,
             )
         )

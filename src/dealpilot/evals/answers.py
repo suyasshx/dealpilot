@@ -94,9 +94,10 @@ async def ask_missing(
             try:
                 outcome = await Extractor(llm, limited, prompt).extract(call.transcript)
             except (httpx.HTTPError, anthropic.APIError) as exc:
-                # One timeout must not end a run that takes all night.
                 say(f"round {number}  {call.name}: no answer ({type(exc).__name__}: {exc})")
-                complete = False
+                if settings.llm_provider == "anthropic":
+                    return False  # it may have cost money that nobody counted, so stop
+                complete = False  # one timeout must not end a free run that takes all night
                 continue
             spent += outcome.cost_usd
             if outcome.status == "budget_exceeded":
