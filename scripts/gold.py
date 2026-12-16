@@ -153,7 +153,8 @@ def review(name: str | None) -> None:
     person = "".join(c for c in typed if c.isprintable()).strip()
     if any(c.isalpha() for c in person):
         checked = f"(checked by {person}, {datetime.now(UTC):%Y-%m-%d})"
-        path.write_text(text.replace(UNCHECKED, checked, 1), encoding="utf-8", newline="\n")
+        as_json = json.dumps(checked, ensure_ascii=False)[1:-1]  # a name can contain a "
+        path.write_text(text.replace(UNCHECKED, as_json, 1), encoding="utf-8", newline="\n")
         print(f"saved: {checked}")
         print("The results count checked calls: uv run dealpilot eval report --save")
 
