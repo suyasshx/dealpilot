@@ -134,6 +134,13 @@ def _still_ours(event: ClaimedEvent) -> Any:
     )
 
 
+async def lock_if_ours(session: AsyncSession, event: ClaimedEvent) -> bool:
+    """False if we lost the lease. If not, no other relay can claim the event until the caller's
+    transaction ends."""
+    locked = select(OutboxEvent.id).where(_still_ours(event)).with_for_update()
+    return await session.scalar(locked) is not None
+
+
 async def _finish(session: AsyncSession, event: ClaimedEvent, **values: Any) -> bool:
     result = await session.execute(
         update(OutboxEvent)

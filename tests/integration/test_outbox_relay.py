@@ -1,6 +1,7 @@
 """M4 outbound: approved changes reach HubSpot through the outbox, at least once, in order."""
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -24,6 +25,7 @@ from tests.integration.helpers import (
     outbox_events,
     post_payload,
     queue_change,
+    queue_upsert,
     slack_click,
     slack_post,
     sync_rows,
@@ -136,6 +138,28 @@ async def test_a_crash_between_send_and_mark_delivered_redelivers_without_duplic
     assert updates(fake_crm, "hs_next_step") == ["Send proposal"]  # not written twice
     [row] = await sync_rows(sessionmaker)  # the crashed attempt recorded nothing
     assert row.detail["already_applied"] is True
+
+
+async def test_a_relay_that_lost_its_lease_does_not_store_a_deals_ids(
+    relay: OutboxRelay, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    await queue_upsert(sessionmaker, deal_id)
+
+    async def it_stalls() -> None:
+        # The deal is created, then nothing happens for minutes. Someone deletes it in HubSpot,
+        # and another relay takes the event: it will create the deal again, with another id.
+        fake_crm.deals.clear()
+        await expire_leases(sessionmaker)
+        async with sessionmaker() as s, s.begin():
+            assert await queue.claim(s, worker_id="relay:other", lease=timedelta(minutes=2))
+
+    fake_crm.meanwhile("upsert_deal", it_stalls)
+    await relay.run_once()
+    async with sessionmaker() as s:
+        assert (await s.get_one(Deal, deal_id)).hubspot_deal_id is None
+    [event] = await outbox_events(sessionmaker)
+    assert (event.status, event.locked_by) == ("in_flight", "relay:other")  # left alone
 
 
 async def test_a_write_applied_before_a_timeout_is_not_repeated(
