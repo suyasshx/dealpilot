@@ -418,4 +418,32 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
 
 ---
 
-_Planned: ADR-010 evals (M6)._
+## ADR-011: The operator's view comes from PostgreSQL, not from a metrics stack
+
+**Context.** Someone who runs DealPilot has to see what is stuck, what the model costs, how many
+facts the quote check drops, and how often people reject what it proposes. The usual answer is
+Prometheus, Grafana and tracing: three more things to run, to secure and to keep up to date.
+
+**Decision.**
+- **`dealpilot status` reads the tables.** Jobs, outbox events, model calls, dropped facts and
+  decisions are rows already. One command asks for them, so a number can't disagree with the
+  data it is about, and there is no new dependency.
+- **One rule for "stuck":** not finished after 15 minutes, for jobs and outbox events alike. The
+  slowest normal step is a local model's extraction, about 8 minutes. A list of dead jobs alone
+  wouldn't do: a job that waits for a valid HubSpot token is tried again for as long as it takes,
+  so it never goes dead.
+- **Few alarms.** Only dead or stuck work sets the exit code to 1, for a scheduled task to pick
+  up. Cost, conflicts, dropped facts and rejections are shown, but they don't raise an alarm.
+- **No web endpoint.** The API can be reached from outside, for the webhooks, and it has no
+  login. Costs and what people decided don't belong there. Once there is a login, a page can
+  show the same numbers from the same function.
+
+**Trade-offs.**
+- It only looks when someone, or a scheduled task, runs it. There are no graphs.
+- What never became a row is not counted: rejected webhooks, and what a model call cost if its
+  run was cut short by an API error (ADR-004). Both are in the logs.
+- A correlation id follows one request, not one call: a rep's click later on is a new request.
+  The rows connect the two (call, extraction, proposal, outbox event), but no command shows that
+  chain yet.
+- The queries read all rows of the last days. That is fine for thousands. At 10x, the same
+  queries can fill a summary table or feed a metrics exporter.
