@@ -250,7 +250,8 @@ def _words(text: str) -> set[str]:
 
 
 def _week(day: str) -> str:
-    return f"{date.fromisoformat(day):%G-W%V}"  # 2026-11-27 -> 2026-W48
+    year, week, _ = date.fromisoformat(day).isocalendar()
+    return f"{year}-W{week:02}"  # 2026-11-27 -> 2026-W48
 
 
 def _key(fact: Fact) -> tuple[str, str, str]:
