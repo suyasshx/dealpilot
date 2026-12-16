@@ -31,6 +31,7 @@ _PERMANENT = (
     anthropic.AuthenticationError,
     anthropic.PermissionDeniedError,
     anthropic.NotFoundError,
+    TypeError,  # how the SDK says that it found no API key at all
 )
 
 
