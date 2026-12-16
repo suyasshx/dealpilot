@@ -39,7 +39,8 @@ ANSWERS = DATA / "evals"
 
 def load_calls(settings: Settings) -> list[LabelledCall]:
     calls = []
-    for path in sorted((DATA / "synthetic" / "gold").glob("*.json")):
+    folder = DATA / "synthetic" / "gold"
+    for path in sorted(folder.glob("*.json")):
         doc = json.loads(path.read_text(encoding="utf-8"))
         calls.append(
             LabelledCall(
@@ -50,6 +51,8 @@ def load_calls(settings: Settings) -> list[LabelledCall]:
                 week_only=tuple(doc.get("week_only", ())),
             )
         )
+    if not calls:
+        raise SystemExit(f"no labelled calls in {folder}")
     return calls
 
 
@@ -70,7 +73,8 @@ def run(
         complete = asyncio.run(
             ask_missing(
                 calls,
-                build_llm_client(settings),
+                # A request that the SDK repeats by itself could be paid for twice, unseen.
+                build_llm_client(settings, sdk_retries=0),
                 settings,
                 path,
                 rounds=rounds,
