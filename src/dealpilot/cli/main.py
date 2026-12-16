@@ -1,10 +1,11 @@
 import typer
 
-from dealpilot.cli import crm, documents, extract, hubspot, outbox, review, simulate
+from dealpilot.cli import crm, documents, evals, extract, hubspot, outbox, review, simulate
 
 app = typer.Typer(help="DealPilot command line.", no_args_is_help=True)
 app.add_typer(simulate.app, name="simulate")
 app.add_typer(extract.app, name="extract")
+app.add_typer(evals.app, name="eval")
 app.add_typer(crm.app, name="crm")
 app.add_typer(review.app, name="review")
 app.add_typer(documents.email, name="email")
