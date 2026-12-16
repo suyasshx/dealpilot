@@ -89,7 +89,7 @@ APPROVAL_DECISIONS = ("approve", "edit", "reject")
 # (replaying or skipping an outbox event).
 ACTOR_TYPES = ("system", "llm", "policy", "human_slack", "human_crm", "operator")
 OUTBOX_EVENT_TYPES = ("upsert_deal", "set_deal_property")
-# conflict: not written, because someone changed the field in HubSpot after the approval.
+# conflict: not written, because someone has changed the field in HubSpot.
 # skipped: given up on by an operator. Neither blocks later events for the same deal.
 OUTBOX_STATUSES = ("pending", "in_flight", "delivered", "dead", "conflict", "skipped")
 # Statuses that hold back later events of the same aggregate (strict order per deal).

@@ -11,9 +11,10 @@ was marked delivered means the same event is sent again. So every step here is i
   read the property first and compare it with the value the approval was based on:
       HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
       HubSpot holds the old value  -> ask who set it, and when. If a person did after the
-                                      approval: conflict. Otherwise write the new value.
-                                      If that answer has another value, try again later
-      HubSpot holds anything else  -> someone changed it in HubSpot after the approval:
+                                      conversation the change comes from: conflict.
+                                      Otherwise write the new value. If that answer has
+                                      another value, try again later
+      HubSpot holds anything else  -> someone changed it in HubSpot in the meantime:
                                       conflict, nothing overwritten
   M3's stale guard (changes/service.py) does the same against our own copy of the deal.
   What's left is the gap between the read and the write, milliseconds wide.
@@ -52,7 +53,7 @@ class Target:
 
     deal: Deal
     account: Account
-    approved_at: datetime  # when the change to deliver was approved
+    said_at: datetime  # what a person did in HubSpot after this wins (outbox/queue.py said_at)
     # Stores the HubSpot ids (deal, company) of a deal that had none yet.
     store_ids: Callable[[str, str], Awaitable[None]]
     # For each field with changes still waiting in the outbox: its value before the first of
@@ -151,10 +152,10 @@ async def _guarded_write(
         last = await crm.get_deal_property(deal_id, prop) or PropertyValue(None, None, None)
         if last.changed_at is not None and not _holds(name, last.value, old):
             raise CrmTransientError(f"{prop} changed between two reads")
-        if not last.set_by_a_person_after(target.approved_at):
+        if not last.set_by_a_person_after(target.said_at):
             _check_lease(target)
             await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
             return Delivery("ok", deal_id, prop, {**detail, "written": True})
-        reason = "set by a person after the approval"
+        reason = "set by a person in the meantime"
     detail |= {"expected": old, "hubspot": raw, "ours": new, "reason": reason}
     return Delivery("conflict", deal_id, prop, detail)

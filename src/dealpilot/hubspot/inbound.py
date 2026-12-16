@@ -235,23 +235,14 @@ class _Write(NamedTuple):
     outbox_id: uuid.UUID
     old: Json
     new: Json
-    # When the conversation behind it took place. A proposal's amount has none: there the
-    # approval counts.
     said_at: datetime
 
 
 async def _unfinished_writes(session: AsyncSession, deal_id: uuid.UUID, name: str) -> list[_Write]:
     """The approved changes to a field that aren't in HubSpot yet, oldest first."""
     rows = await session.execute(
-        select(
-            OutboxEvent.id,
-            OutboxEvent.payload,
-            ProposedChange.old_value,
-            func.coalesce(Interaction.occurred_at, OutboxEvent.created_at),
-        )
+        select(OutboxEvent.id, OutboxEvent.payload, ProposedChange.old_value, outbox.said_at())
         .outerjoin(ProposedChange, ProposedChange.id == OutboxEvent.proposed_change_id)
-        .outerjoin(Extraction, Extraction.id == ProposedChange.extraction_id)
-        .outerjoin(Interaction, Interaction.id == Extraction.interaction_id)
         .where(
             OutboxEvent.aggregate_key == f"deal:{deal_id}",
             OutboxEvent.payload["field"].astext == name,
@@ -317,8 +308,6 @@ async def _apply_edit(
     for write in before + [w for w in unfinished if w not in before]:
         if stands(write.said_at, write.old):
             value = write.new
-        elif write not in unfinished:
-            break  # HubSpot may hold its value by now: the relay looks before it writes the rest
         else:
             outdated.append(write.outbox_id)
     await outbox.supersede(session, outdated, "edited in HubSpot before it was delivered")
