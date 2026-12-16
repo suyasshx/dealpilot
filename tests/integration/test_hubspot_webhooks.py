@@ -759,6 +759,39 @@ async def test_a_late_edit_means_the_same_to_the_worker_and_to_the_relay(
     assert fake_crm.deals[synced][prop] == (str(budget) if budget else "")
 
 
+async def test_a_write_skipped_while_we_read_a_late_edit_does_not_count(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    prop = "dealpilot_budget_max_eur"
+    change = await proposal(sessionmaker, "budget_max_eur")
+    await slack_post(client, slack_click("approve", str(change.id), OWNER))  # queued: None->30000
+    await queue_change(sessionmaker, change.deal_id, "budget_max_eur", 30000, 35000)  # and again
+    fake_crm.fail("update_deal", CrmPermanentError("400 VALIDATION_ERROR", status=400))
+    await relay.run_once()  # HubSpot refuses the first one
+    async with sessionmaker() as s:
+        call = (await s.execute(select(Interaction))).scalar_one()
+        refused = await s.scalar(select(OutboxEvent.id).where(OutboxEvent.status == "dead"))
+    assert refused is not None
+
+    async def someone_skips_it() -> None:
+        async with sessionmaker() as s, s.begin():
+            assert await outbox.skip(s, refused, actor="ops", reason="a rule rejects the value")
+
+    fake_crm.edit(synced, prop, "", at=call.occurred_at - timedelta(hours=1))
+    await hubspot_post(client, [hubspot_change(synced, prop, "")])
+    fake_crm.meanwhile("get_deal_property", someone_skips_it)
+    await drain(worker)
+    await drain_relay(relay)
+    # 30000 never reached HubSpot, so the second approval, which starts from it, can't either.
+    assert fake_crm.deals[synced][prop] == ""
+    assert (await deal_now(sessionmaker)).budget_max_eur is None
+
+
 async def test_an_approval_from_before_m4_is_compared_with_its_proposal(
     synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_crm: FakeCrm
 ) -> None:

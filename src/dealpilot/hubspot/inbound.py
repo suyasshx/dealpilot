@@ -26,12 +26,12 @@ No sync loop: nothing here writes to HubSpot.
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict
 from datetime import datetime
 from typing import Any, NamedTuple
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.fields import FIELDS, Json
@@ -238,15 +238,22 @@ class _Write(NamedTuple):
     said_at: datetime
 
 
-async def _unfinished_writes(session: AsyncSession, deal_id: uuid.UUID, name: str) -> list[_Write]:
-    """The approved changes to a field that aren't in HubSpot yet, oldest first."""
+async def _unfinished_writes(
+    session: AsyncSession, deal_id: uuid.UUID, name: str, or_delivered: Sequence[_Write] = ()
+) -> list[_Write]:
+    """The approved changes to a field that aren't in HubSpot yet, oldest first. With
+    or_delivered: also those of them that have arrived by now."""
+    arrived = and_(
+        OutboxEvent.status == "delivered",
+        OutboxEvent.id.in_([w.outbox_id for w in or_delivered]),
+    )
     rows = await session.execute(
         select(OutboxEvent.id, OutboxEvent.payload, ProposedChange.old_value, outbox.said_at())
         .outerjoin(ProposedChange, ProposedChange.id == OutboxEvent.proposed_change_id)
         .where(
             OutboxEvent.aggregate_key == f"deal:{deal_id}",
             OutboxEvent.payload["field"].astext == name,
-            OutboxEvent.status.in_(OUTBOX_UNFINISHED),
+            or_(OutboxEvent.status.in_(OUTBOX_UNFINISHED), arrived),
         )
         .order_by(OutboxEvent.seq)
     )
@@ -288,8 +295,8 @@ async def _apply_edit(
     """Someone changed the field in HubSpot: take their value. Returns how many pending
     proposals for the field became conflicts.
 
-    before: the writes that were on their way when we asked HubSpot about the edit. They count
-    as they were then, even if one has finished since."""
+    before: the writes that were on their way when we asked HubSpot about the edit. One that has
+    been delivered since still counts, because HubSpot's answer is from before it."""
     actor = edit.source or "hubspot"
     value = new  # what the field holds: their value, then each approved change that stands
 
@@ -304,8 +311,7 @@ async def _apply_edit(
         )
 
     outdated = []
-    unfinished = await _unfinished_writes(session, deal.id, name)
-    for write in before + [w for w in unfinished if w not in before]:
+    for write in await _unfinished_writes(session, deal.id, name, or_delivered=before):
         if stands(write.said_at, write.old):
             value = write.new
         else:

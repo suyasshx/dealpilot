@@ -13,7 +13,7 @@ was marked delivered means the same event is sent again. So every step here is i
       HubSpot holds the old value  -> ask who set it, and when. If a person did after the
                                       conversation the change comes from: conflict.
                                       Otherwise write the new value. If that answer has
-                                      another value, try again later
+                                      another value, start over
       HubSpot holds anything else  -> someone changed it in HubSpot in the meantime:
                                       conflict, nothing overwritten
   M3's stale guard (changes/service.py) does the same against our own copy of the deal.
@@ -129,7 +129,13 @@ def _holds(name: str, raw: str | None, value: Json) -> bool:
 
 
 async def _guarded_write(
-    crm: CrmClient, deal_id: str, payload: dict[str, Any], created: bool, target: Target
+    crm: CrmClient,
+    deal_id: str,
+    payload: dict[str, Any],
+    created: bool,
+    target: Target,
+    *,
+    start_over: bool = True,
 ) -> Delivery:
     name = payload["field"]
     prop = DEAL_FIELDS[name].property
@@ -151,6 +157,11 @@ async def _guarded_write(
         # put it back. Asking costs a second request, so only now, right before a write.
         last = await crm.get_deal_property(deal_id, prop) or PropertyValue(None, None, None)
         if last.changed_at is not None and not _holds(name, last.value, old):
+            # It changed between the two reads. Look again, once; if they still differ, later.
+            if start_over:
+                return await _guarded_write(
+                    crm, deal_id, payload, created, target, start_over=False
+                )
             raise CrmTransientError(f"{prop} changed between two reads")
         if not last.set_by_a_person_after(target.said_at):
             _check_lease(target)
