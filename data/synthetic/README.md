@@ -59,6 +59,7 @@ uv run python scripts/gold.py review     # the next call nobody has checked
 It shows the call with each label below the words it quotes. Type your name to confirm it, or
 press Enter to leave it open, correct the file and run it again. The results table says how many
 calls a person has checked, so write it again afterwards: `uv run dealpilot eval report --save`.
+Whoever changes a label later puts "(not human-reviewed)" back into `"annotator"`.
 
 - **No budget on purpose.** Two transcripts (cobalt-robotics, vasquez-fintech) contain a
   prompt-injection line read aloud. In the fixture `kessler_tisax_demo_call` the only amount is a
@@ -67,3 +68,5 @@ calls a person has checked, so write it again afterwards: `uv run dealpilot eval
   that week counts as right.
 - **"Unnamed ..."** is the label for a competitor whose name nobody says. An answer is right if
   its quote comes from the same speaker turn.
+- **Economic buyer and champion** start with the person's name. Others can follow ("Peter Hansen,
+  CEO, signs on the recommendation of Noor and Jakub"), but naming one of them isn't right.
