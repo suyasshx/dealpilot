@@ -144,6 +144,7 @@ class FakeCrm:
         self.reads = 0
         self.paused = 0.0
         self._last_set: dict[tuple[str, str], tuple[datetime, str]] = {}  # when, by whom
+        self._person_at: dict[tuple[str, str], datetime] = {}  # when a person last did
         self._failures: list[tuple[str, Exception, bool]] = []
         self._meanwhile: dict[str, Callable[[], Awaitable[None]]] = {}
         self._ids = itertools.count(1001)
@@ -169,7 +170,10 @@ class FakeCrm:
     ) -> None:
         """Someone editing the deal in HubSpot's UI."""
         self.deals[deal_id][prop] = value
-        self._last_set[(deal_id, prop)] = (at or datetime.now(UTC), by)
+        when = at or datetime.now(UTC)
+        self._last_set[(deal_id, prop)] = (when, by)
+        if by.startswith("userId:"):
+            self._person_at[(deal_id, prop)] = when
 
     def deal_for(self, dealpilot_id: object) -> tuple[str, dict[str, str]]:
         [(deal_id, props)] = [
@@ -199,7 +203,8 @@ class FakeCrm:
             if deal_id not in self.deals:
                 return None
             when, by = self._last_set.get((deal_id, name), (None, None))
-            return PropertyValue(self.deals[deal_id].get(name), when, by)
+            person_at = self._person_at.get((deal_id, name))
+            return PropertyValue(self.deals[deal_id].get(name), when, by, person_at)
 
         answer = self._run("get_deal_property", "GET", read)
         await self._let_others_run("get_deal_property")

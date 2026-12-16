@@ -192,6 +192,18 @@ async def test_the_expected_value_is_not_overwritten_if_a_person_set_it_since(
     assert crm.deals["77"]["hs_next_step"] == left
 
 
+async def test_a_persons_edit_counts_even_below_a_newer_write_of_ours() -> None:
+    # A newer approval went on top of their edit; this change comes from a call before it.
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID)}
+    edited, approved = SAID_AT + timedelta(minutes=5), SAID_AT + timedelta(minutes=6)
+    crm.edit("77", "hs_next_step", "Waiting for legal", at=edited)
+    crm.edit("77", "hs_next_step", "Intro call", at=approved, by=str(HUBSPOT_APP))
+    change = set_event("next_step", "Intro call", "Send proposal")
+    result = await deliver(crm, "set_deal_property", change, target(deal_id="77"))
+    assert (result.outcome, crm.writes) == ("conflict", [])
+
+
 async def test_a_value_that_changes_between_the_two_reads_is_read_again() -> None:
     crm = FakeCrm()
     crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID), "hs_next_step": "Intro call"}
