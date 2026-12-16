@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -10,10 +11,12 @@ from dealpilot.db.models import Account, Deal
 from dealpilot.hubspot.client import CrmPermanentError, CrmTransientError
 from dealpilot.hubspot.mapping import ACCOUNT_ID_PROPERTY, DEAL_ID_PROPERTY
 from dealpilot.hubspot.sync import Target, deliver
+from tests.conftest import HUBSPOT_APP
 from tests.fakes import FakeCrm
 
 DEAL_ID = uuid.UUID(int=1)
 ACCOUNT_ID = uuid.UUID(int=2)
+APPROVED_AT = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
 
 
 def target(*, deal_id: str | None = None, company_id: str | None = None,
@@ -33,7 +36,7 @@ def target(*, deal_id: str | None = None, company_id: str | None = None,
         if stored is not None:
             stored.append((hubspot_deal_id, hubspot_company_id))
 
-    return Target(deal, account, store_ids, before_queue or {})
+    return Target(deal, account, APPROVED_AT, store_ids, before_queue or {})
 
 
 def set_event(field: str, old: Any, new: Any) -> dict[str, Any]:
@@ -159,6 +162,32 @@ async def test_a_value_changed_in_hubspot_is_not_overwritten(hubspot_value: str,
     assert result.outcome == "conflict", why
     assert result.detail["hubspot"] == hubspot_value
     assert crm.writes == []
+
+
+@pytest.mark.parametrize(
+    ("by", "minutes_after_approval", "outcome"),
+    [
+        ("userId:1", 5, "conflict"),  # a person typed it, or changed the field and put it back
+        ("userId:1", -5, "ok"),  # the approval started from their value
+        (str(HUBSPOT_APP), 5, "ok"),  # our own previous change to this field, just delivered
+    ],
+)
+async def test_the_expected_value_is_not_overwritten_if_a_person_set_it_since(
+    by: str, minutes_after_approval: int, outcome: str
+) -> None:
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID)}
+    at = APPROVED_AT + timedelta(minutes=minutes_after_approval)
+    crm.edit("77", "hs_next_step", "Intro call", at=at, by=by)
+    result = await deliver(
+        crm,
+        "set_deal_property",
+        set_event("next_step", "Intro call", "Send proposal"),
+        target(deal_id="77", company_id="55"),
+    )
+    assert result.outcome == outcome
+    left = "Intro call" if outcome == "conflict" else "Send proposal"
+    assert crm.deals["77"]["hs_next_step"] == left
 
 
 async def test_a_value_dealpilot_cannot_read_is_a_conflict() -> None:

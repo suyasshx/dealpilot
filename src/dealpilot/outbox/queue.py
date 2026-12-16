@@ -2,7 +2,7 @@
 
 Lifecycle of one event:
     pending --claim--> in_flight --delivered--> delivered
-                                 --conflict---> conflict    (HubSpot held a value we didn't expect)
+                                 --conflict---> conflict    (changed in HubSpot since the approval)
                                  --429--------> pending     (after Retry-After; not a failure)
                                  --transient--> pending     (after backoff) or dead (limit hit)
                                  --permanent--> dead
@@ -41,6 +41,7 @@ class ClaimedEvent:
     correlation_id: str
     worker_id: str
     claimed_at: datetime
+    created_at: datetime  # a change is approved and queued in one transaction: the same time
 
 
 async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> ClaimedEvent | None:
@@ -100,6 +101,7 @@ async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> C
                 OutboxEvent.failures,
                 OutboxEvent.correlation_id,
                 func.now(),
+                OutboxEvent.created_at,
             )
         )
     ).one_or_none()
@@ -117,6 +119,7 @@ async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> C
         correlation_id=row[8],
         worker_id=worker_id,
         claimed_at=row[9],
+        created_at=row[10],
     )
 
 
