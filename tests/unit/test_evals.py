@@ -330,6 +330,16 @@ def test_a_competitor_without_a_name_is_found_by_its_place_in_the_call() -> None
     assert values(s.found) == ["Unnamed consultancy"]
 
 
+def test_a_wrong_competitor_is_wrong_even_with_the_right_quote() -> None:
+    quote = "they quoted us eighteen thousand a year"
+    s = compare(
+        insights(competitors=[cited("AuditFlow", quote)]),
+        insights(competitors=[cited("Certivo", quote)]),
+    )
+    assert values(s.missed) == ["AuditFlow"]
+    assert values(s.extra) == values(s.unasked_extra) == ["Certivo"]
+
+
 def test_free_text_is_found_if_its_quote_comes_from_the_same_turn() -> None:
     labels = insights(pain_points=[cited("No label, no new orders", OEM)])
 
