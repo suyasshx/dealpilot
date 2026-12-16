@@ -50,11 +50,13 @@ An empty CRM field fills itself if the model's confidence is at least 0.85 (`AUT
 | Per round | qwen3:4b extract.v2 |
 | --- | --: |
 | Frameworks and competitors | 17.3 (15-21) |
-| - not in the labels | 0.7 (0-1) |
+| - different from the labels | 0.7 (0-1) |
 | Deadlines | 13.7 (13-15) |
-| - not in the labels | 8.3 (7-10) |
-| Dates of next steps | 13.3 (13-14) |
-| - not in the labels | 3 (2-4) |
+| - different from the labels | 8.3 (7-10) |
+| Dates of the next step | 13.3 (13-14) |
+| - different from the labels | 6.3 (5-7) |
+
+Each value is compared with the one that the labels would put into the same field. The CRM has room for one next step, the soonest. So if a model misses that one, the date of a later step counts as different, although it is a real date from the call.
 
 ## Failures, time and cost
 

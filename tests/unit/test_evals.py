@@ -304,6 +304,22 @@ def test_any_day_of_the_week_is_right_if_only_the_week_was_said(due: str, found:
         week_only=("2026-11-27",),
     )
     assert ("2026-W48" in values(s.found)) is found
+    assert (s.unasked_extra == []) is found
+
+
+def test_the_date_of_a_later_step_is_wrong_in_the_crm() -> None:
+    # The CRM has room for one next step, the soonest. If the model misses that one, the date of
+    # a later step fills the field: a real date from the call, but not the right one there.
+    soon = step("2026-11-20", "And a small firm from Bologna helps us")
+    later = step("2026-11-27", "I'll send you the security pack next week")
+    labels = insights(next_steps=[soon, later])
+
+    s = compare(labels, insights(next_steps=[later]))
+    assert "2026-11-27" in values(s.found)
+    assert values(s.unasked) == values(s.unasked_extra) == ["2026-11-27"]
+
+    s = compare(labels, insights(next_steps=[later, soon]))
+    assert (values(s.unasked), s.unasked_extra) == (["2026-11-20"], [])
 
 
 def test_a_budget_is_the_same_amounts_and_not_a_competitors_price() -> None:
@@ -475,6 +491,14 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
 
     assert evaluate([a, b], answers[:1], min_confidence=0.85) is None
     assert render([a, b], []) == "No model has answered every call yet."
+
+
+def test_explain_shows_what_would_fill_the_crm_wrongly() -> None:
+    nothing = replace(labelled("a"), labels=insights())
+    run = evaluate([nothing], [saved("a", 1, labelled("a").labels)], min_confidence=0.85)
+    assert run is not None
+    title = "fill the CRM unseen, and differ from the labels"
+    assert f"  {title}:\n    framework: iso27001" in explain([nothing], run, "a")
 
 
 def test_a_round_keeps_its_number_if_an_earlier_one_is_incomplete() -> None:
