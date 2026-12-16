@@ -1,4 +1,4 @@
-"""The field registry: every deal field an extraction may propose to change.
+"""The field registry: every deal field DealPilot changes and keeps in sync.
 
 One place defines, per field: its label, how its value is represented in JSON (proposals,
 audit log, outbox, Slack), how a human edit is parsed, and whether a change always needs a
@@ -10,10 +10,13 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any, Literal
 
+from dealpilot.core.money import euros
 from dealpilot.db.models import DEAL_STAGES, FRAMEWORKS
 
-Kind = Literal["text", "date", "int", "set", "stage"]
+Kind = Literal["text", "date", "int", "money", "set", "stage"]
 Json = Any  # a JSON-serializable value: str, int, list[str] or None
+
+FRAMEWORK_LABELS = {"iso27001": "ISO 27001", "soc2": "SOC 2", "tisax": "TISAX", "gdpr": "GDPR"}
 
 
 @dataclass(frozen=True)
@@ -60,6 +63,8 @@ class FieldSpec:
             if not digits.isdigit():
                 raise ValueError("Use a whole number of euros, like 25000.")
             return int(digits)
+        if self.kind == "money":
+            raise ValueError("The amount comes from an approved proposal.")
         if self.kind == "set":
             items = sorted({part.strip() for part in text.split(",") if part.strip()})
             if self.allowed and (unknown := set(items) - set(self.allowed)):
@@ -80,6 +85,8 @@ class FieldSpec:
             return ", ".join(value)
         if self.kind == "int":
             return f"€{value:,}"
+        if self.kind == "money":
+            return euros(value)
         return str(value)
 
 
@@ -102,5 +109,7 @@ FIELDS: dict[str, FieldSpec] = {
         FieldSpec("paper_process", "Paper process", "text"),
         FieldSpec("identified_pain", "Identified pain", "text"),
         FieldSpec("champion", "Champion", "text", always_review=True),
+        # Set by approving a proposal (documents/service.py). No extraction can propose it.
+        FieldSpec("amount_cents", "Amount", "money", always_review=True),
     ]
 }

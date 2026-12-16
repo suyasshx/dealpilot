@@ -256,6 +256,12 @@ class HttpHubSpotClient:
 
     # --- setup (`dealpilot hubspot setup`) --------------------------------------------------
 
+    async def get_currency(self) -> str | None:
+        """The portal's company currency, such as "EUR": what a deal's amount is in."""
+        data = await self._request("GET", f"/account-info/{self._v}/details")
+        currency: str | None = data.get("companyCurrency")
+        return currency
+
     async def get_property(self, object_type: str, name: str) -> dict[str, Any] | None:
         data: dict[str, Any] | None = await self._request(
             "GET", f"/crm/properties/{self._v}/{object_type}/{name}", allow_404=True

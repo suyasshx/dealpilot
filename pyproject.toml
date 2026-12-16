@@ -15,6 +15,7 @@ dependencies = [
     "httpx>=0.28",
     "typer>=0.15",
     "anthropic>=1.0",
+    "reportlab>=5.1",
 ]
 
 [project.scripts]
@@ -28,6 +29,8 @@ dev = [
     "respx>=0.22",
     "ruff>=0.8",
     "mypy>=1.13",
+    "types-reportlab>=5.1.0.20261204",
+    "pypdf>=7.4.0",
 ]
 
 [build-system]

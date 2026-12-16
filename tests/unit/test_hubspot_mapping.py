@@ -41,6 +41,7 @@ def test_every_proposable_field_has_a_hubspot_property() -> None:
         ("frameworks", ["iso27001", "gdpr"], "gdpr;iso27001"),  # no leading ";" (= append)
         ("competitors", ["Vanta", "Certivo"], "Certivo; Vanta"),
         ("budget_max_eur", 30000, "30000"),
+        ("amount_cents", 26_500_05, "26500.05"),
         ("compelling_event_date", "2027-06-30", "2027-06-30"),
         ("next_step", "Send ISO 27001 proposal", "Send ISO 27001 proposal"),
         ("champion", None, ""),  # "" clears a HubSpot property
@@ -69,6 +70,8 @@ def test_a_semicolon_inside_a_competitor_name_does_not_split_it() -> None:
     ("field", "raw", "expected"),
     [
         ("budget_min_eur", "25000.0", 25000),  # number properties may come back with ".0"
+        ("amount_cents", "26500", 26_500_00),  # euros in HubSpot, cents here
+        ("amount_cents", "26500.5", 26_500_50),
         ("compelling_event_date", "2027-06-30T00:00:00Z", "2027-06-30"),
         ("compelling_event_date", "1430438400000", "2015-05-01"),  # epoch ms, midnight UTC
         ("frameworks", "soc2; iso27001", ["iso27001", "soc2"]),
