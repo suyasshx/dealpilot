@@ -31,7 +31,7 @@ def test_no_alarm_while_work_is_moving() -> None:
 
 
 def test_every_kind_of_stuck_work_raises_an_alarm() -> None:
-    assert "2 dead job(s)" in alarms(Status(days=7, dead_jobs=2))[0]
+    assert alarms(Status(days=7, dead_jobs=2)) == ["2 dead job(s), see below"]
     assert "is the worker running?" in alarms(Status(days=7, jobs=Backlog(3, 1, HOUR)))[0]
     dead, open_too_long = alarms(
         Status(days=7, outbox=Backlog(5, 2, HOUR), dead_events=1, held_back=3)

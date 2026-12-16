@@ -520,7 +520,8 @@ Prometheus, Grafana and tracing: three more things to run, to secure and to keep
   wouldn't do: a job that waits for a valid HubSpot token is tried again for as long as it takes,
   so it never goes dead.
 - **Few alarms.** Only dead or stuck work sets the exit code to 1, for a scheduled task to pick
-  up. Cost, conflicts, dropped facts and rejections are shown, but they don't raise an alarm.
+  up, and it does so until somebody has dealt with it. Cost, conflicts, dropped facts and
+  rejections are shown, but they don't raise an alarm.
 - **No web endpoint.** The API can be reached from outside, for the webhooks, and it has no
   login. Costs and what people decided don't belong there. Once there is a login, a page can
   show the same numbers from the same function.
