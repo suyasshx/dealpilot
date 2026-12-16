@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
-from dealpilot.agents.evidence import check_quote, normalize, verify_evidence
+from dealpilot.agents.evidence import normalize, verify_evidence
 from dealpilot.agents.schema import Cited, DealInsights
 from dealpilot.changes.diff import diff
 from dealpilot.changes.policy import assess
@@ -69,7 +69,10 @@ class Score:
     missed: list[Fact] = field(default_factory=list)
     extra: list[Fact] = field(default_factory=list)  # passed the check, but is in no label
     stopped: list[Fact] = field(default_factory=list)  # dropped by the check, and in no label
-    reasons: list[str] = field(default_factory=list)  # why the check dropped lost + stopped
+    # Counted as in `dealpilot status`, by quotes: a next step with a date is one fact here, two
+    # in the lists above.
+    given: int = 0
+    reasons: list[str] = field(default_factory=list)  # why the check dropped some of them
     unasked: list[Fact] = field(default_factory=list)  # would fill an empty CRM field unseen
     unasked_extra: list[Fact] = field(default_factory=list)  # ... and is in no label
 
@@ -132,22 +135,23 @@ def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: fl
     content = call.transcript.content
     names = [p.name for p in call.transcript.participants if p.name]
     names += [person.value.name for person in call.labels.stakeholders]
-    said, text = Said(content, names), normalize(content)
-    everything = [(fact, check_quote(fact.quote, text)) for fact in facts(answer)]
-    kept = _unique(fact for fact, problem in everything if problem is None)
+    said = Said(content, names)
+    checked, dropped = verify_evidence(answer, content)
+    kept = _unique(facts(checked))
     also_kept = {_key(fact) for fact in kept}  # said twice, once with a good quote
-    dropped = {f: why for f, why in everything if why is not None and _key(f) not in also_kept}
+    gone = [fact for fact in _unique(facts(answer)) if _key(fact) not in also_kept]
 
     found, not_found, extra = _match(labels, kept, said)
-    lost, missed, stopped = _match(not_found, _unique(dropped), said)
-    unseen = _fills_itself(verify_evidence(answer, content)[0], min_confidence)
+    lost, missed, stopped = _match(not_found, gone, said)
+    unseen = _fills_itself(checked, min_confidence)
     return Score(
         found=found,
         lost=lost,
         missed=missed,
         extra=extra,
         stopped=stopped,
-        reasons=[dropped[fact] for fact in _unique(dropped)],
+        given=answer.model_dump_json().count('"quote":'),  # every fact has exactly one
+        reasons=[fact.reason for fact in dropped],
         unasked=[f for f in kept if (f.kind, f.value) in unseen],
         unasked_extra=[f for f in extra if (f.kind, f.value) in unseen],
     )

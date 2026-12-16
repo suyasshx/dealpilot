@@ -37,8 +37,8 @@ The rest of the screen is for a regular look:
 - **Model calls:** cost, and how long they take. "Cut off" are answers that hit the token limit
   or were refused. If it goes up, look at the length of the calls.
 - **Extractions:** how many facts the quote check dropped, and why. What is normal per model is in
-  [data/evals/README.md](../data/evals/README.md). A jump after a new model or prompt means it
-  quotes badly.
+  [data/evals/README.md](../data/evals/README.md), "share of all facts". A jump after a new model
+  or prompt means it quotes badly.
 - **Proposals:** what was filled in without asking, and what people approved, edited or rejected.
   A field that is rejected often is one the model gets wrong.
 

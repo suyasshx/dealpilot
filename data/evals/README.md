@@ -31,12 +31,13 @@ Free text counts as found if its quote comes from the same speaker turn as the l
 
 | Per round | qwen3:4b extract.v2 |
 | --- | --: |
-| Facts dropped | 68 (55-88) |
-| - the quote has one or two words | 53.7 (47-64) |
-| - the quote is not in the call | 9.3 (7-11) |
-| - the quote is shortened with "..." | 5 (0-14) |
+| Facts dropped | 71.7 (60-88) |
+| - share of all facts | 21% (17-26) |
+| - the quote has one or two words | 58.3 (52-66) |
+| - the quote is not in the call | 8.7 (7-10) |
+| - the quote is shortened with "..." | 4.7 (0-13) |
 | - the quote is too long | 0 (0-0) |
-| Dropped, but in the labels | 42 (30-54) |
+| Labelled facts lost that way | 42 (30-54) |
 | One right answer: found | 56% (50-63) |
 | One right answer: found without it | 79% (78-80) |
 | Free text: found | 48% (44-52) |

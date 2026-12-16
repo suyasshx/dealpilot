@@ -457,13 +457,14 @@ because the same model answers the same call differently each time.
 - **Three rounds,** because one alone could have said 50% or 63%. The table shows the average,
   and the lowest and highest round. A difference smaller than that range says nothing.
 
-**Results for the local model** (`qwen3:4b` with Ollama 0.40, 17 December 2026; full table:
-[data/evals/README.md](../data/evals/README.md)). Counts are for all three rounds together.
+**Results for the local model** (`qwen3:4b` without thinking, Ollama 0.40, 17 December 2026; full
+table: [data/evals/README.md](../data/evals/README.md)). Counts are for all three rounds together.
 - **It finds 56% of the facts with one right answer** (50 to 63% per round), and 48% of the free
   text.
-- **The quote check costs 23 points.** Without it, the 56% would be 79%. 161 of the 204 dropped
-  facts had a quote of one or two words: the model quotes "TISAX" where the prompt asks for the
-  sentence. 126 of the 204 are in the labels, so they were true.
+- **The quote check costs 23 points.** Without it, the 56% would be 79%. It dropped 215 facts, every
+  fifth one, and more than half of them were true: 126 labelled facts got lost that way. The main
+  reason is a quote of one or two words (175 times). The model quotes "TISAX" where the prompt asks
+  for the sentence.
 - **The model finds mostly the same facts each time, but quotes them differently.** Without the
   quote check, 120 of the 167 labelled facts would be found in every round. With it, 69 are.
 - **Names can fill the CRM unseen, dates can't.** Of the values that would have filled an empty

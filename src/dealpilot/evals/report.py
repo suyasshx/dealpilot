@@ -150,14 +150,20 @@ def _quote_check(runs: Sequence[Run]) -> list[list[str]]:
             _labels(run, kinds),
         )
 
+    def share(run: Run) -> str:
+        dropped, given = run.per_round(lambda s: len(s.reasons)), run.per_round(lambda s: s.given)
+        shares = [round(100 * d / g) if g else 0 for d, g in zip(dropped, given, strict=True)]
+        return _percent(shares, 100)
+
     rows = _averages(
         runs,
         [
             ("Facts dropped", lambda s: len(s.reasons)),
             *((f"- {text}", _dropped_for(reason)) for reason, text in REASONS.items()),
-            ("Dropped, but in the labels", lambda s: len(s.lost)),
+            ("Labelled facts lost that way", lambda s: len(s.lost)),
         ],
     )
+    rows.insert(1, ["- share of all facts", *(share(r) for r in runs)])
     for title, kinds in [("One right answer", ONE_RIGHT_ANSWER), ("Free text", FREE_TEXT)]:
         rows += [
             [f"{title}: found", *(found(r, kinds, with_check=True) for r in runs)],
