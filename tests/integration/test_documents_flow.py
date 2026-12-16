@@ -43,6 +43,8 @@ from tests.integration.helpers import (
     Sessions,
     drain_relay,
     fixture_payload,
+    hubspot_change,
+    hubspot_post,
     make_jobs_due,
     post_payload,
     slack_click,
@@ -576,6 +578,42 @@ async def test_an_amount_changed_in_hubspot_since_the_draft_is_not_overwritten(
     await slack_post(client, slack_click(APPROVE, str(proposal.id), OWNER))
     assert (await documents(sessionmaker))[0].status == "superseded"
     assert (await one(sessionmaker, Deal)).amount_cents is None
+
+
+@pytest.mark.usefixtures("sized")
+@pytest.mark.parametrize(
+    ("hours_ago", "amount"),
+    [
+        (1, 26_500_00),  # cleared before the approval, but we only hear of it now
+        (0, None),  # cleared after the approval: the person's edit is the newer one
+    ],
+)
+async def test_an_approved_amount_stands_unless_a_person_edits_it_afterwards(
+    hours_ago: int,
+    amount: int | None,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    settings: Settings,
+    fake_crm: FakeCrm,
+) -> None:
+    await drain_relay(relay)  # the deal is in HubSpot, without an amount
+    proposal = await draft(sessionmaker, settings, include_audit=True)
+    await slack_post(client, slack_click(APPROVE, str(proposal.id), OWNER))  # queued: None -> total
+    deal = await one(sessionmaker, Deal)
+    assert deal.amount_cents == 26_500_00
+
+    # A price has no call to compare the edit with, so the approval's own time counts.
+    when = datetime.now(UTC) - timedelta(hours=hours_ago)
+    fake_crm.edit(deal.hubspot_deal_id, "amount", "", at=when)
+    await hubspot_post(client, [hubspot_change(deal.hubspot_deal_id, "amount", "")])
+    await drain(worker)
+    assert (await one(sessionmaker, Deal)).amount_cents == amount
+
+    await drain_relay(relay)
+    in_hubspot = fake_crm.deals[deal.hubspot_deal_id]["amount"]
+    assert in_hubspot == ("26500.00" if amount else "")
 
 
 @pytest.mark.usefixtures("sized")
