@@ -40,6 +40,7 @@ class Run:
     name: str  # model and prompt version, as in `dealpilot status`
     rounds: list[list[Score]]
     answers: list[SavedAnswer]
+    min_confidence: float  # from here on, a CRM field fills itself
 
     def per_round(self, count: Callable[[Score], int]) -> list[int]:
         return [sum(count(s) for s in scores) for scores in self.rounds]
@@ -68,6 +69,7 @@ def evaluate(
             for n in complete
         ],
         answers=[by_key[n, c.name] for n in complete for c in calls],
+        min_confidence=min_confidence,
     )
 
 
@@ -101,9 +103,9 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
             "",
             "## Values nobody would have looked at",
             "",
-            "An empty CRM field fills itself if the model's confidence is high enough "
-            "(`AUTO_APPLY_MIN_CONFIDENCE`). Of the fields that can do that, these have a right and "
-            "a wrong value:",
+            f"An empty CRM field fills itself if the model's confidence is at least "
+            f"{runs[0].min_confidence} (`AUTO_APPLY_MIN_CONFIDENCE`). Of the fields that can do "
+            "that, these have a right and a wrong value:",
             "",
             *_table(["Per round", *(r.name for r in runs)], _unasked(runs)),
             "",

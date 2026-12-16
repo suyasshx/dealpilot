@@ -44,7 +44,7 @@ Free text counts as found if its quote comes from the same speaker turn as the l
 
 ## Values nobody would have looked at
 
-An empty CRM field fills itself if the model's confidence is high enough (`AUTO_APPLY_MIN_CONFIDENCE`). Of the fields that can do that, these have a right and a wrong value:
+An empty CRM field fills itself if the model's confidence is at least 0.85 (`AUTO_APPLY_MIN_CONFIDENCE`). Of the fields that can do that, these have a right and a wrong value:
 
 | Per round | qwen3:4b extract.v2 |
 | --- | --: |

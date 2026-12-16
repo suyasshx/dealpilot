@@ -365,6 +365,7 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
     text = render([a, replace(b, checked=True)], [run])
     assert "Rounds: 2 with m extract.v2." in text
     assert "A person has checked 1 of 2 calls." in text
+    assert "confidence is at least 0.85 (`AUTO_APPLY_MIN_CONFIDENCE`)" in text
     assert "| Frameworks | 2 | 75% (50-100) | 0 (0-0) |" in text
     assert "| Champion | 0 | - | 0 (0-0) |" in text  # nothing to find in these two calls
     assert "| - without a valid answer in the end | 1 |" in text
