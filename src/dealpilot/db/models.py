@@ -89,7 +89,7 @@ APPROVAL_DECISIONS = ("approve", "edit", "reject")
 # (replaying or skipping an outbox event).
 ACTOR_TYPES = ("system", "llm", "policy", "human_slack", "human_crm", "operator")
 OUTBOX_EVENT_TYPES = ("upsert_deal", "set_deal_property")
-# conflict: not written, because HubSpot no longer held the value the approval was based on.
+# conflict: not written, because someone has changed the field in HubSpot.
 # skipped: given up on by an operator. Neither blocks later events for the same deal.
 OUTBOX_STATUSES = ("pending", "in_flight", "delivered", "dead", "conflict", "skipped")
 # Statuses that hold back later events of the same aggregate (strict order per deal).
@@ -459,9 +459,8 @@ class OutboxEvent(Base):
     __tablename__ = "outbox"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    # Delivery order. Not created_at: now() is the transaction's start time, so all events
-    # written by one "approve all" share it. Writers for a deal hold its row lock while they
-    # insert, so for one deal, seq order is also commit order.
+    # Delivery order. Not created_at: two events can have the same time. Writers for a deal hold
+    # its row lock while they insert, so for one deal, seq order is also commit order.
     seq: Mapped[int] = mapped_column(BigInteger, Identity())
     # Events with the same key are delivered strictly in order (e.g. "deal:<uuid>").
     aggregate_key: Mapped[str] = mapped_column(Text)

@@ -3,11 +3,12 @@
 One attempt:
   tx1  claim the next deliverable event (commits at once; the lease protects it from here)
   tx2  read what the delivery needs (deal, account, the deal's queued changes); read-only
-  ---  HTTP calls to HubSpot, with no transaction open
-  tx3  record the outcome: delivered / conflict / rescheduled / dead, the HubSpot ids we
-       learned, an audit row for a conflict, and one crm_sync_log row for the attempt
-If the process dies between the HTTP calls and tx3, nothing is recorded: the lease expires,
-another claim repeats the delivery, and the idempotent, guarded writes make that harmless.
+  ---  HTTP calls to HubSpot, with no transaction open. If they create the deal, its HubSpot
+       ids are stored at once, so they are kept whatever the outcome is
+  tx3  record the outcome: delivered / conflict / rescheduled / dead, an audit row for a
+       conflict, and one crm_sync_log row for the attempt
+If the process dies before tx3, no outcome is recorded: the lease expires, another claim
+repeats the delivery, and the idempotent, guarded writes make that harmless.
 Several relay loops (and processes) can run: SKIP LOCKED gives each event to one of them.
 """
 
@@ -19,6 +20,7 @@ import time
 import uuid
 from dataclasses import asdict
 from datetime import timedelta
+from functools import partial
 from typing import Any
 
 from sqlalchemy import select, update
@@ -142,8 +144,43 @@ class OutboxRelay:
                         if "old" in queued_payload
                         else await _old_from_proposal(session, change_id)
                     )
-        target = Target(deal, account, before_queue, lambda: time.monotonic() < lease_ends)
+            said_at = await session.scalar(
+                select(queue.said_at()).where(OutboxEvent.id == event.id)
+            )
+            assert said_at is not None
+        target = Target(
+            deal,
+            account,
+            said_at=said_at,
+            store_ids=partial(self._store_ids, event, deal.id, account.id),
+            before_queue=before_queue,
+            still_ours=lambda: time.monotonic() < lease_ends,
+        )
         return target, payload
+
+    async def _store_ids(
+        self,
+        event: queue.ClaimedEvent,
+        deal_id: uuid.UUID,
+        account_id: uuid.UUID,
+        hubspot_deal_id: str,
+        hubspot_company_id: str,
+    ) -> None:
+        # Core UPDATEs, not ORM attribute changes: the deal's row_version is for decide()'s
+        # optimistic lock, and storing an id shouldn't make a concurrent approval fail.
+        async with self._sessionmaker() as session, session.begin():
+            if not await queue.lock_if_ours(session, event):
+                raise _LostLease  # the relay that has the event now stores what it finds
+            await session.execute(
+                update(Deal)
+                .where(Deal.id == deal_id, Deal.hubspot_deal_id.is_(None))
+                .values(hubspot_deal_id=hubspot_deal_id)
+            )
+            await session.execute(
+                update(Account)
+                .where(Account.id == account_id, Account.hubspot_company_id.is_(None))
+                .values(hubspot_company_id=hubspot_company_id)
+            )
 
     async def _done(
         self, event: queue.ClaimedEvent, result: Delivery, calls: list[CallRecord], started: float
@@ -155,7 +192,7 @@ class OutboxRelay:
                     detail = result.detail
                     reason = (
                         f"conflict: HubSpot holds {detail['hubspot']!r} for {result.property}, "
-                        f"expected {detail['expected']!r}; not overwritten"
+                        f"{detail['reason']}; not overwritten"
                     )
                     ours = await queue.mark_conflict(session, event, reason)
                     audit.record(
@@ -168,13 +205,16 @@ class OutboxRelay:
                         field=detail.get("field"),
                         old=detail["expected"],
                         new=detail["ours"],
-                        context={"outbox_id": str(event.id), "hubspot_value": detail["hubspot"]},
+                        context={
+                            "outbox_id": str(event.id),
+                            "hubspot_value": detail["hubspot"],
+                            "reason": detail["reason"],
+                        },
                     )
                 else:
                     ours = await queue.mark_delivered(session, event)
                 if not ours:
                     raise _LostLease  # rolls back everything above
-                await _remember_ids(session, deal_id, result)
                 session.add(
                     _sync_row(
                         event,
@@ -265,23 +305,6 @@ async def _old_from_proposal(session: AsyncSession, change_id: uuid.UUID | None)
         return None
     change = await session.get(ProposedChange, change_id)
     return change.old_value if change is not None else None
-
-
-async def _remember_ids(session: AsyncSession, deal_id: uuid.UUID, result: Delivery) -> None:
-    # Core UPDATEs, not ORM attribute changes: the deal's row_version is for decide()'s
-    # optimistic lock, and storing an id shouldn't make a concurrent approval fail.
-    await session.execute(
-        update(Deal)
-        .where(Deal.id == deal_id, Deal.hubspot_deal_id.is_(None))
-        .values(hubspot_deal_id=result.hubspot_deal_id)
-    )
-    if result.hubspot_company_id is not None:
-        account_id = select(Deal.account_id).where(Deal.id == deal_id).scalar_subquery()
-        await session.execute(
-            update(Account)
-            .where(Account.id == account_id, Account.hubspot_company_id.is_(None))
-            .values(hubspot_company_id=result.hubspot_company_id)
-        )
 
 
 def _sync_row(
