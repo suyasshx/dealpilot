@@ -59,7 +59,9 @@ uv run python scripts/gold.py review     # the next call nobody has checked
 It shows the call with each label below the words it quotes. Type your name to confirm it, or
 press Enter to leave it open, correct the file and run it again. The results table says how many
 calls a person has checked, so write it again afterwards: `uv run dealpilot eval report --save`.
-Whoever changes a label later puts "(not human-reviewed)" back into `"annotator"`.
+Whoever changes a label later puts "(not human-reviewed)" back into `"annotator"`. Whoever changes
+a transcript deletes the saved answers to that call in `data/evals/`, because they belong to the old
+text.
 
 - **No budget on purpose.** Two transcripts (cobalt-robotics, vasquez-fintech) contain a
   prompt-injection line read aloud. In the fixture `kessler_tisax_demo_call` the only amount is a

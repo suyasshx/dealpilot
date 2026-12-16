@@ -201,6 +201,14 @@ def test_a_plain_model_name_stands_for_these_settings() -> None:
     assert s.extraction_max_output_tokens == 16_000
 
 
+def test_no_labelled_call_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # in an installed package, for example: the labels are only in the repository
+    monkeypatch.setattr("dealpilot.cli.evals.DATA", tmp_path)
+    with pytest.raises(SystemExit, match="no labelled calls in"):
+        load_calls(make_settings())
+
+
 # --- scoring -----------------------------------------------------------------------------
 
 CONTENT = """\
