@@ -5,7 +5,7 @@ import importlib.util
 import json
 from decimal import Decimal
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -155,9 +155,22 @@ def test_gold_template_is_schema_valid_when_empty() -> None:
     DealInsights.model_validate(gold.EMPTY)
 
 
-@pytest.mark.parametrize("typed", ["", "  ", "Ada"])
+@pytest.mark.parametrize(
+    ("typed", "at_a_terminal", "confirmed"),
+    [
+        ("Ada", True, True),
+        ("\ufeffAda ", True, True),
+        ("", True, False),
+        ("  ", True, False),
+        ("\ufeff", True, False),  # happened: PowerShell's byte order mark counted as a name
+        ("?", True, False),
+        ("Ada", False, False),  # piped in by a script, not typed by a person
+    ],
+)
 def test_only_a_person_who_types_a_name_marks_labels_as_checked(
     typed: str,
+    at_a_terminal: bool,
+    confirmed: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -169,6 +182,7 @@ def test_only_a_person_who_types_a_name_marks_labels_as_checked(
     monkeypatch.setattr(gold, "ROOT", tmp_path)  # for the hint where to change a label
     monkeypatch.setattr(gold, "transcript_text", lambda _: _brandt_content())
     monkeypatch.setattr("builtins.input", lambda _: typed)
+    monkeypatch.setattr("sys.stdin", SimpleNamespace(isatty=lambda: at_a_terminal))
 
     gold.review(None)  # the next call nobody has checked
 
@@ -177,7 +191,7 @@ def test_only_a_person_who_types_a_name_marks_labels_as_checked(
     assert '> competitors: Certivo\n      "We had one call with Certivo."' in shown
     assert "not in the call: metrics, decision_criteria" in shown
     annotator = json.loads(path.read_text(encoding="utf-8"))["annotator"]
-    if not typed.strip():
+    if not confirmed:
         assert annotator == "claude (not human-reviewed)"
         return
     assert annotator.startswith("claude (checked by Ada, 20")
