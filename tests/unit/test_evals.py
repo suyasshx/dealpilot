@@ -38,13 +38,18 @@ def labelled(name: str) -> LabelledCall:
 
 
 async def ask(
-    llm: FakeLlm, path: Path, *names: str, rounds: int = 1, max_usd: str = "1"
+    llm: FakeLlm,
+    path: Path,
+    *names: str,
+    rounds: int = 1,
+    max_usd: str = "1",
+    **settings: object,
 ) -> tuple[bool, list[str]]:
     said: list[str] = []
     complete = await ask_missing(
         [labelled(n) for n in names],
         llm,
-        make_settings(llm_provider="ollama" if llm.free else "anthropic"),
+        make_settings(**settings),
         path,
         rounds=rounds,
         max_usd=Decimal(max_usd),
@@ -58,7 +63,7 @@ async def ask(
 
 async def test_the_next_run_asks_only_for_what_is_missing(tmp_path: Path) -> None:
     path = tmp_path / "evals" / "model.jsonl"
-    llm = FakeLlm(VALID, httpx.ReadTimeout("too slow"), VALID, free=True)
+    llm = FakeLlm(VALID, httpx.ReadTimeout("too slow"), VALID)
 
     complete, said = await ask(llm, path, "a", "b", "c")
     assert not complete  # the timeout cost one answer, not the rest of the run
@@ -96,25 +101,55 @@ async def test_a_run_never_costs_more_than_its_limit(tmp_path: Path) -> None:
     complete, said = await ask(FakeLlm(VALID), path, "a", rounds=5, max_usd="0.01")
 
     assert not complete
-    assert said[-1].startswith("stopped at a, after $0.002")
+    assert said[-1].startswith("stopped at a: up to $0.002")
     answers = load_answers(path)
     assert len(answers) == 2
     assert sum(a.attempts[0].cost_usd for a in answers) < Decimal("0.01")
 
 
-async def test_a_failed_request_ends_a_run_that_costs_money(tmp_path: Path) -> None:
-    # It may have been paid for, but no answer says how much. So the limit can't be checked.
+async def test_a_failed_request_counts_as_the_most_it_can_have_cost(tmp_path: Path) -> None:
+    # It may have been paid for, but no answer says how much.
     path = tmp_path / "model.jsonl"
     request = httpx2.Request("POST", "https://claude.test")
     lost = anthropic.APIConnectionError(message="connection lost", request=request)
-    llm = FakeLlm(VALID, lost, VALID)
+    llm = FakeLlm(lost, VALID)
 
-    complete, said = await ask(llm, path, "a", "b", "c")
+    complete, said = await ask(llm, path, "a", "b", max_usd="0.01")  # room for one like that
 
     assert not complete
-    assert "b: no answer (APIConnectionError: connection lost)" in said[-1]
-    assert [a.call for a in load_answers(path)] == ["a"]
-    assert len(llm.requests) == 2
+    assert "a: no answer (APIConnectionError: connection lost)" in said[0]
+    assert said[1].startswith("stopped at b: up to $0.008")
+    assert len(llm.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("llm", "limit", "attempts"),
+    [
+        (FakeLlm(VALID, max_input_tokens=3_000), {}, 0),  # 4,000 tokens: too long to ask at all
+        # A second attempt could break the budget that every extraction has in production too.
+        (FakeLlm("{not json"), {"extraction_budget_usd": Decimal("0.009")}, 1),
+    ],
+)
+async def test_a_call_that_fails_on_its_own_limit_is_a_result(
+    llm: FakeLlm, limit: dict[str, Any], attempts: int, tmp_path: Path
+) -> None:
+    # Only the run's limit ends the run. This one would stop every later run at the same call.
+    path = tmp_path / "model.jsonl"
+    complete, _ = await ask(llm, path, "a", "b", **limit)
+
+    assert complete
+    answers = load_answers(path)
+    assert [(a.call, a.status) for a in answers] == [
+        ("a", "budget_exceeded"),
+        ("b", "budget_exceeded"),
+    ]
+    assert [len(a.attempts) for a in answers] == [attempts, attempts]
+
+
+async def test_no_other_model_answers_for_the_one_that_is_measured(tmp_path: Path) -> None:
+    llm = FakeLlm(VALID)
+    await ask(llm, tmp_path / "model.jsonl", "a")
+    assert not llm.requests[0].refusal_fallback
 
 
 def test_one_file_per_model_and_prompt(tmp_path: Path) -> None:

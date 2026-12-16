@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from dealpilot.agents.ask import Status
 from dealpilot.agents.extractor import ExtractionOutcome, Extractor, TranscriptInput
-from dealpilot.agents.llm import LlmClient
+from dealpilot.agents.llm import LlmClient, LlmRequest, LlmResponse
 from dealpilot.agents.prompts import load_prompt
 from dealpilot.agents.schema import DealInsights
 from dealpilot.core.config import Settings
@@ -67,6 +67,41 @@ def load_answers(path: Path) -> list[SavedAnswer]:
         return [SavedAnswer.model_validate_json(line) for line in lines]
 
 
+class LimitReached(Exception):
+    """The next request could cost more than what is left of the limit."""
+
+
+class Capped:
+    """A model that never costs more than max_usd. Before each request it sets aside the most
+    that one can cost, and the answer then says what it did cost. A request that fails may have
+    been paid for all the same, so for that one the whole sum stays set aside."""
+
+    def __init__(self, llm: LlmClient, max_usd: Decimal) -> None:
+        self._llm = llm
+        self._max_usd = max_usd
+        self._worst = Decimal(0)  # of the next request: the extractor asks before each one
+        self.spent = Decimal(0)
+
+    @property
+    def max_input_tokens(self) -> int | None:
+        return self._llm.max_input_tokens
+
+    async def count_input_tokens(self, request: LlmRequest) -> int:
+        return await self._llm.count_input_tokens(request)
+
+    def worst_case_cost_usd(self, request: LlmRequest, input_tokens: int) -> Decimal:
+        self._worst = self._llm.worst_case_cost_usd(request, input_tokens)
+        if self.spent + self._worst > self._max_usd:
+            raise LimitReached(f"the next request could cost up to ${self._worst}")
+        return self._worst
+
+    async def complete(self, request: LlmRequest) -> LlmResponse:
+        self.spent += self._worst
+        response = await self._llm.complete(request)
+        self.spent += response.cost_usd - self._worst
+        return response
+
+
 async def ask_missing(
     calls: Sequence[LabelledCall],
     llm: LlmClient,
@@ -78,36 +113,36 @@ async def ask_missing(
     say: Callable[[str], None],
 ) -> bool:
     """Ask for every answer that isn't in the file yet, one after the other, and save each one
-    at once. False if some are still missing at the end."""
-    prompt = load_prompt(settings.extraction_prompt_version)
+    at once. False if some are still missing at the end.
+
+    Giving up on a call is an answer too: one that is too long for the model stays too long."""
+    # If this model declines, no other one may answer for it: this one is measured, and the
+    # limit only knows its price.
+    alone = settings.model_copy(update={"extraction_refusal_fallback": False})
+    capped = Capped(llm, max_usd)
+    extractor = Extractor(capped, alone, load_prompt(settings.extraction_prompt_version))
     have = {(a.call, a.round) for a in load_answers(path)}
-    spent = Decimal(0)
     complete = True
     for number in range(1, rounds + 1):
         for call in calls:
             if (call.name, number) in have:
                 continue
-            # What is left of the limit is this extraction's budget: the extractor sends no
-            # request that could cost more than that.
-            budget = min(settings.extraction_budget_usd, max_usd - spent)
-            limited = settings.model_copy(update={"extraction_budget_usd": budget})
             try:
-                outcome = await Extractor(llm, limited, prompt).extract(call.transcript)
-            except (httpx.HTTPError, anthropic.APIError) as exc:
-                say(f"round {number}  {call.name}: no answer ({type(exc).__name__}: {exc})")
-                if settings.llm_provider == "anthropic":
-                    return False  # it may have cost money that nobody counted, so stop
-                complete = False  # one timeout must not end a free run that takes all night
-                continue
-            spent += outcome.cost_usd
-            if outcome.status == "budget_exceeded":
-                say(f"stopped at {call.name}, after ${spent}: {outcome.error}")
+                outcome = await extractor.extract(call.transcript)
+            except LimitReached as exc:
+                say(f"stopped at {call.name}: up to ${capped.spent} spent, and {exc}")
                 return False
+            except (httpx.HTTPError, anthropic.APIError) as exc:
+                # One timeout must not end a run that takes all night.
+                say(f"round {number}  {call.name}: no answer ({type(exc).__name__}: {exc})")
+                complete = False
+                continue
             _append(path, _to_save(call.name, number, outcome))
             seconds = outcome.latency_ms // 1000
+            why = f"  {outcome.error}" if outcome.error else ""
             say(
                 f"round {number}  {call.name:28} {outcome.status}  "
-                f"{seconds // 60}m {seconds % 60:02}s  ${outcome.cost_usd}"
+                f"{seconds // 60}m {seconds % 60:02}s  ${outcome.cost_usd}{why}"
             )
     return complete
 
