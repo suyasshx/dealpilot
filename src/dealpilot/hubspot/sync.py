@@ -11,7 +11,8 @@ was marked delivered means the same event is sent again. So every step here is i
   read the property first and compare it with the value the approval was based on:
       HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
       HubSpot holds the old value  -> ask who set it, and when. If a person did after the
-                                      approval: conflict. Otherwise write the new value
+                                      approval: conflict. Otherwise write the new value.
+                                      If that answer has another value, try again later
       HubSpot holds anything else  -> someone changed it in HubSpot after the approval:
                                       conflict, nothing overwritten
   M3's stale guard (changes/service.py) does the same against our own copy of the deal.
@@ -29,7 +30,12 @@ from typing import Any, Literal
 
 from dealpilot.changes.fields import Json
 from dealpilot.db.models import Account, Deal
-from dealpilot.hubspot.client import CrmClient, CrmPermanentError, CrmTransientError
+from dealpilot.hubspot.client import (
+    CrmClient,
+    CrmPermanentError,
+    CrmTransientError,
+    PropertyValue,
+)
 from dealpilot.hubspot.mapping import (
     DEAL_FIELDS,
     company_properties,
@@ -104,7 +110,6 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, bool]:
     # Stored now, because the property write that follows can fail for good, and without the
     # ids DealPilot ignores every edit made to this deal in HubSpot. Not earlier: a linked deal
     # returns at the top, so an association that failed would never be tried again.
-    _check_lease(target)
     await target.store_ids(record.id, company_id)
     return record.id, created
 
@@ -112,6 +117,14 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, bool]:
 def _check_lease(target: Target) -> None:
     if not target.still_ours():
         raise CrmTransientError("the lease ran out before the write")
+
+
+def _holds(name: str, raw: str | None, value: Json) -> bool:
+    """Is this what HubSpot's raw value says?"""
+    try:
+        return same(name, from_hubspot(name, raw), value)
+    except ValueError:
+        return False  # a value DealPilot can't even represent: certainly not ours
 
 
 async def _guarded_write(
@@ -128,23 +141,17 @@ async def _guarded_write(
             status=404,
         )
     raw = record.properties.get(prop)
-    try:
-        current = from_hubspot(name, raw)
-    except ValueError:
-        current = raw  # a value DealPilot can't even represent: certainly not ours
-        readable = False
-    else:
-        readable = True
-
     detail: dict[str, Any] = {"field": name, "created": created}
-    if readable and same(name, current, new):
+    if _holds(name, raw, new):
         return Delivery("ok", deal_id, prop, {**detail, "already_applied": True})
     reason = f"expected {old!r}"
-    if readable and same(name, current, old):
+    if _holds(name, raw, old):
         # The value we expect can still be a person's: they typed it, or changed the field and
         # put it back. Asking costs a second request, so only now, right before a write.
-        last = await crm.get_deal_property(deal_id, prop)
-        if last is None or not last.set_by_a_person_after(target.approved_at):
+        last = await crm.get_deal_property(deal_id, prop) or PropertyValue(None, None, None)
+        if last.changed_at is not None and not _holds(name, last.value, old):
+            raise CrmTransientError(f"{prop} changed between two reads")
+        if not last.set_by_a_person_after(target.approved_at):
             _check_lease(target)
             await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
             return Delivery("ok", deal_id, prop, {**detail, "written": True})

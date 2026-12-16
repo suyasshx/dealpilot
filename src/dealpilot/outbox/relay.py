@@ -148,7 +148,7 @@ class OutboxRelay:
             deal,
             account,
             approved_at=event.created_at,
-            store_ids=partial(self._store_ids, deal.id, account.id),
+            store_ids=partial(self._store_ids, event, deal.id, account.id),
             before_queue=before_queue,
             still_ours=lambda: time.monotonic() < lease_ends,
         )
@@ -156,6 +156,7 @@ class OutboxRelay:
 
     async def _store_ids(
         self,
+        event: queue.ClaimedEvent,
         deal_id: uuid.UUID,
         account_id: uuid.UUID,
         hubspot_deal_id: str,
@@ -164,6 +165,8 @@ class OutboxRelay:
         # Core UPDATEs, not ORM attribute changes: the deal's row_version is for decide()'s
         # optimistic lock, and storing an id shouldn't make a concurrent approval fail.
         async with self._sessionmaker() as session, session.begin():
+            if not await queue.lock_if_ours(session, event):
+                raise _LostLease  # the relay that has the event now stores what it finds
             await session.execute(
                 update(Deal)
                 .where(Deal.id == deal_id, Deal.hubspot_deal_id.is_(None))

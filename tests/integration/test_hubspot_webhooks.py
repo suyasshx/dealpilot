@@ -719,6 +719,39 @@ async def test_a_late_edit_does_not_undo_approvals_from_a_newer_call(
     assert fake_crm.deals[synced][prop] == str(budget)
 
 
+async def test_a_late_edit_is_read_again_if_one_of_our_writes_finishes_meanwhile(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    prop = "dealpilot_budget_max_eur"
+    change = await proposal(sessionmaker, "budget_max_eur")
+    await slack_post(client, slack_click("approve", str(change.id), OWNER))  # queued: None->30000
+    await queue_change(sessionmaker, change.deal_id, "budget_max_eur", 30000, 35000)  # and again
+    async with sessionmaker() as s:
+        call = (await s.execute(select(Interaction))).scalar_one()
+
+    async def the_first_approval_arrives() -> None:
+        await relay.run_once()
+
+    # HubSpot tells the worker that a person cleared the field before the call. By the time the
+    # worker acts on it that is old news, and the second approval starts from the first one.
+    fake_crm.edit(synced, prop, "", at=call.occurred_at - timedelta(hours=1))
+    await hubspot_post(client, [hubspot_change(synced, prop, "")])
+    fake_crm.meanwhile("get_deal_property", the_first_approval_arrives)
+    await drain(worker)
+    assert (await deal_now(sessionmaker)).budget_max_eur == 35000
+
+    await drain_relay(relay)
+    await make_jobs_due(sessionmaker)
+    await drain(worker)
+    assert fake_crm.deals[synced][prop] == "35000"
+    assert (await deal_now(sessionmaker)).budget_max_eur == 35000
+
+
 async def test_an_approval_from_before_m4_is_compared_with_its_proposal(
     synced: str, client: AsyncClient, worker: Worker, sessionmaker: Sessions, fake_crm: FakeCrm
 ) -> None:

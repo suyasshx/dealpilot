@@ -74,18 +74,6 @@ async def test_a_new_deals_ids_are_stored_even_if_its_first_write_fails_for_good
     assert stored == [(crm.deal_for(DEAL_ID)[0], company_id)]
 
 
-async def test_a_relay_that_stalls_while_creating_a_deal_stores_no_ids() -> None:
-    # Its lease ran out, so another relay has the event now. If someone deleted the new deal in
-    # the meantime, that relay made another one: these ids could be the wrong ones.
-    crm = FakeCrm()
-    stored: list[tuple[str, str]] = []
-    in_time = iter([True, True, False])  # creating the company, then the deal, then the stall
-    stalled = replace(target(stored=stored), still_ours=lambda: next(in_time))
-    with pytest.raises(CrmTransientError, match="lease ran out"):
-        await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)}, stalled)
-    assert (len(crm.deals), stored) == (1, [])
-
-
 async def test_a_repeated_creation_links_what_exists_without_touching_it() -> None:
     # The first attempt created both records and wrote "B", then died before storing the ids.
     # Meanwhile someone filled in the champion and corrected the company name.
@@ -202,6 +190,22 @@ async def test_the_expected_value_is_not_overwritten_if_a_person_set_it_since(
     assert result.outcome == outcome
     left = "Intro call" if outcome == "conflict" else "Send proposal"
     assert crm.deals["77"]["hs_next_step"] == left
+
+
+async def test_a_value_that_changes_between_the_two_reads_is_read_again() -> None:
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID), "hs_next_step": "Intro call"}
+
+    async def a_workflow_sets_it() -> None:
+        crm.edit("77", "hs_next_step", "Waiting for legal", by="enrollmentId:1")
+
+    crm.meanwhile("get_deal", a_workflow_sets_it)
+    change = set_event("next_step", "Intro call", "Send proposal")
+    with pytest.raises(CrmTransientError, match="changed between two reads"):
+        await deliver(crm, "set_deal_property", change, target(deal_id="77"))
+    again = await deliver(crm, "set_deal_property", change, target(deal_id="77"))
+    assert (again.outcome, again.detail["hubspot"]) == ("conflict", "Waiting for legal")
+    assert crm.writes == []
 
 
 async def test_a_value_dealpilot_cannot_read_is_a_conflict() -> None:

@@ -189,7 +189,9 @@ class FakeCrm:
                 return None
             return CrmRecord(deal_id, {p: self.deals[deal_id].get(p) for p in properties})
 
-        return self._run("get_deal", "GET", read)
+        answer = self._run("get_deal", "GET", read)
+        await self._let_others_run("get_deal")
+        return answer
 
     async def get_deal_property(self, deal_id: str, name: str) -> PropertyValue | None:
         def read() -> PropertyValue | None:

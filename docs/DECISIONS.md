@@ -220,6 +220,7 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
   - HubSpot holds the old value: the new value is written, unless a person set the old one
     after the approval. They may have typed it, or changed the field and put it back. The
     property's history tells, in a second request, made only when there is something to write.
+    If the two answers differ, the field is changing right now, and the relay tries again.
   - HubSpot holds anything else: someone changed it after the approval.
 
   If someone did change it, the event becomes `conflict` and nothing is overwritten. This is
@@ -248,7 +249,8 @@ id, and in `detail` every call of the attempt.
   retry differs only there.
 - **Processing.** An event only says which property of which deal to look at. The worker job
   asks HubSpot for that property: its current value, when it was set, and by whom (the newest
-  entry of its history). Then:
+  entry of its history). If one of our own writes to the field finishes meanwhile, the answer
+  may be from before it, so the job asks again later. Otherwise:
   - Our own app set it: an echo of our write. If DealPilot holds something else, the event
     waits until no write of ours to that field is unfinished, because one may explain it. If
     they still differ (an edit and a delivery crossed, or our write was skipped), DealPilot
