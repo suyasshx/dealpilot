@@ -41,7 +41,7 @@ class ClaimedEvent:
     correlation_id: str
     worker_id: str
     claimed_at: datetime
-    created_at: datetime  # a change is approved and queued in one transaction: the same time
+    created_at: datetime  # for a change: when it was approved
 
 
 async def claim(session: AsyncSession, *, worker_id: str, lease: timedelta) -> ClaimedEvent | None:

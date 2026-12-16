@@ -459,9 +459,8 @@ class OutboxEvent(Base):
     __tablename__ = "outbox"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    # Delivery order. Not created_at: now() is the transaction's start time, so all events
-    # written by one "approve all" share it. Writers for a deal hold its row lock while they
-    # insert, so for one deal, seq order is also commit order.
+    # Delivery order. Not created_at: two events can have the same time. Writers for a deal hold
+    # its row lock while they insert, so for one deal, seq order is also commit order.
     seq: Mapped[int] = mapped_column(BigInteger, Identity())
     # Events with the same key are delivered strictly in order (e.g. "deal:<uuid>").
     aggregate_key: Mapped[str] = mapped_column(Text)

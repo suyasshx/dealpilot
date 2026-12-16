@@ -161,10 +161,11 @@ async def _process(
     old = FIELDS[name].to_json(getattr(deal, name))
     if our_write and same(name, current, old):
         return "echo_ignored", {**detail, "reason": "DealPilot's own write"}
-    writes = await _unfinished_writes(session, deal_id, name)
-    if {w.outbox_id for w in before} - {w.outbox_id for w in writes}:
-        # One of our writes finished while we asked, so HubSpot's answer may be from before it.
-        raise RetryLater(WRITING_RETRY_S, f"a write of ours to {name} has just finished")
+    # HubSpot's answer is judged as of the moment we asked: what was on its way then counts, even
+    # if it has arrived since. What was approved in the meantime comes on top.
+    writes = before + [
+        w for w in await _unfinished_writes(session, deal_id, name) if w not in before
+    ]
     if our_write:
         if writes:  # one of them may explain the difference
             raise RetryLater(WRITING_RETRY_S, f"a write of ours to {name} isn't finished yet")

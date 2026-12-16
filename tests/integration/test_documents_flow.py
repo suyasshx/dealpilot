@@ -1,5 +1,6 @@
 """M5 end to end: decided changes -> follow-up email; priced deal -> proposal -> HubSpot amount."""
 
+import asyncio
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -614,6 +615,32 @@ async def test_an_approved_amount_stands_unless_a_person_edits_it_afterwards(
     await drain_relay(relay)
     in_hubspot = fake_crm.deals[deal.hubspot_deal_id]["amount"]
     assert in_hubspot == ("26500.00" if amount else "")
+
+
+@pytest.mark.usefixtures("sized")
+async def test_an_approval_counts_from_when_it_is_made_not_from_when_it_had_to_wait(
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    settings: Settings,
+    fake_crm: FakeCrm,
+) -> None:
+    await drain_relay(relay)  # the deal is in HubSpot, without an amount
+    proposal = await draft(sessionmaker, settings, include_audit=True)
+    hubspot_id = (await one(sessionmaker, Deal)).hubspot_deal_id
+    async with sessionmaker() as busy, busy.begin():
+        await busy.execute(select(Deal).with_for_update())
+        click = slack_post(client, slack_click(APPROVE, str(proposal.id), OWNER))
+        approval = asyncio.create_task(click)
+        await asyncio.wait([approval], timeout=0.5)
+        assert not approval.done()  # it waits for its turn on this deal
+        fake_crm.edit(hubspot_id, "amount", "")  # a person clears the field before it goes on
+    assert (await approval).status_code == 200
+
+    await hubspot_post(client, [hubspot_change(hubspot_id, "amount", "")])
+    await drain(worker)
+    assert (await one(sessionmaker, Deal)).amount_cents == 26_500_00
 
 
 @pytest.mark.usefixtures("sized")
