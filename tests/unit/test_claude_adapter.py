@@ -11,6 +11,7 @@ from typing import Any
 
 import anthropic
 import httpx2
+import pytest
 
 from dealpilot.agents.claude import (
     FALLBACK_BETA,
@@ -19,7 +20,7 @@ from dealpilot.agents.claude import (
     usage_and_cost,
 )
 from dealpilot.agents.costs import TokenUsage, cost_usd
-from dealpilot.agents.llm import LlmRequest
+from dealpilot.agents.llm import LlmPermanentError, LlmRequest
 
 REQUEST = LlmRequest(
     model="claude-opus-5-5",
@@ -185,11 +186,19 @@ async def test_no_fallback_requested_for_models_without_one() -> None:
     assert FALLBACK_BETA not in recorder.requests[0].headers.get("anthropic-beta", "")
 
 
+async def test_a_missing_api_key_is_a_permanent_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Otherwise the worker would try the job five times, and the CLI would print a traceback.
+    recorder = Recorder()
+    llm = client(recorder)
+    monkeypatch.setattr(llm._client, "api_key", None)
+    with pytest.raises(LlmPermanentError, match="api_key"):
+        await llm.count_input_tokens(REQUEST)
+    with pytest.raises(LlmPermanentError, match="api_key"):
+        await llm.complete(REQUEST)
+    assert recorder.requests == []
+
+
 async def test_rejections_become_permanent_errors_but_overload_does_not() -> None:
-    import pytest
-
-    from dealpilot.agents.llm import LlmPermanentError
-
     def respond(status: int) -> AnthropicLlmClient:
         def handler(request: httpx2.Request) -> httpx2.Response:
             return httpx2.Response(
