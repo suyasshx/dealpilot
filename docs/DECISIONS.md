@@ -248,9 +248,10 @@ id, and in `detail` every call of the attempt.
 - **Processing.** An event only says which property of which deal to look at. The worker job
   asks HubSpot for that property: its current value, when it was set, and by whom (the newest
   entry of its history). Then:
-  - Our own app set it: an echo of our write. If DealPilot holds something else with
-    nothing queued that explains it (an edit and a delivery crossed), it takes HubSpot's
-    value over, so the two can't stay different.
+  - Our own app set it: an echo of our write. If DealPilot holds something else, the event
+    waits until no write of ours to that field is unfinished, because one may explain it. If
+    they still differ (an edit and a delivery crossed), DealPilot takes HubSpot's value over,
+    so the two can't stay different.
   - An edit from that moment is already applied: a late, repeated or out-of-order event.
   - Anything else is someone's edit. DealPilot takes HubSpot's value and writes a
     `human_crm` audit row with HubSpot's time and user. M3's conflict check compares that

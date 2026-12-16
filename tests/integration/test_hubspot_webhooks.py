@@ -232,10 +232,16 @@ async def test_an_older_write_of_ours_behind_a_queued_change_is_an_echo(
     # ...when the echo of our earlier write arrives (HubSpot still holds it).
     await hubspot_post(client, [hubspot_change(synced, "hs_next_step", "Send ISO 27001 proposal")])
     await drain(worker)
+    job, wait = await hubspot_job(sessionmaker)
+    assert (job.status, job.attempts) == ("queued", 0)  # it waits for the queued change
+    assert wait > 20
+
+    await drain_relay(relay)
+    await make_jobs_due(sessionmaker)
+    await drain(worker)
     [row] = await sync_rows(sessionmaker, "in")
     assert (row.outcome, row.detail["reason"]) == ("echo_ignored", "DealPilot's own write")
     assert (await deal_now(sessionmaker)).next_step == "Book the audit"
-    await drain_relay(relay)
     assert fake_crm.deals[synced]["hs_next_step"] == "Book the audit"
 
 
@@ -429,13 +435,51 @@ async def test_our_write_is_an_echo_even_before_it_is_marked_delivered(
 
     fake_crm.meanwhile("update_deal", its_webhook_arrives)
     await relay.run_once()  # writes "Book the audit"; HubSpot reports it before we record it
-    [row] = await sync_rows(sessionmaker, "in")
-    assert row.outcome == "echo_ignored"
-    assert await crm_edits(sessionmaker) == []
     assert (await deal_now(sessionmaker)).next_step == "Audit booked"  # not set back
 
     await drain_relay(relay)
+    await make_jobs_due(sessionmaker)
+    await drain(worker)
+    [row] = await sync_rows(sessionmaker, "in")
+    assert row.outcome == "echo_ignored"
+    assert await crm_edits(sessionmaker) == []
+    assert (await deal_now(sessionmaker)).next_step == "Audit booked"
     assert fake_crm.deals[synced]["hs_next_step"] == "Audit booked"
+
+
+async def test_an_edit_and_a_delivery_that_cross_end_with_one_value(
+    synced: str,
+    client: AsyncClient,
+    worker: Worker,
+    relay: OutboxRelay,
+    sessionmaker: Sessions,
+    fake_crm: FakeCrm,
+) -> None:
+    prop = "hs_next_step"
+    deal = await deal_now(sessionmaker)
+    await queue_change(
+        sessionmaker, deal.id, "next_step", "Send ISO 27001 proposal", "Book the audit"
+    )
+
+    async def a_person_edits_it() -> None:
+        # Between the relay's read and its write: the one gap the guard can't close.
+        fake_crm.edit(synced, prop, "Waiting for legal")
+        await hubspot_post(client, [hubspot_change(synced, prop, "Waiting for legal", event_id=1)])
+        await drain(worker)
+
+    async def the_echo_arrives() -> None:
+        await hubspot_post(client, [hubspot_change(synced, prop, "Book the audit", event_id=2)])
+        await drain(worker)
+
+    fake_crm.meanwhile("get_deal_property", a_person_edits_it)
+    fake_crm.meanwhile("update_deal", the_echo_arrives)  # before the write is recorded here
+    await relay.run_once()
+    assert fake_crm.deals[synced][prop] == "Book the audit"
+    assert (await deal_now(sessionmaker)).next_step == "Waiting for legal"
+
+    await make_jobs_due(sessionmaker)
+    await drain(worker)  # the write is finished and still doesn't explain the difference
+    assert (await deal_now(sessionmaker)).next_step == "Book the audit"
 
 
 async def test_a_write_that_finishes_while_we_read_hubspot_is_not_an_edit(
@@ -456,7 +500,10 @@ async def test_a_write_that_finishes_while_we_read_hubspot_is_not_an_edit(
     )
     await hubspot_post(client, [hubspot_change(synced, "hs_next_step", sent)])
     await drain(worker)
+    assert (await deal_now(sessionmaker)).next_step == "Book the audit"  # not set back
 
+    await make_jobs_due(sessionmaker)
+    await drain(worker)  # asked again, HubSpot answers with the newer value
     [row] = await sync_rows(sessionmaker, "in")
     assert row.outcome == "echo_ignored"
     assert await crm_edits(sessionmaker) == []
