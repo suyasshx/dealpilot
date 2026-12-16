@@ -38,12 +38,12 @@ class Run:
     """One model's answers, scored. Only rounds in which it answered every call."""
 
     name: str  # model and prompt version, as in `dealpilot status`
-    rounds: list[list[Score]]
+    rounds: dict[int, list[Score]]  # by number; one score per call
     answers: list[SavedAnswer]
     min_confidence: float  # from here on, a CRM field fills itself
 
     def per_round(self, count: Callable[[Score], int]) -> list[int]:
-        return [sum(count(s) for s in scores) for scores in self.rounds]
+        return [sum(count(s) for s in scores) for scores in self.rounds.values()]
 
 
 def parsed(answer: SavedAnswer) -> DealInsights | None:
@@ -64,10 +64,10 @@ def evaluate(
         return None
     return Run(
         name=f"{answers[0].model} {answers[0].prompt}",
-        rounds=[
-            [score(c, parsed(by_key[n, c.name]), min_confidence=min_confidence) for c in calls]
+        rounds={
+            n: [score(c, parsed(by_key[n, c.name]), min_confidence=min_confidence) for c in calls]
             for n in complete
-        ],
+        },
         answers=[by_key[n, c.name] for n in complete for c in calls],
         min_confidence=min_confidence,
     )
@@ -213,7 +213,7 @@ def explain(calls: Sequence[LabelledCall], run: Run, name: str) -> str:
     """Every fact of one call, round by round: what the numbers are made of."""
     position = [c.name for c in calls].index(name)
     lines = []
-    for number, scores in enumerate(run.rounds, start=1):
+    for number, scores in run.rounds.items():
         s = scores[position]
         lines.append(f"{run.name}, round {number}")
         for title, found in [
@@ -253,7 +253,7 @@ def _averages(
 def _labels(run: Run, kinds: Sequence[str]) -> int:
     """The same in every round: each label is found, lost or missed."""
     parts = [_count(part, kinds) for part in ("found", "lost", "missed")]
-    return sum(part(s) for s in run.rounds[0] for part in parts)
+    return run.per_round(lambda s: sum(part(s) for part in parts))[0]
 
 
 def _percent(counts: Sequence[int], of: int) -> str:

@@ -477,6 +477,14 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
     assert render([a, b], []) == "No model has answered every call yet."
 
 
+def test_a_round_keeps_its_number_if_an_earlier_one_is_incomplete() -> None:
+    a, b = labelled("a"), labelled("b")
+    answers = [saved("a", 1, a.labels), saved("a", 2, a.labels), saved("b", 2, b.labels)]
+    run = evaluate([a, b], answers, min_confidence=0.85)
+    assert run is not None
+    assert explain([a, b], run, "a").startswith("m extract.v2, round 2\n")
+
+
 # --- the saved results ---------------------------------------------------------------------
 
 
@@ -500,7 +508,7 @@ def test_the_free_text_rule_agrees_with_a_careful_reading() -> None:
     run = evaluate(calls, answers, min_confidence=0.85)
     assert run is not None
     agrees = []
-    for call, scored in zip(calls, run.rounds[0], strict=True):
+    for call, scored in zip(calls, run.rounds[1], strict=True):
         for label in label_facts(call):
             field = label.slot.replace("_", " ") or label.kind
             reading = read.get((call.name, field, label.value))  # None: the label was changed
