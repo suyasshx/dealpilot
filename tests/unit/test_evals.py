@@ -382,7 +382,15 @@ def test_what_the_quote_check_drops_is_lost_if_it_was_true() -> None:
 def test_a_fact_said_twice_is_not_lost_if_one_quote_is_good() -> None:
     labels = insights(frameworks=[cited("tisax", OEM)])
     s = compare(labels, insights(frameworks=[cited("tisax", "TISAX"), cited("tisax", OEM)]))
-    assert (values(s.found), s.lost, s.reasons) == (["tisax"], [], [])
+    assert (values(s.found), s.lost, s.reasons) == (["tisax"], [], ["too_short"])
+
+
+def test_dropped_facts_are_counted_as_in_dealpilot_status() -> None:
+    # Two labels, the step and its date, but one quote: `dealpilot status` shows one dropped fact.
+    labels = insights(next_steps=[step("2026-11-27", "I'll send you the security pack")])
+    s = compare(labels, insights(next_steps=[step("2026-11-27", "security pack")]))
+    assert values(s.lost) == ["Send it", "2026-11-27"]
+    assert (s.given, s.reasons) == (1, ["too_short"])
 
 
 def test_a_low_confidence_fact_waits_for_a_person() -> None:
@@ -426,6 +434,7 @@ def test_the_table_averages_complete_rounds_and_shows_the_spread() -> None:
     assert "confidence is at least 0.85 (`AUTO_APPLY_MIN_CONFIDENCE`)" in text
     assert "| Frameworks | 2 | 75% (50-100) | 0 (0-0) |" in text
     assert "| Champion | 0 | - | 0 (0-0) |" in text  # nothing to find in these two calls
+    assert "| - share of all facts | 0% (0-0) |" in text
     assert "| - without a valid answer in the end | 1 |" in text
     assert "| Time per call (median) | 1 min 30 s |" in text
     assert "| Cost per call (average) | $0.0020 |" in text
