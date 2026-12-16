@@ -1,6 +1,7 @@
 """M4 outbound: approved changes reach HubSpot through the outbox, at least once, in order."""
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -24,6 +25,7 @@ from tests.integration.helpers import (
     outbox_events,
     post_payload,
     queue_change,
+    queue_upsert,
     slack_click,
     slack_post,
     sync_rows,
@@ -131,11 +133,33 @@ async def test_a_crash_between_send_and_mark_delivered_redelivers_without_duplic
     assert await relay.run_once()
     [event] = await outbox_events(sessionmaker)
     assert (event.status, event.attempts) == ("delivered", 2)
-    assert len(fake_crm.deals) == 1  # upserted by dealpilot_deal_id: found, not created again
+    assert len(fake_crm.deals) == 1  # its id was stored before the crash: not created again
     assert len(fake_crm.companies) == 1
     assert updates(fake_crm, "hs_next_step") == ["Send proposal"]  # not written twice
     [row] = await sync_rows(sessionmaker)  # the crashed attempt recorded nothing
     assert row.detail["already_applied"] is True
+
+
+async def test_a_relay_that_lost_its_lease_does_not_store_a_deals_ids(
+    relay: OutboxRelay, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    await queue_upsert(sessionmaker, deal_id)
+
+    async def it_stalls() -> None:
+        # The deal is created, then nothing happens for minutes. Someone deletes it in HubSpot,
+        # and another relay takes the event: it will create the deal again, with another id.
+        fake_crm.deals.clear()
+        await expire_leases(sessionmaker)
+        async with sessionmaker() as s, s.begin():
+            assert await queue.claim(s, worker_id="relay:other", lease=timedelta(minutes=2))
+
+    fake_crm.meanwhile("upsert_deal", it_stalls)
+    await relay.run_once()
+    async with sessionmaker() as s:
+        assert (await s.get_one(Deal, deal_id)).hubspot_deal_id is None
+    [event] = await outbox_events(sessionmaker)
+    assert (event.status, event.locked_by) == ("in_flight", "relay:other")  # left alone
 
 
 async def test_a_write_applied_before_a_timeout_is_not_repeated(
@@ -259,6 +283,22 @@ async def test_skipping_a_dead_event_releases_the_deal(
     assert (by_id[first].status, by_id[second].status) == ("skipped", "delivered")
 
 
+async def test_a_skipped_change_is_part_of_a_deal_created_later(
+    relay: OutboxRelay, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    first = await queue_change(sessionmaker, deal_id, "next_step", None, "Send proposal")
+    await queue_change(sessionmaker, deal_id, "budget_max_eur", None, 30000)
+    fake_crm.fail("upsert_deal", CrmPermanentError("400", status=400))
+    await relay.run_once()  # the deal can't be created
+    async with sessionmaker() as s, s.begin():
+        assert await queue.skip(s, first, actor="ops", reason="can't be delivered")
+    await drain_relay(relay)  # the next change creates it
+    # Skipping gives up on the delivery, not on the approval: DealPilot still holds the value.
+    _, props = fake_crm.deal_for(deal_id)
+    assert (props["hs_next_step"], props["dealpilot_budget_max_eur"]) == ("Send proposal", "30000")
+
+
 async def test_transient_failures_end_dead_after_the_limit(
     sessionmaker: Sessions, settings: Any, fake_crm: FakeCrm
 ) -> None:
@@ -322,3 +362,21 @@ async def test_a_value_changed_in_hubspot_is_a_conflict_not_an_overwrite(
         "Send proposal",
     )
     assert conflict.context["hubspot_value"] == "Waiting for legal"
+
+
+async def test_a_queued_value_typed_by_a_person_meanwhile_is_not_overwritten(
+    relay: OutboxRelay, sessionmaker: Sessions, fake_crm: FakeCrm
+) -> None:
+    deal_id = await make_deal(sessionmaker)
+    hubspot_id = await link(sessionmaker, relay, fake_crm, deal_id)
+    first = await queue_change(sessionmaker, deal_id, "next_step", None, "Intro call")
+    second = await queue_change(sessionmaker, deal_id, "next_step", "Intro call", "Send proposal")
+    # Nothing is delivered yet when a person sets the first value by hand. The second change
+    # then finds exactly what it expects, but it isn't our write.
+    fake_crm.edit(hubspot_id, "hs_next_step", "Intro call")
+    await drain_relay(relay)
+
+    by_id = {e.id: e for e in await outbox_events(sessionmaker)}
+    assert (by_id[first].status, by_id[second].status) == ("delivered", "conflict")
+    assert "changed by a person in the meantime" in (by_id[second].last_error or "")
+    assert fake_crm.deals[hubspot_id]["hs_next_step"] == "Intro call"

@@ -144,6 +144,7 @@ class FakeCrm:
         self.reads = 0
         self.paused = 0.0
         self._last_set: dict[tuple[str, str], tuple[datetime, str]] = {}  # when, by whom
+        self._person_at: dict[tuple[str, str], datetime] = {}  # when a person last did
         self._failures: list[tuple[str, Exception, bool]] = []
         self._meanwhile: dict[str, Callable[[], Awaitable[None]]] = {}
         self._ids = itertools.count(1001)
@@ -169,7 +170,10 @@ class FakeCrm:
     ) -> None:
         """Someone editing the deal in HubSpot's UI."""
         self.deals[deal_id][prop] = value
-        self._last_set[(deal_id, prop)] = (at or datetime.now(UTC), by)
+        when = at or datetime.now(UTC)
+        self._last_set[(deal_id, prop)] = (when, by)
+        if by.startswith("userId:"):
+            self._person_at[(deal_id, prop)] = when
 
     def deal_for(self, dealpilot_id: object) -> tuple[str, dict[str, str]]:
         [(deal_id, props)] = [
@@ -189,7 +193,9 @@ class FakeCrm:
                 return None
             return CrmRecord(deal_id, {p: self.deals[deal_id].get(p) for p in properties})
 
-        return self._run("get_deal", "GET", read)
+        answer = self._run("get_deal", "GET", read)
+        await self._let_others_run("get_deal")
+        return answer
 
     async def get_deal_property(self, deal_id: str, name: str) -> PropertyValue | None:
         def read() -> PropertyValue | None:
@@ -197,7 +203,8 @@ class FakeCrm:
             if deal_id not in self.deals:
                 return None
             when, by = self._last_set.get((deal_id, name), (None, None))
-            return PropertyValue(self.deals[deal_id].get(name), when, by)
+            person_at = self._person_at.get((deal_id, name))
+            return PropertyValue(self.deals[deal_id].get(name), when, by, person_at)
 
         answer = self._run("get_deal_property", "GET", read)
         await self._let_others_run("get_deal_property")
@@ -229,11 +236,13 @@ class FakeCrm:
         return record
 
     async def upsert_deal(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
-        return self._run(
+        record = self._run(
             "upsert_deal",
             "POST",
             lambda: self._upsert(self.deals, DEAL_ID_PROPERTY, dealpilot_id, properties),
         )
+        await self._let_others_run("upsert_deal")
+        return record
 
     async def upsert_company(self, dealpilot_id: str, properties: dict[str, str]) -> CrmRecord:
         return self._run(

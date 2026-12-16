@@ -76,6 +76,8 @@ async def test_a_property_comes_with_when_it_was_last_set_and_by_whom() -> None:
     history = [
         {"value": "B", "timestamp": "2026-12-15T18:24:31Z", "sourceId": "67139988"},
         {"value": "A", "timestamp": "2026-12-15T18:24:31.350Z", "sourceId": "userId:1"},
+        {"value": "C", "timestamp": "2026-12-15T18:24:30Z", "sourceId": "userId:2"},
+        {"value": "D", "timestamp": "2026-12-15T18:24:32Z", "sourceId": "67139988"},
     ]
     route = respx.get(f"{DEAL}/123").mock(
         side_effect=[
@@ -84,8 +86,9 @@ async def test_a_property_comes_with_when_it_was_last_set_and_by_whom() -> None:
             error(404, category="OBJECT_NOT_FOUND"),
         ]
     )
-    when = datetime(2026, 12, 15, 18, 24, 31, 350_000, tzinfo=UTC)
-    newest = PropertyValue("A", when, "userId:1")
+    second = datetime(2026, 12, 15, 18, 24, 32, tzinfo=UTC)
+    a_person = datetime(2026, 12, 15, 18, 24, 31, 350_000, tzinfo=UTC)
+    newest = PropertyValue("D", second, "67139988", person_at=a_person)
     assert await client().get_deal_property("123", "x") == newest
     assert route.calls.last.request.url.params["propertiesWithHistory"] == "x"
     never_set = PropertyValue(None, None, None)
