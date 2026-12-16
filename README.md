@@ -330,13 +330,15 @@ ComplyCo and its prices are fictional.
 eval` asks a model about every call, keeps its raw answers, and compares them with the labels in
 code. No second model judges.
 
-| Local model (`qwen3:4b`) | |
+| Local model (`qwen3:4b`), three rounds | |
 |---|--:|
-| Found: frameworks, budget, dates and names | 63% |
-| The same without the quote check | 80% |
-| Found: free text (pains, objections, next steps, MEDDPICC) | 52% |
-| Frameworks and competitors that fill an empty CRM field unseen: not in the labels | 0 of 21 |
-| Dates that do: not in the labels | 14 of 28 |
+| Found: frameworks, budget, dates and names | 56% (50-63) |
+| The same without the quote check | 79% (78-80) |
+| Found: free text (pains, objections, next steps, MEDDPICC) | 48% (44-52) |
+| Frameworks and competitors that fill an empty CRM field unseen: not in the labels | 2 of 52 |
+| Dates that do: not in the labels | 34 of 81 |
+
+The percentages are averages, with the lowest and highest round in brackets.
 
 > **Read these numbers with care.** Claude wrote the labels, and no person has checked them yet.
 > The calls are synthetic, and real ones are probably harder. As a model for DealPilot, Claude
