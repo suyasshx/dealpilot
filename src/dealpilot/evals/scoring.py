@@ -60,7 +60,8 @@ class Fact:
 
 @dataclass
 class Score:
-    """One answer compared with its call's labels. Every label is found, lost or missed."""
+    """One answer compared with its call's labels. Every label is found, lost or missed. The
+    quotes are the model's, except in missed: there it's the label's own."""
 
     found: list[Fact] = field(default_factory=list)
     lost: list[Fact] = field(default_factory=list)  # in the answer, but the quote check dropped it
@@ -207,7 +208,7 @@ def _match(
             unmatched.append(label)
         else:
             left.remove(partner)
-            matched.append(label)
+            matched.append(replace(label, quote=partner.quote))
     return matched, unmatched, left
 
 
