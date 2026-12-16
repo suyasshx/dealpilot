@@ -91,13 +91,13 @@ worse than a gap.
 
 - **Haiku 5.5 by default.** Its list price is about 40× below Opus 5.5 ($0.10 / $0.50 vs
   $4 / $20 per million tokens, for prompts up to 100K tokens). The evidence gate limits the
-  main risk of a smaller model, unsupported claims. What's left is recall, which the M6
-  eval measures per model, so the choice can rest on numbers. The cost table models Haiku's
-  second rate card for prompts over 100K tokens.
+  main risk of a smaller model, unsupported claims. What's left is recall, which the eval
+  measures per model (ADR-010). Haiku's own numbers are still to come. The cost table models
+  Haiku's second rate card for prompts over 100K tokens.
 
 **Trade-offs.**
-- **Strict matching drops some true facts.** When the model "cleans up" a quote, the fact
-  is lost. The eval will show how often, and normalization can be loosened if needed.
+- **Strict matching drops some true facts.** When the model "cleans up" a quote, or quotes only
+  a name, the fact is lost. ADR-010 shows how often.
 - **Words, not speakers, are verified.** Attribution (who said it) is not checked.
 - **The model call happens inside the job's DB transaction**, holding a connection for up
   to a minute. That's fine at this volume; at 10x, split the job into a call step and a
@@ -128,8 +128,8 @@ provider-specific branches.
   output to it, which helps small models a lot.
 
 **Trade-offs.** A 4B local model is much weaker at this task than Claude. Expect more facts
-dropped by the evidence check and lower recall; quality numbers come from the Claude run
-in the M6 eval. Ollama has no request IDs, prompt caching or refusal fallback.
+dropped by the evidence check and lower recall: ADR-010 has the numbers for `qwen3:4b`, and
+Claude's are still to come. Ollama has no request IDs, prompt caching or refusal fallback.
 
 ---
 
@@ -167,8 +167,9 @@ rep to approve every trivial fact means they stop reading and click "approve all
     append-only and a stored credential could never be deleted.
 
 **Trade-offs.** Auto-apply is a policy choice. The threshold is a setting, and auto-apply can
-be switched off entirely. The per-field risk list is in code (`changes/fields.py`), so
-changing it is a code review, which is the point.
+be switched off entirely, which a local model needs: of the dates it would have filled in
+unseen, half don't match the labels (ADR-010). The per-field risk list is in code
+(`changes/fields.py`), so changing it is a code review, which is the point.
 
 ---
 
@@ -415,6 +416,69 @@ instruction someone spoke on the call (two of our synthetic calls contain one).
 - **Kessler.** The model wrote "thank you for the call today" three times, so the rep got the
   plain email. The prompt now asks for the call's date, and 8 of 8 test drafts passed. A 15%
   discount could only be approved by an admin, and €29,850 was in HubSpot 3 seconds later.
+
+---
+
+## ADR-010: Quality is measured on labelled calls, by rules in code instead of a second model
+
+**Context.** Three decisions were waiting for numbers: which model finds enough (ADR-004,
+ADR-005), how many true facts the strict quote check throws away (ADR-004), and whether it is
+safe that empty CRM fields fill themselves (ADR-006). Reading a few answers doesn't settle that,
+because the same model answers the same call differently each time.
+
+**Decision.**
+- **16 synthetic calls with labels.** A label is a fact that a careful reader would put into the
+  CRM, with its quote. Claude wrote them. A person confirms a call with `scripts/gold.py review`,
+  and the results always say how many calls were confirmed.
+- **The raw answers are kept.** `dealpilot eval run` saves what the model wrote, before the quote
+  check, in `data/evals/`. Asking the local model takes two hours per round, scoring a second. So
+  a change to the quote check or the policy can be tried without asking again.
+- **It runs the real code:** the extractor, the quote check and the auto-apply policy. A test
+  compares the saved table with a fresh one, so whoever changes a rule or a label sees in the
+  same commit what it does to the numbers.
+- **Code decides what counts as found.** A model as judge costs money, judges differently each
+  time, and here Claude would be judging Claude. The rule depends on the kind of fact:
+  - *One right answer:* the same framework, amount, date, person or company.
+  - *Free text:* its quote comes from the same speaker turn as the label's quote. Wording can't
+    be compared in code, but a place in the call can.
+- **The free-text rule was checked as well.** Claude read all 190 free-text labels of one round
+  next to the answers, before seeing what the rule says (`data/evals/free_text_reading.csv`). In
+  the 166 clear cases, the two agree 154 times.
+- **Three rounds.** The table shows the average, and the lowest and highest round. A difference
+  smaller than that range says nothing.
+
+**Results for the local model** (`qwen3:4b`, 17 December 2026; full table:
+[data/evals/README.md](../data/evals/README.md)).
+- **It finds 63% of the facts with one right answer,** and 52% of the free text.
+- **The quote check costs 17 points.** Without it, the 63% would be 80%. 47 of the 55 dropped
+  facts had a quote of one or two words: the model quotes "TISAX" where the prompt asks for the
+  sentence. 30 of the 55 are in the labels, so they were true.
+- **Names can fill the CRM unseen, dates can't.** Of the values that would have filled an empty
+  field with nobody looking, all 21 frameworks and competitors were right, but 14 of 28 dates are
+  not in the labels. Five deadlines had the wrong year, so they were over before the call.
+- **Confidence doesn't help.** The model says 0.9 almost every time, right or wrong. With this
+  model, the threshold in ADR-006 protects nothing.
+- **A real quote can still prove nothing.** The evidence for one champion was "Markus, the truck
+  from Brianza is here". The check only shows that somebody said it.
+
+**What follows.**
+- **The quote check stays strict.** With short quotes allowed, the model would find 79%, but 41
+  facts instead of 28 would be in no label. A middle way would be to accept them and always ask
+  a person.
+- **With a local model, set `AUTO_APPLY_ENABLED=false`,** so that a person sees every value.
+- **Claude is not measured yet,** so choosing Haiku (ADR-004) still rests on its price alone.
+  `dealpilot eval run anthropic` adds its column, for about 10 to 20 cents.
+
+**Trade-offs.**
+- **The calls are synthetic** and tidier than real ones, and at the time of writing nobody has
+  checked the labels. The numbers compare models and rules. They don't promise the same quality
+  on real calls.
+- **"Not in the labels" isn't always wrong.** Three of the 14 dates can be defended, because the
+  call names more than one date that matters.
+- **"Same turn" is strict.** It misses a fact that the model quoted from another place in the
+  call, and one fact in the answer can't count for two labels.
+- **Stage isn't measured.** The labels name the stage of the call itself, the prompt asks for the
+  stage after it, so they agree in 0 of 16 calls. One of the two definitions has to go.
 
 ---
 
