@@ -216,12 +216,12 @@ and delivers webhooks at least once, unordered, retried for up to 24 hours.
 - **Property writes are guarded.** HubSpot has no conditional update (no If-Match), so the
   relay reads the property first:
   - HubSpot holds the new value: already done (a redelivery), so nothing is written.
-  - HubSpot holds the old value: the new value is written, unless a person set the old one
-    after the conversation the change comes from. They may have typed it, or changed the field
-    and put it back. It's the rule proposals follow (ADR-006), so it doesn't matter whether the
-    webhook or the delivery comes first. The property's history tells who set it, in a second
-    request, made only when there is something to write. If the two answers differ, the field
-    is changing right now, and the relay tries again.
+  - HubSpot holds the old value: the new value is written, unless a person has changed the
+    field since the conversation the change comes from. They may have typed that value, or put
+    it back. It's the rule proposals follow (ADR-006), so it doesn't matter whether the webhook
+    or the delivery comes first. The property's history tells, in a second request, made only
+    when there is something to write. If the two answers differ, the field is changing right
+    now, and the relay looks again.
   - HubSpot holds anything else: someone changed it in the meantime.
 
   If someone did change it, the event becomes `conflict` and nothing is overwritten. This is

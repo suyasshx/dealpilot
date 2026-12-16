@@ -378,5 +378,5 @@ async def test_a_queued_value_typed_by_a_person_meanwhile_is_not_overwritten(
 
     by_id = {e.id: e for e in await outbox_events(sessionmaker)}
     assert (by_id[first].status, by_id[second].status) == ("delivered", "conflict")
-    assert "set by a person in the meantime" in (by_id[second].last_error or "")
+    assert "changed by a person in the meantime" in (by_id[second].last_error or "")
     assert fake_crm.deals[hubspot_id]["hs_next_step"] == "Intro call"

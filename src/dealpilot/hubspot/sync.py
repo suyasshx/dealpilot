@@ -10,10 +10,10 @@ was marked delivered means the same event is sent again. So every step here is i
 - Writing a property: a guarded write. HubSpot has no conditional update (no If-Match), so we
   read the property first and compare it with the value the approval was based on:
       HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
-      HubSpot holds the old value  -> ask who set it, and when. If a person did after the
-                                      conversation the change comes from: conflict.
-                                      Otherwise write the new value. If that answer has
-                                      another value, start over
+      HubSpot holds the old value  -> ask whether a person has changed the field since the
+                                      conversation the change comes from. If so: conflict.
+                                      If not: write the new value. (If that answer has
+                                      another value, start over.)
       HubSpot holds anything else  -> someone changed it in HubSpot in the meantime:
                                       conflict, nothing overwritten
   M3's stale guard (changes/service.py) does the same against our own copy of the deal.
@@ -153,8 +153,8 @@ async def _guarded_write(
         return Delivery("ok", deal_id, prop, {**detail, "already_applied": True})
     reason = f"expected {old!r}"
     if _holds(name, raw, old):
-        # The value we expect can still be a person's: they typed it, or changed the field and
-        # put it back. Asking costs a second request, so only now, right before a write.
+        # A person can have changed the field all the same: they typed this value, or put it
+        # back. Asking costs a second request, so only now, right before a write.
         last = await crm.get_deal_property(deal_id, prop) or PropertyValue(None, None, None)
         if last.changed_at is not None and not _holds(name, last.value, old):
             # It changed between the two reads. Look again, once; if they still differ, later.
@@ -163,10 +163,10 @@ async def _guarded_write(
                     crm, deal_id, payload, created, target, start_over=False
                 )
             raise CrmTransientError(f"{prop} changed between two reads")
-        if not last.set_by_a_person_after(target.said_at):
+        if last.person_at is None or last.person_at <= target.said_at:
             _check_lease(target)
             await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
             return Delivery("ok", deal_id, prop, {**detail, "written": True})
-        reason = "set by a person in the meantime"
+        reason = "changed by a person in the meantime"
     detail |= {"expected": old, "hubspot": raw, "ours": new, "reason": reason}
     return Delivery("conflict", deal_id, prop, detail)
