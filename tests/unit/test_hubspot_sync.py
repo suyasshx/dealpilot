@@ -2,22 +2,27 @@
 
 import uuid
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from dealpilot.db.models import Account, Deal
-from dealpilot.hubspot.client import CrmPermanentError, CrmTransientError
+from dealpilot.hubspot.client import CrmPermanentError, CrmTransientError, PropertyValue
 from dealpilot.hubspot.mapping import ACCOUNT_ID_PROPERTY, DEAL_ID_PROPERTY
 from dealpilot.hubspot.sync import Target, deliver
+from tests.conftest import HUBSPOT_APP
 from tests.fakes import FakeCrm
 
 DEAL_ID = uuid.UUID(int=1)
 ACCOUNT_ID = uuid.UUID(int=2)
+SAID_AT = datetime(2026, 12, 16, 9, 0, tzinfo=UTC)
 
 
 def target(*, deal_id: str | None = None, company_id: str | None = None,
-           before_queue: dict[str, Any] | None = None, **fields: Any) -> Target:  # fmt: skip
+           before_queue: dict[str, Any] | None = None,
+           stored: list[tuple[str, str]] | None = None, **fields: Any) -> Target:  # fmt: skip
+    """stored: collects the HubSpot ids (deal, company) the relay would store."""
     account = Account(
         id=ACCOUNT_ID, name="Brandt Spedition GmbH", domain="brandt-spedition.example",
         hubspot_company_id=company_id,
@@ -26,7 +31,12 @@ def target(*, deal_id: str | None = None, company_id: str | None = None,
         id=DEAL_ID, account_id=ACCOUNT_ID, name="Brandt - ISO27001", stage="discovery",
         frameworks=[], competitors=[], hubspot_deal_id=deal_id, **fields,
     )  # fmt: skip
-    return Target(deal, account, before_queue or {})
+
+    async def store_ids(hubspot_deal_id: str, hubspot_company_id: str) -> None:
+        if stored is not None:
+            stored.append((hubspot_deal_id, hubspot_company_id))
+
+    return Target(deal, account, SAID_AT, store_ids, before_queue or {})
 
 
 def set_event(field: str, old: Any, new: Any) -> dict[str, Any]:
@@ -35,14 +45,12 @@ def set_event(field: str, old: Any, new: Any) -> dict[str, Any]:
 
 async def test_first_delivery_creates_company_deal_and_association() -> None:
     crm = FakeCrm()
-    result = await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)}, target())
+    stored: list[tuple[str, str]] = []
+    result = await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)}, target(stored=stored))
     deal_id, props = crm.deal_for(DEAL_ID)
     [company_id] = crm.companies
-    assert (result.outcome, result.hubspot_deal_id, result.hubspot_company_id) == (
-        "ok",
-        deal_id,
-        company_id,
-    )
+    assert (result.outcome, result.hubspot_deal_id) == ("ok", deal_id)
+    assert stored == [(deal_id, company_id)]
     assert props["dealstage"] == "appointmentscheduled"
     assert crm.associations == {(deal_id, company_id)}
 
@@ -51,8 +59,19 @@ async def test_a_linked_deal_is_not_created_again() -> None:
     crm = FakeCrm()
     result = await deliver(crm, "upsert_deal", {"deal_id": str(DEAL_ID)},
                            target(deal_id="77", company_id="55"))  # fmt: skip
-    assert (result.hubspot_deal_id, result.hubspot_company_id) == ("77", "55")
+    assert result.hubspot_deal_id == "77"
     assert crm.writes == []
+
+
+async def test_a_new_deals_ids_are_stored_even_if_its_first_write_fails_for_good() -> None:
+    crm = FakeCrm()
+    crm.fail("update_deal", CrmPermanentError("400 VALIDATION_ERROR", status=400))
+    stored: list[tuple[str, str]] = []
+    t = target(next_step="x", before_queue={"next_step": None}, stored=stored)
+    with pytest.raises(CrmPermanentError, match="VALIDATION_ERROR"):
+        await deliver(crm, "set_deal_property", set_event("next_step", None, "x"), t)
+    [company_id] = crm.companies
+    assert stored == [(crm.deal_for(DEAL_ID)[0], company_id)]
 
 
 async def test_a_repeated_creation_links_what_exists_without_touching_it() -> None:
@@ -65,10 +84,12 @@ async def test_a_repeated_creation_links_what_exists_without_touching_it() -> No
         "hs_next_step": "B",
         "dealpilot_champion": "Petra Brandt",
     }
-    t = target(next_step="B", champion="Katrin Vogel", before_queue={"next_step": "A"})
+    stored: list[tuple[str, str]] = []
+    t = target(next_step="B", champion="Katrin Vogel", before_queue={"next_step": "A"},
+               stored=stored)  # fmt: skip
     result = await deliver(crm, "set_deal_property", set_event("next_step", "A", "B"), t)
 
-    assert (result.hubspot_deal_id, result.hubspot_company_id) == ("77", "55")
+    assert stored == [("77", "55")]
     assert result.detail == {"field": "next_step", "created": False, "already_applied": True}
     assert crm.writes == []  # next_step wasn't reset to "A", the person's edits are intact
     assert crm.associations == {("77", "55")}  # the first attempt may have died before this
@@ -83,7 +104,7 @@ async def test_a_new_deal_gets_its_values_from_before_the_queued_changes() -> No
     assert first.detail == {"field": "next_step", "created": True, "written": True}
     assert props["hs_next_step"] == "B"  # created empty, then the first change applied
 
-    linked = target(deal_id=deal_id, company_id=first.hubspot_company_id, next_step="C")
+    linked = target(deal_id=deal_id, next_step="C")
     await deliver(crm, "set_deal_property", set_event("next_step", "B", "C"), linked)
     assert props["hs_next_step"] == "C"
     assert [w[2] for w in crm.writes if w[0] == "update_deal"] == [
@@ -99,6 +120,7 @@ async def test_writes_when_hubspot_holds_the_expected_value() -> None:
                            target(deal_id="77", company_id="55"))  # fmt: skip
     assert result.outcome == "ok"
     assert crm.deals["77"]["dealpilot_budget_max_eur"] == "30000"
+    assert crm.reads == 2  # the value, then who set it
 
 
 async def test_a_relay_whose_lease_ran_out_writes_nothing() -> None:
@@ -123,6 +145,7 @@ async def test_a_redelivery_writes_nothing() -> None:
     )
     assert result.detail["already_applied"] is True
     assert crm.writes == []
+    assert crm.reads == 1  # nothing to write, so nobody asks who set it
 
 
 @pytest.mark.parametrize(
@@ -140,6 +163,72 @@ async def test_a_value_changed_in_hubspot_is_not_overwritten(hubspot_value: str,
     )
     assert result.outcome == "conflict", why
     assert result.detail["hubspot"] == hubspot_value
+    assert crm.writes == []
+
+
+@pytest.mark.parametrize(
+    ("by", "minutes_after_call", "outcome"),
+    [
+        ("userId:1", 5, "conflict"),  # a person typed it, or changed the field and put it back
+        ("userId:1", -5, "ok"),  # the call is newer than their value
+        (str(HUBSPOT_APP), 5, "ok"),  # our own previous change to this field, just delivered
+    ],
+)
+async def test_the_expected_value_is_not_overwritten_if_a_person_set_it_since(
+    by: str, minutes_after_call: int, outcome: str
+) -> None:
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID)}
+    at = SAID_AT + timedelta(minutes=minutes_after_call)
+    crm.edit("77", "hs_next_step", "Intro call", at=at, by=by)
+    result = await deliver(
+        crm,
+        "set_deal_property",
+        set_event("next_step", "Intro call", "Send proposal"),
+        target(deal_id="77", company_id="55"),
+    )
+    assert result.outcome == outcome
+    left = "Intro call" if outcome == "conflict" else "Send proposal"
+    assert crm.deals["77"]["hs_next_step"] == left
+
+
+async def test_a_persons_edit_counts_even_below_a_newer_write_of_ours() -> None:
+    # A newer approval went on top of their edit; this change comes from a call before it.
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID)}
+    edited, approved = SAID_AT + timedelta(minutes=5), SAID_AT + timedelta(minutes=6)
+    crm.edit("77", "hs_next_step", "Waiting for legal", at=edited)
+    crm.edit("77", "hs_next_step", "Intro call", at=approved, by=str(HUBSPOT_APP))
+    change = set_event("next_step", "Intro call", "Send proposal")
+    result = await deliver(crm, "set_deal_property", change, target(deal_id="77"))
+    assert (result.outcome, crm.writes) == ("conflict", [])
+
+
+async def test_a_value_that_changes_between_the_two_reads_is_read_again() -> None:
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID), "hs_next_step": "Intro call"}
+
+    async def a_workflow_sets_it() -> None:
+        crm.edit("77", "hs_next_step", "Waiting for legal", by="enrollmentId:1")
+
+    crm.meanwhile("get_deal", a_workflow_sets_it)
+    change = set_event("next_step", "Intro call", "Send proposal")
+    result = await deliver(crm, "set_deal_property", change, target(deal_id="77"))
+    assert (result.outcome, result.detail["hubspot"]) == ("conflict", "Waiting for legal")
+    assert crm.writes == []
+
+
+async def test_two_reads_that_keep_disagreeing_are_left_for_later() -> None:
+    crm = FakeCrm()
+    crm.deals["77"] = {DEAL_ID_PROPERTY: str(DEAL_ID), "hs_next_step": "Intro call"}
+
+    async def out_of_date(deal_id: str, name: str) -> PropertyValue:
+        return PropertyValue("An older value", SAID_AT, str(HUBSPOT_APP))
+
+    crm.get_deal_property = out_of_date  # type: ignore[method-assign]
+    change = set_event("next_step", "Intro call", "Send proposal")
+    with pytest.raises(CrmTransientError, match="changed between two reads"):
+        await deliver(crm, "set_deal_property", change, target(deal_id="77"))
     assert crm.writes == []
 
 

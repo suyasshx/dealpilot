@@ -166,7 +166,7 @@ sequenceDiagram
     API->>DB: one transaction: approval + deal field + audit + outbox event
     R->>DB: claim the deal's next event (SKIP LOCKED, lease, in seq order)
     R->>HS: read the property (guard)
-    alt HubSpot holds the old value
+    alt HubSpot still holds the old value
         R->>HS: write the new value
     else HubSpot holds the new value
         Note over R: a redelivery: nothing to write

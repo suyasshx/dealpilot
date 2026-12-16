@@ -86,8 +86,8 @@ without using up attempts.
 
 **What to do:**
 - Burst limit (`policyName` TEN_SECONDLY_ROLLING, 100 requests per 10 s per app on a free
-  portal): lower `OUTBOX_RELAY_CONCURRENCY` and restart the worker. Each delivery makes 2
-  calls (read, then write); each inbound event makes 1.
+  portal): lower `OUTBOX_RELAY_CONCURRENCY` and restart the worker. Each delivery makes 3
+  calls (read the value, ask who set it, write); each inbound event makes 1.
 - Daily limit (`DAILY`, 250,000 per day per portal on free, shared by all apps): find the
   other integration using the portal's budget. It resets at midnight in the portal's time
   zone; DealPilot retries every 15 minutes meanwhile.
@@ -182,11 +182,12 @@ A conflict means DealPilot did not overwrite something a person did. Two kinds:
 - **A proposal became `conflict`:** someone edited that field in HubSpot after the
   conversation, so the proposal is older news. `uv run dealpilot review list --all`
   shows it. Nothing to fix; if the proposal is still right, edit the field in HubSpot.
-- **An outbox event became `conflict`:** an approved change was not written because the
-  field in HubSpot no longer held the value the approval was based on (someone edited it
-  in between). `uv run dealpilot outbox list --status conflict`, `outbox show <id>` for the
-  values. The webhook for that edit brings DealPilot in line with HubSpot; if it doesn't
-  arrive, the field differs until someone edits it in HubSpot.
+- **An outbox event became `conflict`:** an approved change was not written because someone
+  changed the field in HubSpot after the call it came from (an amount: after its approval), even
+  if what they left is the value the approval was based on.
+  `uv run dealpilot outbox list --status conflict`, `outbox show <id>` for the values. The
+  webhook for that edit brings DealPilot in line with HubSpot; if it doesn't arrive, the field
+  differs until someone edits it in HubSpot.
 
 Conflicts don't hold back other events and are never retried.
 
@@ -203,4 +204,5 @@ budget. It is safe to run at any time, as often as you like:
 
 Replay only after fixing the cause; otherwise the events go dead again (and cost requests).
 To give up on an event instead: `uv run dealpilot outbox skip <id> --reason "..."`; the
-reason goes in the audit log, and the deal's later events go ahead.
+reason goes in the audit log, and the deal's later events go ahead. The change itself stays
+approved: if the deal isn't in HubSpot yet, it is created with the skipped value.

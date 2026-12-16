@@ -201,4 +201,4 @@ def skip(
                 )
 
     asyncio.run(run())
-    typer.echo("skipped; HubSpot will not get this change (fix the field there if needed)")
+    typer.echo("skipped; if the deal is in HubSpot already, fix the field there if needed")

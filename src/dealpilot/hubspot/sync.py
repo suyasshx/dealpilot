@@ -10,23 +10,33 @@ was marked delivered means the same event is sent again. So every step here is i
 - Writing a property: a guarded write. HubSpot has no conditional update (no If-Match), so we
   read the property first and compare it with the value the approval was based on:
       HubSpot holds the new value  -> already done (this is a redelivery): nothing to write
-      HubSpot holds the old value  -> write the new value
-      HubSpot holds anything else  -> someone changed it in HubSpot after the approval:
+      HubSpot holds the old value  -> ask whether a person has changed the field since the
+                                      conversation the change comes from. If so: conflict.
+                                      If not: write the new value. (If that answer has
+                                      another value, start over.)
+      HubSpot holds anything else  -> someone changed it in HubSpot in the meantime:
                                       conflict, nothing overwritten
   M3's stale guard (changes/service.py) does the same against our own copy of the deal.
   What's left is the gap between the read and the write, milliseconds wide.
 
 No database access here: the relay loads a Target before any HTTP call and stores the
-result after, so no transaction stays open while HubSpot answers.
+result after, so no transaction stays open while HubSpot answers. Only a new deal's HubSpot
+ids can't wait for the result: Target.store_ids stores them as soon as the deal exists.
 """
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Literal
 
 from dealpilot.changes.fields import Json
 from dealpilot.db.models import Account, Deal
-from dealpilot.hubspot.client import CrmClient, CrmPermanentError, CrmTransientError
+from dealpilot.hubspot.client import (
+    CrmClient,
+    CrmPermanentError,
+    CrmTransientError,
+    PropertyValue,
+)
 from dealpilot.hubspot.mapping import (
     DEAL_FIELDS,
     company_properties,
@@ -43,6 +53,9 @@ class Target:
 
     deal: Deal
     account: Account
+    said_at: datetime  # what a person did in HubSpot after this wins (outbox/queue.py said_at)
+    # Stores the HubSpot ids (deal, company) of a deal that had none yet.
+    store_ids: Callable[[str, str], Awaitable[None]]
     # For each field with changes still waiting in the outbox: its value before the first of
     # them. A deal created now gets these values, and the queued changes then apply on top,
     # in order, each one finding exactly the value it expects.
@@ -56,7 +69,6 @@ class Target:
 class Delivery:
     outcome: Literal["ok", "conflict"]
     hubspot_deal_id: str
-    hubspot_company_id: str | None
     property: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
 
@@ -64,24 +76,24 @@ class Delivery:
 async def deliver(
     crm: CrmClient, event_type: str, payload: dict[str, Any], target: Target
 ) -> Delivery:
-    deal_id, company_id, created = await ensure_deal(crm, target)
+    deal_id, created = await ensure_deal(crm, target)
     if event_type == "upsert_deal":
-        return Delivery("ok", deal_id, company_id, detail={"created": created})
+        return Delivery("ok", deal_id, detail={"created": created})
     if event_type != "set_deal_property":
         raise CrmPermanentError(f"unknown outbox event type {event_type!r}")
-    return await _guarded_write(crm, deal_id, company_id, payload, created, target)
+    return await _guarded_write(crm, deal_id, payload, created, target)
 
 
-async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, bool]:
+async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, bool]:
     """The deal's HubSpot id, creating the deal (and its company) the first time.
 
-    Returns (deal id, company id, created). A deal that was linked once is never created
-    again, even if it has since disappeared from HubSpot: someone deleted or merged it there,
-    and recreating it would undo their decision.
+    Returns (deal id, created). A deal that was linked once is never created again, even if
+    it has since disappeared from HubSpot: someone deleted or merged it there, and recreating
+    it would undo their decision.
     """
     deal, account = target.deal, target.account
     if deal.hubspot_deal_id is not None:
-        return deal.hubspot_deal_id, account.hubspot_company_id, False
+        return deal.hubspot_deal_id, False
     company_id = account.hubspot_company_id
     if company_id is None:
         company = await crm.find_company(str(account.id))
@@ -96,7 +108,11 @@ async def ensure_deal(crm: CrmClient, target: Target) -> tuple[str, str | None, 
         _check_lease(target)
         record = await crm.upsert_deal(str(deal.id), deal_properties(deal, target.before_queue))
     await crm.associate_deal_with_company(record.id, company_id)
-    return record.id, company_id, created
+    # Stored now, because the property write that follows can fail for good, and without the
+    # ids DealPilot ignores every edit made to this deal in HubSpot. Not earlier: a linked deal
+    # returns at the top, so an association that failed would never be tried again.
+    await target.store_ids(record.id, company_id)
+    return record.id, created
 
 
 def _check_lease(target: Target) -> None:
@@ -104,13 +120,22 @@ def _check_lease(target: Target) -> None:
         raise CrmTransientError("the lease ran out before the write")
 
 
+def _holds(name: str, raw: str | None, value: Json) -> bool:
+    """Is this what HubSpot's raw value says?"""
+    try:
+        return same(name, from_hubspot(name, raw), value)
+    except ValueError:
+        return False  # a value DealPilot can't even represent: certainly not ours
+
+
 async def _guarded_write(
     crm: CrmClient,
     deal_id: str,
-    company_id: str | None,
     payload: dict[str, Any],
     created: bool,
     target: Target,
+    *,
+    start_over: bool = True,
 ) -> Delivery:
     name = payload["field"]
     prop = DEAL_FIELDS[name].property
@@ -123,25 +148,25 @@ async def _guarded_write(
             status=404,
         )
     raw = record.properties.get(prop)
-    try:
-        current = from_hubspot(name, raw)
-    except ValueError:
-        current = raw  # a value DealPilot can't even represent: certainly not ours
-        readable = False
-    else:
-        readable = True
-
     detail: dict[str, Any] = {"field": name, "created": created}
-    if readable and same(name, current, new):
-        return Delivery("ok", deal_id, company_id, prop, {**detail, "already_applied": True})
-    if readable and same(name, current, old):
-        _check_lease(target)
-        await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
-        return Delivery("ok", deal_id, company_id, prop, {**detail, "written": True})
-    return Delivery(
-        "conflict",
-        deal_id,
-        company_id,
-        prop,
-        {**detail, "expected": old, "hubspot": raw, "ours": new},
-    )
+    if _holds(name, raw, new):
+        return Delivery("ok", deal_id, prop, {**detail, "already_applied": True})
+    reason = f"expected {old!r}"
+    if _holds(name, raw, old):
+        # A person can have changed the field all the same: they typed this value, or put it
+        # back. Asking costs a second request, so only now, right before a write.
+        last = await crm.get_deal_property(deal_id, prop) or PropertyValue(None, None, None)
+        if last.changed_at is not None and not _holds(name, last.value, old):
+            # It changed between the two reads. Look again, once; if they still differ, later.
+            if start_over:
+                return await _guarded_write(
+                    crm, deal_id, payload, created, target, start_over=False
+                )
+            raise CrmTransientError(f"{prop} changed between two reads")
+        if last.person_at is None or last.person_at <= target.said_at:
+            _check_lease(target)
+            await crm.update_deal(deal_id, {prop: to_hubspot(name, new)})
+            return Delivery("ok", deal_id, prop, {**detail, "written": True})
+        reason = "changed by a person in the meantime"
+    detail |= {"expected": old, "hubspot": raw, "ours": new, "reason": reason}
+    return Delivery("conflict", deal_id, prop, detail)

@@ -7,13 +7,15 @@ whom. From that:
 
   1. not a DealPilot property of a deal we synced  -> ignored
   2. our own app set it                            -> echo: our write coming back. If we hold
-                                                      something else by now, with nothing
-                                                      queued that explains it, we take it over
+                                                      something else by now, we wait until no
+                                                      write of ours is left that could explain
+                                                      it, and then take HubSpot's value over
   3. we already applied an edit from that moment   -> ignored: a late or repeated event
   4. anything else is someone's edit               -> applied. The deal field takes HubSpot's
      value; a human_crm audit row is written with HubSpot's time (M3's conflict check reads
      it); pending proposals and queued writes for the field become conflicts, and the Slack
-     messages are refreshed.
+     messages are refreshed. Only those that are newer than the edit and start from its value
+     stay: we can hear of an edit late.
 
 An edit is never given up because HubSpot can't be read: while the token is rejected or
 HubSpot is down, the job waits and tries again, without a limit.
@@ -24,12 +26,12 @@ No sync loop: nothing here writes to HubSpot.
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.fields import FIELDS, Json
@@ -73,6 +75,7 @@ log = logging.getLogger(__name__)
 TOKEN_RETRY_S = 300.0  # no token, or HubSpot rejects it: someone has to fix that
 OUTAGE_RETRY_S = 30.0  # 5xx, timeout, no connection
 CREATING_RETRY_S = 30.0  # the relay hasn't stored the new deal's HubSpot id yet
+WRITING_RETRY_S = 30.0  # the relay isn't done with our own write yet
 
 
 def make_hubspot_handler(crm: CrmClient | None) -> Handler:
@@ -140,7 +143,7 @@ async def _process(
         select(func.pg_advisory_xact_lock(func.hashtextextended(str(event.objectId), 0)))
     )
     prop = event.propertyName or ""
-    writing = await _has_unfinished_write(session, deal_id, name)
+    before = await _unfinished_writes(session, deal_id, name)
     now = await _ask(crm, lambda c: c.get_deal_property(str(event.objectId), prop))
     if now is None or now.changed_at is None:
         return "ignored", {"reason": "the deal no longer exists in HubSpot", "field": name}
@@ -157,11 +160,14 @@ async def _process(
     assert deal is not None
     old = FIELDS[name].to_json(getattr(deal, name))
     if our_write:
-        writing = writing or await _has_unfinished_write(session, deal_id, name)
-        if writing or same(name, current, old):
+        if same(name, current, old):
             return "echo_ignored", {**detail, "reason": "DealPilot's own write"}
+        # A write of ours may explain the difference, also one that has finished since we asked.
+        if before or await _unfinished_writes(session, deal_id, name):
+            raise RetryLater(WRITING_RETRY_S, f"a write of ours to {name} isn't finished yet")
         # An edit and a delivery crossed, and we were left with the edit while HubSpot has the
-        # delivery. HubSpot is what people see, so its value stands.
+        # delivery. Or a newer write of ours was skipped. HubSpot is what people see, so its
+        # value stands.
         setattr(deal, name, FIELDS[name].from_json(current))
         audit.record(
             session,
@@ -174,7 +180,7 @@ async def _process(
             new=current,
         )
         return "ok", {**detail, "old": old, "reason": "taken over from HubSpot"}
-    conflicts = await _apply_edit(session, deal, name, old, current, now, event, ctx)
+    conflicts = await _apply_edit(session, deal, name, old, current, now, before, event, ctx)
     return ("conflict" if conflicts else "ok"), {**detail, "old": old, "conflicts": conflicts}
 
 
@@ -223,17 +229,39 @@ async def _is_ours(session: AsyncSession, crm: CrmClient | None, event: HubSpotE
     return row is not None and row[0] in (None, hubspot_id)
 
 
-async def _has_unfinished_write(session: AsyncSession, deal_id: uuid.UUID, name: str) -> bool:
-    found = await session.scalar(
-        select(OutboxEvent.id)
+class _Write(NamedTuple):
+    """An approved change that isn't in HubSpot yet."""
+
+    outbox_id: uuid.UUID
+    old: Json
+    new: Json
+    said_at: datetime
+
+
+async def _unfinished_writes(
+    session: AsyncSession, deal_id: uuid.UUID, name: str, or_delivered: Sequence[_Write] = ()
+) -> list[_Write]:
+    """The approved changes to a field that aren't in HubSpot yet, oldest first. With
+    or_delivered: also those of them that have arrived by now."""
+    arrived = and_(
+        OutboxEvent.status == "delivered",
+        OutboxEvent.id.in_([w.outbox_id for w in or_delivered]),
+    )
+    rows = await session.execute(
+        select(OutboxEvent.id, OutboxEvent.payload, ProposedChange.old_value, outbox.said_at())
+        .outerjoin(ProposedChange, ProposedChange.id == OutboxEvent.proposed_change_id)
         .where(
             OutboxEvent.aggregate_key == f"deal:{deal_id}",
             OutboxEvent.payload["field"].astext == name,
-            OutboxEvent.status.in_(OUTBOX_UNFINISHED),
+            or_(OutboxEvent.status.in_(OUTBOX_UNFINISHED), arrived),
         )
-        .limit(1)
+        .order_by(OutboxEvent.seq)
     )
-    return found is not None
+    # An event from before M4 has no "old"; its proposal does (as in the relay's _load).
+    return [
+        _Write(outbox_id, payload.get("old", proposed_from), payload["value"], said_at)
+        for outbox_id, payload, proposed_from, said_at in rows
+    ]
 
 
 async def _already_applied(
@@ -260,13 +288,36 @@ async def _apply_edit(
     old: Json,
     new: Json,
     edit: PropertyValue,
+    before: list[_Write],
     event: HubSpotEvent,
     ctx: JobContext,
 ) -> int:
     """Someone changed the field in HubSpot: take their value. Returns how many pending
-    proposals for the field became conflicts."""
+    proposals for the field became conflicts.
+
+    before: the writes that were on their way when we asked HubSpot about the edit. One that has
+    been delivered since still counts, because HubSpot's answer is from before it."""
     actor = edit.source or "hubspot"
-    setattr(deal, name, FIELDS[name].from_json(new))
+    value = new  # what the field holds: their value, then each approved change that stands
+
+    def stands(said_at: datetime, starts_from: Json) -> bool:
+        """An approved or proposed change stands only if its conversation is newer than this
+        edit (we can hear of one late) and it starts from the value the field holds. Otherwise
+        it's older news, and never applied over a person's change."""
+        return (
+            edit.changed_at is not None
+            and said_at > edit.changed_at
+            and same(name, starts_from, value)
+        )
+
+    outdated = []
+    for write in await _unfinished_writes(session, deal.id, name, or_delivered=before):
+        if stands(write.said_at, write.old):
+            value = write.new
+        else:
+            outdated.append(write.outbox_id)
+    await outbox.supersede(session, outdated, "edited in HubSpot before it was delivered")
+    setattr(deal, name, FIELDS[name].from_json(value))
     audit.record(
         session,
         actor_type="human_crm",
@@ -282,9 +333,9 @@ async def _apply_edit(
             "hubspot_deal_id": str(event.objectId),
             "property": event.propertyName,
             "event_id": str(event.eventId),
+            "deal_holds": value,  # not the new value if a newer approval stands
         },
     )
-    await outbox.supersede(session, deal.id, name, "edited in HubSpot before it was delivered")
     rows = await session.execute(
         select(ProposedChange, Interaction.occurred_at)
         .join(Extraction, Extraction.id == ProposedChange.extraction_id)
@@ -296,18 +347,7 @@ async def _apply_edit(
         )
         .with_for_update(of=ProposedChange)
     )
-    # A proposal stands only if its conversation is newer than this edit (we can hear of one
-    # late) and it still starts from the value the edit left. Otherwise it's older news, and
-    # never applied over a person's change.
-    pending = [
-        change
-        for change, said_at in rows
-        if not (
-            edit.changed_at is not None
-            and said_at > edit.changed_at
-            and same(name, change.old_value, new)
-        )
-    ]
+    pending = [change for change, said_at in rows if not stands(said_at, change.old_value)]
     for change in pending:
         change.status = "conflict"
         audit.record(
