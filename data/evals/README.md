@@ -51,8 +51,10 @@ An empty CRM field fills itself if the model's confidence is at least 0.85 (`AUT
 | --- | --: |
 | Frameworks and competitors | 17.3 (15-21) |
 | - not in the labels | 0.7 (0-1) |
-| Deadlines and dates of next steps | 27 (26-28) |
-| - not in the labels | 11.3 (10-14) |
+| Deadlines | 13.7 (13-15) |
+| - not in the labels | 8.3 (7-10) |
+| Dates of next steps | 13.3 (13-14) |
+| - not in the labels | 3 (2-4) |
 
 ## Failures, time and cost
 

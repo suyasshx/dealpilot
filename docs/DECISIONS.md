@@ -470,8 +470,8 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
   quote check, 120 of the 167 labelled facts would be found in every round. With it, 69 are.
 - **Names can fill the CRM unseen, dates can't.** Of the values that would have filled an empty
   field with nobody looking, 2 of 52 frameworks and competitors are not in the labels, but 34 of
-  81 dates. In each round, three to five deadlines had the wrong year, so they were over before
-  the call.
+  81 dates: 9 of 40 for next steps, and 25 of 41 deadlines. In each round, three to five deadlines
+  had the wrong year, so they were over before the call.
 - **The confidence threshold doesn't stop wrong dates.** The model says 0.9 almost every time. So
   the threshold in ADR-006 stopped 9 of the 56 right dates, but only 3 of the 37 others. (Run the
   report with `AUTO_APPLY_MIN_CONFIDENCE=0` to compare.)
