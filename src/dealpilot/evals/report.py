@@ -91,7 +91,9 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
             *_facts_table(runs),
             "",
             "Free text counts as found if its quote comes from the same speaker turn as the "
-            "label's quote. What is not in the labels there can still be true.",
+            "label's quote. What is not in the labels there can still be true. The stage row says "
+            "nothing about a model yet: the labels name the stage of the call itself, our prompt "
+            "asks for the stage after it.",
             "",
             "## What the quote check costs",
             "",
@@ -99,14 +101,19 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
             "",
             "## Values nobody would have looked at",
             "",
+            "An empty CRM field fills itself if the model's confidence is high enough "
+            "(`AUTO_APPLY_MIN_CONFIDENCE`). Of the fields that can do that, these have a right and "
+            "a wrong value:",
+            "",
             *_table(["Per round", *(r.name for r in runs)], _unasked(runs)),
             "",
             "## Failures, time and cost",
             "",
             *_table(["", *(r.name for r in runs)], _effort(runs)),
             "",
-            "Written by `dealpilot eval report --save` from the answers in this folder. The rules "
-            "behind the numbers: ADR-010 in docs/DECISIONS.md.",
+            "Written by `dealpilot eval report --save` from the raw answers in this folder "
+            "(`*.jsonl`). The rules behind the numbers, and how `free_text_reading.csv` checks "
+            "them: ADR-010 in docs/DECISIONS.md.",
         ]
     )
 
@@ -158,14 +165,16 @@ def _quote_check(runs: Sequence[Run]) -> list[list[str]]:
 
 
 def _unasked(runs: Sequence[Run]) -> list[list[str]]:
-    title = "Frameworks, competitors and dates that fill an empty CRM field by themselves"
-    return _averages(
-        runs,
-        [
-            (title, lambda s: len(s.unasked)),
-            ("Of these, not in the labels", lambda s: len(s.unasked_extra)),
-        ],
-    )
+    counts = []
+    for title, kinds in [
+        ("Frameworks and competitors", ("framework", "competitor")),
+        ("Deadlines and dates of next steps", ("deadline", "next step date")),
+    ]:
+        counts += [
+            (title, _count("unasked", kinds)),
+            ("- not in the labels", _count("unasked_extra", kinds)),
+        ]
+    return _averages(runs, counts)
 
 
 def _effort(runs: Sequence[Run]) -> list[list[str]]:
