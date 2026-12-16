@@ -96,8 +96,18 @@ async def test_stuck_and_dead_work_raises_an_alarm(
             .where(Job.id == waiting)
             .values(created_at=an_hour_ago, last_error="RetryLater: 401")
         )
-        first = select(func.min(OutboxEvent.seq)).scalar_subquery()
-        await s.execute(update(OutboxEvent).values(created_at=an_hour_ago))
+        # The first of a deal's four changes is dead, so the other three have to wait: two of
+        # them for an hour by now, the last one is new. Another deal's change has no such excuse.
+        first, *_, last = await s.scalars(select(OutboxEvent.seq).order_by(OutboxEvent.seq))
+        s.add(
+            OutboxEvent(
+                aggregate_key=f"deal:{uuid.uuid4()}", event_type="upsert_deal", payload={},
+                correlation_id="c",
+            )
+        )  # fmt: skip
+        await s.flush()
+        old = OutboxEvent.seq != last
+        await s.execute(update(OutboxEvent).where(old).values(created_at=an_hour_ago))
         await s.execute(update(OutboxEvent).where(OutboxEvent.seq == first).values(status="dead"))
 
     status = await now(sessionmaker)
@@ -109,9 +119,11 @@ async def test_stuck_and_dead_work_raises_an_alarm(
     ]
     assert status.jobs_in_trouble[0].error == "RetryLater: 401"
     assert status.jobs_in_trouble[0].age >= timedelta(hours=1)
-    assert (status.dead_events, status.held_back, status.outbox.stuck) == (1, 3, 3)
+    assert (status.dead_events, status.held_back) == (1, 3)
+    assert (status.outbox.open, status.outbox.stuck) == (4, 1)
     assert [a.split(":")[0] for a in alarms(status)] == [
         "1 dead job(s) in the last 7 days, listed below",
         "1 job(s) open for more than 15 minutes",
         "1 change(s) for HubSpot are dead and hold back 3 more",
+        "1 change(s) for HubSpot open for more than 15 minutes",
     ]

@@ -33,14 +33,11 @@ def test_no_alarm_while_work_is_moving() -> None:
 def test_every_kind_of_stuck_work_raises_an_alarm() -> None:
     assert "2 dead job(s)" in alarms(Status(days=7, dead_jobs=2))[0]
     assert "is the worker running?" in alarms(Status(days=7, jobs=Backlog(3, 1, HOUR)))[0]
-    [alarm] = alarms(Status(days=7, outbox=Backlog(3, 2, HOUR)))
-    assert "2 change(s) for HubSpot open for more than 15 minutes" in alarm
-
-
-def test_events_behind_a_dead_one_are_not_blamed_on_the_worker() -> None:
-    s = Status(days=7, outbox=Backlog(open=3, stuck=3, oldest=HOUR), dead_events=1, held_back=3)
-    [alarm] = alarms(s)
-    assert "1 change(s) for HubSpot are dead and hold back 3 more" in alarm
+    dead, open_too_long = alarms(
+        Status(days=7, outbox=Backlog(5, 2, HOUR), dead_events=1, held_back=3)
+    )
+    assert "1 change(s) for HubSpot are dead and hold back 3 more" in dead
+    assert "2 change(s) for HubSpot open for more than 15 minutes" in open_too_long
 
 
 def test_the_screen_shows_cost_dropped_facts_and_rejections() -> None:

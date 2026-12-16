@@ -9,8 +9,9 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import and_, func, literal_column, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from dealpilot.db.models import (
     Approval,
@@ -67,7 +68,7 @@ class ExtractionQuality:
 class Status:
     days: int
     jobs: Backlog = Backlog()
-    outbox: Backlog = Backlog()
+    outbox: Backlog = Backlog()  # what waits behind a dead event is open, but not stuck
     proposals: Backlog = Backlog()
     jobs_in_trouble: list[JobInTrouble] = field(default_factory=list)
     dead_jobs: int = 0
@@ -94,10 +95,10 @@ def alarms(s: Status) -> list[str]:
             f"{s.dead_events} change(s) for HubSpot are dead and hold back {s.held_back} more: "
             "see `dealpilot outbox dead`"
         )
-    if (stuck := s.outbox.stuck - s.held_back) > 0:
+    if s.outbox.stuck:
         found.append(
-            f"{stuck} change(s) for HubSpot open for more than {_minutes(STUCK_AFTER)} minutes: "
-            "is the worker running, with HUBSPOT_ACCESS_TOKEN set?"
+            f"{s.outbox.stuck} change(s) for HubSpot open for more than {_minutes(STUCK_AFTER)} "
+            "minutes: is the worker running, with HUBSPOT_ACCESS_TOKEN set?"
         )
     return found
 
@@ -105,6 +106,12 @@ def alarms(s: Status) -> list[str]:
 async def load_status(session: AsyncSession, *, days: int) -> Status:
     since = func.now() - timedelta(days=days)
     dead = await dead_events(session)
+    earlier = aliased(OutboxEvent)
+    behind_a_dead_one = exists().where(
+        earlier.aggregate_key == OutboxEvent.aggregate_key,
+        earlier.seq < OutboxEvent.seq,
+        earlier.status == "dead",
+    )
     unfinished = Job.status.in_(("queued", "running"))
     # A dead job stays in the table, so it counts for as long as the report looks back.
     gave_up = and_(Job.status == "dead", Job.finished_at >= since)
@@ -119,7 +126,9 @@ async def load_status(session: AsyncSession, *, days: int) -> Status:
     return Status(
         days=days,
         jobs=await _backlog(session, Job, "queued", "running"),
-        outbox=await _backlog(session, OutboxEvent, "pending", "in_flight"),
+        outbox=await _backlog(
+            session, OutboxEvent, "pending", "in_flight", excuse=behind_a_dead_one
+        ),
         proposals=await _backlog(session, ProposedChange, "pending"),
         jobs_in_trouble=[
             JobInTrouble(str(j.id), j.kind, j.status, now - j.created_at, j.last_error)
@@ -144,11 +153,16 @@ async def _backlog(
     session: AsyncSession,
     table: type[Job] | type[OutboxEvent] | type[ProposedChange],
     *unfinished: str,
+    excuse: ColumnElement[bool] | None = None,
 ) -> Backlog:
+    """excuse: rows for which this is true are open, but not stuck."""
+    stuck_rows = table.created_at < func.now() - STUCK_AFTER
+    if excuse is not None:
+        stuck_rows = and_(stuck_rows, ~excuse)
     row = await session.execute(
         select(
             func.count(),
-            func.count().filter(table.created_at < func.now() - STUCK_AFTER),
+            func.count().filter(stuck_rows),
             func.min(table.created_at),
             func.now(),
         ).where(table.status.in_(unfinished))
