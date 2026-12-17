@@ -25,7 +25,6 @@
     },
     "stakeholders": [
       {"value": {"name": "Chiara Costa", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.85, "quote": "I sign up to fifty thousand."},
-      {"value": {"name": "Supervisory board", "title": null, "side": "prospect", "role": "decision_maker"}, "confidence": 0.7, "quote": "Above that, our supervisory board, which meets in February."},
       {"value": {"name": "Noor Keller", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.55, "quote": "Phasing could work. The authority wants to see progress, not a certificate."}
     ],
     "meddpicc": {

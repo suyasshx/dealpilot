@@ -34,8 +34,9 @@ def test_unknown_model_reported_by_api_is_priced_high_not_free() -> None:
     assert cost_usd("claude-something-new", TokenUsage(output_tokens=1000), strict=False) > 0
 
 
-def test_worst_case_assumes_full_output() -> None:
-    assert worst_case_cost_usd("claude-opus-5-5", 10_000, 16_000) == Decimal("0.360000")
+def test_worst_case_assumes_full_output_and_that_the_prompt_is_cached() -> None:
+    # 10,000 tokens x $5 (writing the cache costs 1.25x) + 16,000 x $20 per MTok
+    assert worst_case_cost_usd("claude-opus-5-5", 10_000, 16_000) == Decimal("0.370000")
 
 
 def test_usage_adds_up() -> None:
@@ -63,4 +64,4 @@ def test_cached_tokens_count_towards_the_prompt_length_tier() -> None:
 
 
 def test_worst_case_for_haiku_is_cents() -> None:
-    assert worst_case_cost_usd("claude-haiku-5-5", 10_000, 16_000) == Decimal("0.009000")
+    assert worst_case_cost_usd("claude-haiku-5-5", 10_000, 16_000) == Decimal("0.009250")

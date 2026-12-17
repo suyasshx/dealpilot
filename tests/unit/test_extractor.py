@@ -107,8 +107,8 @@ async def test_too_long_input_is_refused_before_any_paid_call() -> None:
 
 
 async def test_run_budget_stops_retries_before_overspending() -> None:
-    # A failed call costs ~$0.046; the next call's worst case is ~$0.338 (16k output tokens).
-    # $0.35 allows the first call but not 0.046 + 0.338 for a second.
+    # A failed call costs ~$0.046; the next call's worst case is ~$0.342 (16k output tokens).
+    # $0.35 allows the first call but not 0.046 + 0.342 for a second.
     llm = FakeLlm("{not json")
     outcome = await extractor(
         llm, extraction_model="claude-opus-5-5", extraction_budget_usd=Decimal("0.35")

@@ -1,7 +1,54 @@
-# Runbook: HubSpot sync
+# Runbook
 
-What to do when the sync with HubSpot misbehaves. Design background: ADR-007 in
-[DECISIONS.md](DECISIONS.md).
+Is everything running, and what to do if not. Most of it is about the sync with HubSpot;
+design background: ADR-007 and ADR-011 in [DECISIONS.md](DECISIONS.md).
+
+## Is everything all right?
+
+```bash
+uv run dealpilot status              # the last 7 days
+uv run dealpilot status --days 1
+```
+
+It starts with what needs a person, or with "Nothing is stuck." The exit code is 0 if all is
+well, 1 if something needs a person, and 2 if the database can't be reached. So a scheduled
+task can raise an alarm:
+
+```bash
+uv run dealpilot status || echo "DealPilot needs attention"
+```
+
+| It says | What it means | What to do |
+|---|---|---|
+| job(s) open for more than 15 minutes | the worker is down or overloaded, or the job waits for something: its last error is in the list | start the worker; for a HubSpot error see below |
+| dead job(s) | a job gave up after its last attempt, or at once because trying again can't help | fix what the error names, then run the job again or close it (below) |
+| change(s) for HubSpot are dead and hold back more | HubSpot refused an approved change; the later ones of that deal wait | "Dead letters growing" below |
+| change(s) for HubSpot open for more than 15 minutes | the relay isn't running: no worker, or no `HUBSPOT_ACCESS_TOKEN` | set the token, restart the worker |
+
+**Run a dead job again**, with its id from the list. Nothing is applied twice: what a job writes
+is only saved together with its success. At worst, a Slack message is posted a second time.
+
+```sql
+update jobs set status = 'queued', attempts = 0, run_after = now(), finished_at = null
+where id::text like '3f2a9c1e%' and status = 'dead';
+```
+
+**Or close it** if it isn't worth running again. Until then it counts as needing attention,
+however old it is. Its failed attempts and their errors stay in `job_runs`.
+
+```sql
+update jobs set status = 'succeeded' where id::text like '3f2a9c1e%' and status = 'dead';
+```
+
+The rest of the screen is for a regular look:
+- **Model calls:** cost, and how long they take. "Cut off" are answers that hit the token limit
+  or were refused. If it goes up, look at the length of the calls.
+- **Extractions:** how many facts the quote check dropped, and why. What is normal per model is in
+  [data/evals/README.md](../data/evals/README.md), "share of all facts". A jump after a new model
+  or prompt means it quotes badly.
+- **Proposals:** what was filled in without asking, and what people approved, edited or rejected.
+  A field that is rejected often is one the model gets wrong. A proposal counts on the day it was
+  made, and a conflict on the day of the approval, whatever happened later.
 
 ## Where to look
 

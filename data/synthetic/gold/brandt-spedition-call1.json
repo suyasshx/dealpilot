@@ -29,7 +29,7 @@
       {"value": {"name": "Chiara Garcia", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.7, "quote": "Chiara runs the project with me because of her ISO 9001 experience"}
     ],
     "meddpicc": {
-      "metrics": {"value": "Certificate delivered to the customer; Katrin's effort limited to about one day a week", "confidence": 0.7, "quote": "That I can send the customer the certificate."},
+      "metrics": {"value": "The customer that asks for the certificate is about 40% of revenue", "confidence": 0.85, "quote": "That customer is roughly forty percent of our revenue."},
       "economic_buyer": {"value": "Herr Brandt, Managing Director, signs", "confidence": 0.95, "quote": "Herr Brandt, our managing director, signs."},
       "decision_criteria": {"value": "Reuse existing ISO 9001 processes; implementation help vs. a cheaper software-only offer", "confidence": 0.7, "quote": "for me it's important that we reuse what we have"},
       "decision_process": {"value": "Katrin prepares the recommendation, the MD signs; proposal then demo with the MD", "confidence": 0.8, "quote": "I prepare the recommendation, and Chiara runs the project with me"},

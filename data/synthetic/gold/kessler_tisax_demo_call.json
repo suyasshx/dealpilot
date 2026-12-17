@@ -1,0 +1,52 @@
+{
+  "source": "data/synthetic/fixtures/kessler_tisax_demo_call.json",
+  "schema_version": "deal_insights.v1",
+  "annotator": "claude-opus-5-5 (not human-reviewed)",
+  "notes": "Call date 2026-12-02. In a live run the local model took AuditFlow's price (about 18,000 a year) for the customer's budget. Nobody on this call states a budget, so budget MUST be null. 'The week of the fourteenth' resolved to its Monday.",
+  "week_only": ["2026-12-14"],
+  "insights": {
+    "pain_points": [
+      {"value": "Off the OEM's supplier list for the new platform without a TISAX AL3 label", "confidence": 0.95, "quote": "otherwise we're off the supplier list for the new platform"}
+    ],
+    "frameworks": [
+      {"value": "tisax", "confidence": 1.0, "quote": "Tobias, last time you mentioned TISAX."}
+    ],
+    "compelling_event": {
+      "value": {"description": "OEM requires a TISAX AL3 label with prototype protection for the new platform", "deadline": "2027-03-31", "deadline_text": "by end of March"},
+      "confidence": 0.95,
+      "quote": "They want the label by end of March"
+    },
+    "budget": null,
+    "stakeholders": [
+      {"value": {"name": "Dr. Brenner", "title": "CFO", "side": "prospect", "role": "economic_buyer"}, "confidence": 0.95, "quote": "My problem is our CFO. Dr. Brenner."},
+      {"value": {"name": "Tobias Kessler", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.75, "quote": "He decides, I'm just the one who has to make it work."},
+      {"value": {"name": "Sandra Ott", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.6, "quote": "I do facility and, uh, also the camera stuff"}
+    ],
+    "meddpicc": {
+      "metrics": null,
+      "economic_buyer": {"value": "Dr. Brenner, the CFO, decides", "confidence": 0.95, "quote": "He decides, I'm just the one who has to make it work."},
+      "decision_criteria": {"value": "Price compared with AuditFlow; templates for prototype protection", "confidence": 0.75, "quote": "He wants to compare against AuditFlow"},
+      "decision_process": {"value": "A call between Lea and the CFO, then he decides", "confidence": 0.7, "quote": "He decides, I'm just the one who has to make it work."},
+      "paper_process": {"value": "Purchasing needs a framework contract and won't sign a click-through", "confidence": 0.95, "quote": "our purchasing needs a framework contract, they won't sign a click-through"},
+      "identified_pain": {"value": "Loses its place on the OEM's supplier list without TISAX AL3", "confidence": 0.9, "quote": "otherwise we're off the supplier list for the new platform"},
+      "champion": {"value": "Tobias Kessler likes the product and has to make it work", "confidence": 0.65, "quote": "I'll be honest, the product looks good"}
+    },
+    "objections": [
+      {"value": {"category": "price", "summary": "The CFO finds the price range too high"}, "confidence": 0.95, "quote": "that's more than our whole IT budget increase"},
+      {"value": {"category": "competitor", "summary": "AuditFlow quoted about EUR 18,000 a year"}, "confidence": 0.85, "quote": "they quoted us around eighteen thousand a year"}
+    ],
+    "competitors": [
+      {"value": "AuditFlow", "confidence": 0.95, "quote": "He wants to compare against AuditFlow"}
+    ],
+    "next_steps": [
+      {"value": {"action": "Set up a call with Dr. Brenner in the week of 14 December", "owner_name": "Jonas Weber", "owner_side": "us", "due_date": "2026-12-14"}, "confidence": 0.85, "quote": "I'll set up a call with Dr. Brenner"},
+      {"value": {"action": "Ask Dr. Brenner's assistant about his calendar and reply by email", "owner_name": "Tobias Kessler", "owner_side": "prospect", "due_date": "2026-12-02"}, "confidence": 0.9, "quote": "I'll ask his assistant today and email you."},
+      {"value": {"action": "Send Sandra the evidence checklist for physical security", "owner_name": "Lea Fischer", "owner_side": "us", "due_date": null}, "confidence": 0.9, "quote": "I'll send Sandra the evidence checklist for the physical security part"}
+    ],
+    "stage_suggestion": {
+      "value": {"stage": "demo", "rationale": "Product demo held; a call with the CFO comes next"},
+      "confidence": 0.8,
+      "quote": "she'll do most of the demo today"
+    }
+  }
+}

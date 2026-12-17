@@ -31,6 +31,7 @@ _PERMANENT = (
     anthropic.AuthenticationError,
     anthropic.PermissionDeniedError,
     anthropic.NotFoundError,
+    TypeError,  # how the SDK says that it found no API key at all
 )
 
 
@@ -76,12 +77,18 @@ class AnthropicLlmClient:
     max_input_tokens: int | None = None  # 1M-token context: our own setting is the limit
 
     def __init__(
-        self, client: anthropic.AsyncAnthropic | None = None, *, api_key: SecretStr | None = None
+        self,
+        client: anthropic.AsyncAnthropic | None = None,
+        *,
+        api_key: SecretStr | None = None,
+        max_retries: int = 3,
     ) -> None:
         # api_key=None lets the SDK resolve credentials itself (env var or `ant` profile).
         # The SDK retries 429/5xx/connection errors itself (honouring retry-after).
         self._client = client or anthropic.AsyncAnthropic(
-            api_key=api_key.get_secret_value() if api_key else None, timeout=600, max_retries=3
+            api_key=api_key.get_secret_value() if api_key else None,
+            timeout=600,
+            max_retries=max_retries,
         )
 
     def worst_case_cost_usd(self, request: LlmRequest, input_tokens: int) -> Decimal:

@@ -7,6 +7,7 @@ import httpx
 import pytest
 import respx
 
+from dealpilot.agents.claude import AnthropicLlmClient
 from dealpilot.agents.clients import build_llm_client
 from dealpilot.agents.costs import TokenUsage
 from dealpilot.agents.llm import LlmPermanentError, LlmRequest
@@ -118,8 +119,9 @@ def test_reserve_must_leave_room_for_input() -> None:
 
 def test_factory_picks_the_provider() -> None:
     assert isinstance(build_llm_client(make_settings(llm_provider="ollama")), OllamaLlmClient)
-    claude = build_llm_client(make_settings(llm_provider="anthropic"))
-    assert type(claude).__name__ == "AnthropicLlmClient"
+    claude = build_llm_client(make_settings(llm_provider="anthropic"), sdk_retries=0)
+    assert isinstance(claude, AnthropicLlmClient)
+    assert claude._client.max_retries == 0
     assert make_settings(llm_provider="ollama", ollama_model="qwen3:4b").llm_model == "qwen3:4b"
     assert make_settings(llm_provider="anthropic").llm_model == "claude-haiku-5-5"
 
