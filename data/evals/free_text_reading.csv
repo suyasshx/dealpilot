@@ -1,0 +1,191 @@
+call,field,label,answer,found
+brandt-spedition-call1,compelling event,Largest customer requires ISO 27001 before its supplier audit (audit window May 2027),Customer requires ISO 27001 certificate for next supplier audit,yes
+brandt-spedition-call1,next step,"Send proposal with two options: software only, and software plus implementation package",Send proposal with two options (software only and software with implementation package),yes
+brandt-spedition-call1,next step,"Demo with Herr Brandt, proposed Thursday 12 Nov at 10:00",Demo with managing director,yes
+brandt-spedition-call1,next step,Confirm the demo slot with Herr Brandt by email,,no
+brandt-spedition-call1,next step,Forward the customer's requirement letter,,no
+brandt-spedition-call1,pain point,"Security is undocumented: no risk register, no current asset list",no documented security controls,yes
+brandt-spedition-call1,pain point,Security rests on one person plus a helpdesk colleague,,no
+brandt-spedition-call1,pain point,Customer worth ~40% of revenue will prefer certified partners in next tender,customer is 40% of revenue,yes
+brandt-spedition-call1,pain point,Does not want a second management system next to ISO 9001,,no
+brandt-spedition-call1,objection,A software-only competitor offer at ~EUR 12k/year is cheaper than expected from us,Current offer is cheaper than ComplyCo's price,yes
+brandt-spedition-call1,objection,Katrin can give the project about one day a week,,no
+brandt-spedition-call1,objection,Little time until the end-of-April deadline,,no
+brandt-spedition-call1,metrics,The customer that asks for the certificate is about 40% of revenue,,no
+brandt-spedition-call1,decision criteria,Reuse existing ISO 9001 processes; implementation help vs. a cheaper software-only offer,cost and implementation help,partly
+brandt-spedition-call1,decision process,"Katrin prepares the recommendation, the MD signs; proposal then demo with the MD",managing director signs off,partly
+brandt-spedition-call1,identified pain,Customer-mandated ISO 27001 with undocumented security and a tight timeline,no documented security controls,partly
+brightlane-call1,compelling event,SOC 2 Type I would unblock two deals stuck in procurement,Enterprise customers require SOC 2 Type II reports,partly
+brightlane-call1,next step,Send proposal in the budget range plus two analytics-company references,Send proposal with two customer references for analytics companies,yes
+brightlane-call1,next step,"Demo for Jakub on evidence collection, Thursday 26 Nov at 10:00",Schedule demo for Jakub focused on evidence collection,yes
+brightlane-call1,next step,Send list of integrations (Azure),Send list of integrations for Azure,yes
+brightlane-call1,pain point,Lost three late-stage deals for lack of a SOC 2 report,losing deals due to inability to answer security questionnaires,yes
+brightlane-call1,pain point,Two more deals are stuck in procurement,,no
+brightlane-call1,pain point,Cannot answer security questionnaires well enough,losing deals due to inability to answer security questionnaires,yes
+brightlane-call1,objection,Team busy with a release and January conference; heavy work only from February,,no
+brightlane-call1,objection,Secura Suite's price was good,,no
+brightlane-call1,metrics,Three lost deals worth ~EUR 400k annual revenue,lost three deals in the final stage due to inability to answer security questionnaires,partly
+brightlane-call1,decision criteria,"Reporting depth, price, and Azure integrations",,no
+brightlane-call1,decision process,"Priya picks the tool, Kees signs, Jakub runs the project","Priya Rossi decides on the tool, Kees signs the contract, Jakub runs the project",yes
+brightlane-call1,identified pain,Deals lost and stuck because there is no SOC 2 report,Inability to answer security questionnaires well enough,yes
+cobalt-robotics-call1,compelling event,"US distributor contract (signing ~12 Jan 2027) requires SOC 2 Type I within six months, Type II within eighteen",Distributor contract requires SOC 2 Type I within six months and Type II within eighteen months,yes
+cobalt-robotics-call1,next step,"Demo for Daniel and Aoife: SOC 2 + ISO 27001 from one control set, consultant in the platform",Schedule demo for SOC 2 and ISO 27001,yes
+cobalt-robotics-call1,next step,Forward the demo invite to Aoife,,no
+cobalt-robotics-call1,next step,Send the SOC 2 clause from the distributor contract,Send SOC 2 clause from distributor contract,yes
+cobalt-robotics-call1,pain point,"Policies, risk assessment and vendor management barely documented",no written policies and risk assessments,yes
+cobalt-robotics-call1,pain point,Worry that a consultant-only approach leaves no lasting system,,no
+cobalt-robotics-call1,pain point,European food-manufacturer customers starting to ask for ISO 27001,,no
+cobalt-robotics-call1,decision criteria,A system the team can live with; SOC 2 and ISO 27001 from one control set,Cost-effectiveness and sustainability of compliance solution,partly
+cobalt-robotics-call1,decision process,"CTO evaluates, CEO signs over EUR 25k; demo with both",,no
+cobalt-robotics-call1,identified pain,Contractual SOC 2 requirement with little documented security,No written policies and risk assessments,partly
+fjord-energy-call2,compelling event,Grid operator's first supplier security assessment; ISO 27001-aligned ISMS required by end of 2027,grid operator requires suppliers to show ISO 27001 aligned ISMS certification by end of next year,yes
+fjord-energy-call2,next step,"Send one-page comparison vs. Meyer and Partner, three-year cost",send one-page comparison of approaches vs cost over three years,yes
+fjord-energy-call2,next step,Send remote-access controls to Mikkel,send remote access controls for wind farm control systems,yes
+fjord-energy-call2,next step,Send standard contract and DPA to Ole,send standard contract and data processing agreement,yes
+fjord-energy-call2,next step,Follow-up call after the investment committee,schedule call with investment committee after committee meeting,yes
+fjord-energy-call2,pain point,Grid-operator customer passes NIS2 supply-chain obligations down to suppliers,grid operator NIS2 obligations,yes
+fjord-energy-call2,pain point,Incumbent consultant proposed 80 consulting days and no tool,,no
+fjord-energy-call2,objection,Sandra cannot sign; fund investment committee must approve,,no
+fjord-energy-call2,objection,Committee will ask why not extend Meyer and Partner,,no
+fjord-energy-call2,metrics,Cheaper than 80 consulting days; three-year cost comparison requested,,no
+fjord-energy-call2,decision criteria,Cost vs. extending Meyer and Partner; a tool at the end; remote-access controls,cost over three years,partly
+fjord-energy-call2,decision process,Investment committee meets 9 Dec; Sandra presents a one-page comparison,investment committee approval,yes
+fjord-energy-call2,paper process,Ole (procurement) handles the contract; needs standard contract and DPA,contract and data processing agreement,yes
+fjord-energy-call2,identified pain,NIS2 supply-chain requirement from the grid-operator customer,need for ISO 27001 aligned ISMS certification,yes
+hofer-elektronik-call1,compelling event,First customer requires TISAX label by next contract renewal; nominations reportedly blocked without it,Customer requires TISAX label for next contract renewal,yes
+hofer-elektronik-call1,next step,Ask the customer's purchasing contact for the written requirement and date,Lena Jensen will ask customer for written requirement and date,yes
+hofer-elektronik-call1,next step,Send overview of TISAX + ISO 27001 for two plants: timeline and price range,ComplyCo will prepare a short overview of TISAX plus ISO 27001 requirements,yes
+hofer-elektronik-call1,next step,"Walkthrough call, ideally with Dr. Wieser, Thursday 3 Dec at 14:00",Call with Dr. Wieser in first week of December,yes
+hofer-elektronik-call1,next step,Confirm the call with Dr. Wieser,,no
+hofer-elektronik-call1,pain point,Two automotive customers demand TISAX and ISO 27001 respectively,customer requires TISAX label,yes
+hofer-elektronik-call1,pain point,Customer reportedly blocks new nominations for suppliers without the label,,no
+hofer-elektronik-call1,pain point,"Security documentation scattered across Confluence, Word and people's heads",compliance documentation scattered across systems,yes
+hofer-elektronik-call1,pain point,Plants have no time for documentation work,production priorities conflict with compliance documentation,yes
+hofer-elektronik-call1,objection,Doubt whether the customer deadline is real (past letter had no follow-up),No clear deadline for compliance,partly
+hofer-elektronik-call1,objection,Plant shift leaders cannot be taken off the line for weeks,Production priorities conflict with compliance documentation,partly
+hofer-elektronik-call1,objection,No budget planned for next year; must be requested,,no
+hofer-elektronik-call1,decision criteria,Minimal disruption to plant production staff,,no
+hofer-elektronik-call1,decision process,"Lena requests budget; CFO approves, management board above EUR 50k; overview then call with CFO","Lena Jensen will ask customer for written requirement, then request approval from CFO",partly
+hofer-elektronik-call1,identified pain,Customer-mandated TISAX/ISO 27001 with scattered documentation,Compliance documentation scattered across systems,partly
+kessler-praezision-call2,compelling event,OEM requires TISAX AL3 label before April nomination for the new platform,OEM requires TISAX label at assessment level three for new platform to be on supplier list,yes
+kessler-praezision-call2,next step,Send security pack including pen test summary,Send security pack today and propose two slots next week for assessment workflow and pricing,yes
+kessler-praezision-call2,next step,Propose two slots next week for assessment workflow and pricing,Send security pack today and propose two slots next week for assessment workflow and pricing,yes
+kessler-praezision-call2,next step,Pick one of the proposed slots,,no
+kessler-praezision-call2,next step,Check whether AuditFlow's demo covered prototype protection,,no
+kessler-praezision-call2,pain point,Not on the OEM supplier list without a TISAX AL3 label,TISAX assessment needed for supplier list,yes
+kessler-praezision-call2,pain point,Concern about putting prototype-protection evidence into a third-party tool,,no
+kessler-praezision-call2,objection,Worried about our own security holding their prototype evidence,,no
+kessler-praezision-call2,objection,"Does not want to pay for quality management they already have (ISO 9001, IATF)",,no
+kessler-praezision-call2,objection,AuditFlow also claims TISAX coverage,AuditFlow covers TISAX but missing prototype protection module,yes
+kessler-praezision-call2,decision criteria,"EU hosting, vendor's own security, prototype protection coverage, no duplication of ISO 9001/IATF",,no
+kessler-praezision-call2,decision process,Works council and IT review hosting/security; Tobias approves up to ~EUR 30k,,no
+kessler-praezision-call2,identified pain,Excluded from OEM supplier list without TISAX AL3,OEM requires TISAX label for supplier list inclusion,yes
+kessler_tisax_demo_call,compelling event,OEM requires a TISAX AL3 label with prototype protection for the new platform,TISAX assessment deadline for new platform,yes
+kessler_tisax_demo_call,next step,Set up a call with Dr. Brenner in the week of 14 December,Set up call with Dr. Brenner,yes
+kessler_tisax_demo_call,next step,Ask Dr. Brenner's assistant about his calendar and reply by email,,no
+kessler_tisax_demo_call,next step,Send Sandra the evidence checklist for physical security,Send evidence checklist for physical security,yes
+kessler_tisax_demo_call,pain point,Off the OEM's supplier list for the new platform without a TISAX AL3 label,TISAX assessment level 3 with prototype protection needed,partly
+kessler_tisax_demo_call,objection,The CFO finds the price range too high,CFO requires price to be within IT budget increase,yes
+kessler_tisax_demo_call,objection,"AuditFlow quoted about EUR 18,000 a year",,no
+kessler_tisax_demo_call,decision criteria,Price compared with AuditFlow; templates for prototype protection,Price within IT budget increase,partly
+kessler_tisax_demo_call,decision process,"A call between Lea and the CFO, then he decides",,no
+kessler_tisax_demo_call,paper process,Purchasing needs a framework contract and won't sign a click-through,Paper contracts required,yes
+kessler_tisax_demo_call,identified pain,Loses its place on the OEM's supplier list without TISAX AL3,Need for TISAX assessment with prototype protection,partly
+klinikverbund-sued-call1,compelling event,Data protection authority demands evidence of measures after a breach,Data protection authority inquiry after a data breach,yes
+klinikverbund-sued-call1,next step,"Send phased proposal, phase one under EUR 50k, with an example measures export",Provide example of measures documentation,partly
+klinikverbund-sued-call1,next step,"Walkthrough call, Tuesday 1 Dec at 15:00",Schedule call for Tuesday the first of December,yes
+klinikverbund-sued-call1,pain point,Stolen unencrypted laptop with patient data triggered a data protection authority inquiry,stolen laptop with patient data not encrypted,yes
+klinikverbund-sued-call1,pain point,GDPR documentation scattered over four hospitals,scattered GDPR documentation across four hospitals,yes
+klinikverbund-sued-call1,pain point,Consultant's ISMS offer was expensive,,no
+klinikverbund-sued-call1,objection,Platform plus implementation list price was above the planned budget,,no
+klinikverbund-sued-call1,objection,"Above EUR 50k needs the supervisory board in February, too late",,no
+klinikverbund-sued-call1,decision criteria,Answer the authority with documented measures; reuse ISO 9001 processes; format accepted by the authority,,no
+klinikverbund-sued-call1,decision process,Stay under EUR 50k for phase one so Chiara can sign without the board,internal approval by supervisory board meeting in February,partly
+klinikverbund-sued-call1,paper process,Up to EUR 50k signed by Chiara Costa; above that the supervisory board in February,,no
+klinikverbund-sued-call1,identified pain,Breach-driven regulator inquiry with a hard deadline,lack of security measures and fragmented GDPR documentation,partly
+lumenhealth-call1,compelling event,"US hospital network contract requires SOC 2 Type I to sign, targeted Q1 before their April budget year",hospital contract signing deadline,yes
+lumenhealth-call1,next step,"Technical demo on AWS, GitHub and access reviews with solutions engineer, Tuesday 24 Nov at 16:00","Technical demo on AWS, GitHub and access reviews",yes
+lumenhealth-call1,next step,Send one-pager on a Type I to Type II plan,,no
+lumenhealth-call1,next step,Send the hospital's security requirements,Send hospital's security requirements,yes
+lumenhealth-call1,pain point,First US hospital contract blocked without a SOC 2 report,,no
+lumenhealth-call1,pain point,GDPR records of processing out of date,outdated GDPR documentation,yes
+lumenhealth-call1,pain point,Access reviews take a long time,,no
+lumenhealth-call1,pain point,"Wants SOC 2 and GDPR in one place, not separate projects",lack of integrated compliance solution,yes
+lumenhealth-call1,decision criteria,"AWS and GitHub integrations, access reviews, SOC 2 + GDPR in one place",integration with existing tools,yes
+lumenhealth-call1,decision process,Mikkel and CEO decide; Lena holds a technical veto,,no
+lumenhealth-call1,identified pain,SOC 2 is a hard gate on the first US contract,,no
+marchetti-arredi-call1,compelling event,Marketplace launch requires GDPR documentation in place,Marketplace launch in March requires data processing agreements and records,yes
+marchetti-arredi-call1,next step,"Demo in Italian with Signor Marchetti, focused on marketplace DPAs, consent and complaint handling",Demo in Italian for Signor Marchetti on Dec 1 or Dec 3,yes
+marchetti-arredi-call1,next step,Send invitation and a short offer within budget,,no
+marchetti-arredi-call1,next step,Send the consultant's contact details,Send contact of consultant for the marketplace part,yes
+marchetti-arredi-call1,pain point,Customer complaint to the Garante over marketing emails sent after unsubscribe,customer unsubscribed but kept sending marketing emails,yes
+marchetti-arredi-call1,pain point,Marketplace launch means processing other sellers' customer data; needs DPAs and records before launch,,no
+marchetti-arredi-call1,pain point,Consultant-written documents are not kept up to date afterwards,,no
+marchetti-arredi-call1,pain point,Warehouse team cannot read English policies,,no
+marchetti-arredi-call1,decision criteria,Italian-language policies and training; keeps consultant's documents alive; price,"Tool that works in Italian and German, has data processing agreements for marketplace sellers",partly
+marchetti-arredi-call1,decision process,"Chiara decides budget, Markus decides tool, owner reviews before signing","Markus picks the tool, Chiara approves budget, Signor Marchetti approves platform before signing",yes
+marchetti-arredi-call1,identified pain,Regulator complaint plus marketplace launch needing GDPR compliance,,no
+nordhavn-shipping-call1,compelling event,Aarhus port authority tender submission requires ISO 27001 or a credible 12-month plan,Port authority tender for terminal logistics services requiring ISO 27001 certification,yes
+nordhavn-shipping-call1,next step,Send draft 12-month certification roadmap and a price for the bid,Send draft roadmap and price by 2026-11-13,yes
+nordhavn-shipping-call1,next step,Session with Henrik in December to review existing evidence,Short session with Henrik in December,yes
+nordhavn-shipping-call1,next step,Send the security section of the tender requirements,Jakub sends tender security requirements,yes
+nordhavn-shipping-call1,pain point,Port tender requires ISO 27001 or a credible certification plan,,no
+nordhavn-shipping-call1,pain point,"No ISMS, policies or risk assessment exist",lack of documentation for security,yes
+nordhavn-shipping-call1,pain point,No time to write the certification roadmap for the bid,,no
+nordhavn-shipping-call1,objection,Peak season; nobody available until mid-January,,no
+nordhavn-shipping-call1,objection,Henrik has about two days a week,,no
+nordhavn-shipping-call1,decision criteria,Credible 12-month certification roadmap for the bid; European/ISO focus rather than US SOC 2 templates,,no
+nordhavn-shipping-call1,decision process,"Noor and Jakub recommend, CEO signs; cost must be in tender budget before board approves the bid",Jakub and Noor recommend to CEO,yes
+nordhavn-shipping-call1,identified pain,Tender requirement with no ISMS in place,lack of documentation for security,partly
+okafor-retail-call2,compelling event,Loyalty app go-live with regulator inspections expected in H1 2027,Data Protection Commission sample inspections in the first half of next year,yes
+okafor-retail-call2,next step,Send revised proposal with full and lighter options plus two retail references,"Send revised proposal by Tuesday, December 1st",yes
+okafor-retail-call2,next step,Ask the POS vendor about an API,Check POS vendor API with Henrik,yes
+okafor-retail-call2,next step,"Decision call, Thursday 3 Dec at 10:00","Call on Thursday, December 3rd to decide",yes
+okafor-retail-call2,pain point,Regulator guidance letter on loyalty programmes with sample inspections in H1,need to comply with DPD for loyalty programs,yes
+okafor-retail-call2,pain point,"Needs DPIA, consent records and processing records before app launch",,no
+okafor-retail-call2,pain point,Consent collected at tills in 120 stores,,no
+okafor-retail-call2,objection,Certivo quoted quite a bit less,Certivo quoted less than ComplyCo,yes
+okafor-retail-call2,objection,POS vendor may not have an API for till consent records,,no
+okafor-retail-call2,decision criteria,"Price vs. Certivo, like-for-like scope incl. DPIA work, POS consent integration, retail references",cost comparison with Certivo,yes
+okafor-retail-call2,decision process,"Revised proposal, then decision call on 3 Dec; CFO decides before Christmas",internal review by CFO before Christmas,yes
+okafor-retail-call2,identified pain,Regulator scrutiny of loyalty-app profiling and consent,DPIA and consent records needed before app launch,partly
+polarpayroll-call2,compelling event,Largest customer's annual vendor audit,Audit in May,yes
+polarpayroll-call2,next step,"Send proposal for ISO 27001 + GDPR, with and without implementation support, plus AuditFlow comparison","Send proposal for ISO 27001 plus GDPR, with and without implementation support",yes
+polarpayroll-call2,next step,Set up a one-week sandbox,Set up sandbox for trial access,yes
+polarpayroll-call2,next step,Test the Personio integration,Test Personio integration,yes
+polarpayroll-call2,next step,Feedback call,Schedule feedback session,yes
+polarpayroll-call2,pain point,Largest customer's vendor audit requires ISO 27001 and GDPR proof,,no
+polarpayroll-call2,pain point,Processing activities and risks kept in two Excel files that never match,processing activities and risks don't match,yes
+polarpayroll-call2,objection,Already working with a consultant; why a tool on top,"They are already working with a consultant, so they don't need a tool",yes
+polarpayroll-call2,objection,Consultant suggested AuditFlow,,no
+polarpayroll-call2,decision criteria,"Linked GDPR records and ISO risks, Personio integration, value on top of the consultant",,no
+polarpayroll-call2,decision process,Proposal reviewed by Markus Moreau and CEO; one-week sandbox trial; feedback call,internal review with CEO before final decision,yes
+polarpayroll-call2,identified pain,Customer-mandated ISO 27001 + GDPR with disconnected spreadsheets,processing activities and risks don't match,partly
+quanta-learning-call2,compelling event,New state data protection guidance for edtech providers (German districts are the urgent part),German school districts published new guidance for edtech providers in September,yes
+quanta-learning-call2,next step,Send summary and two time options for next week to continue (SOC 2 part),Send two options for next week by tomorrow,yes
+quanta-learning-call2,pain point,Signs school districts' DPAs without really checking them,,no
+quanta-learning-call2,pain point,German state data protection office issued new edtech guidance,,no
+quanta-learning-call2,pain point,US pilot districts want a SOC 2 report before wider rollout,districts need SOC 2 for US expansion,yes
+quanta-learning-call2,objection,Doubt that the US districts' SOC 2 deadline is real,"The districts said 'before next school year', but they also said that last year, and they renewed the pilot anyway.",yes
+quanta-learning-call2,decision criteria,Parental consent and per-school DPA handling for minors' data,,no
+quanta-learning-call2,identified pain,Edtech GDPR guidance and unchecked school DPAs; SOC 2 for US expansion,districts need SOC 2 for US expansion,partly
+roth-zulieferer-call2,compelling event,OEM-booked TISAX level 2 assessment with a fixed auditor,"TISAX level two assessment due on March 9, 2027",yes
+roth-zulieferer-call2,next step,Send the order form,Send order form to Mikkel De Vries,yes
+roth-zulieferer-call2,next step,Sign the order form,,no
+roth-zulieferer-call2,next step,Kickoff with Olivier,Schedule kickoff with Olivier on December 15,yes
+roth-zulieferer-call2,pain point,Information security is one person plus a part-time apprentice,CISO sounds big but only one person does information security,yes
+roth-zulieferer-call2,pain point,No production staff available before March,,no
+roth-zulieferer-call2,objection,Only the CISO and an apprentice; no production staff before March,,no
+roth-zulieferer-call2,decision criteria,Fits a one-person security team; within EUR 15-20k; readiness review,Time to prepare for TISAX assessment,partly
+roth-zulieferer-call2,decision process,Mikkel approves within his limit; signs order form next week,,no
+roth-zulieferer-call2,paper process,Order form signed by Mikkel; signed by 11 Dec for access before Christmas,Order form signed by Mikkel De Vries,yes
+roth-zulieferer-call2,identified pain,Fixed TISAX assessment with a one-person security function,Only one person responsible for information security,yes
+vasquez-fintech-call2,compelling event,Bank partner requires a SOC 2 Type I report,bank requires SOC 2 and ISO 27001 within a year,yes
+vasquez-fintech-call2,next step,Send board-ready proposal for both frameworks plus a one-page SOC 2-only comparison to Lucas and Oskar,"send proposal for both frameworks by December 2, in a format that works for the board",yes
+vasquez-fintech-call2,pain point,Bank partner's vendor due diligence requires SOC 2 and preferably ISO 27001,bank requires SOC 2 and ISO 27001 within a year,yes
+vasquez-fintech-call2,pain point,No budget this year; new spend needs board and holding approval,,no
+vasquez-fintech-call2,objection,No budget at all yet; this year's budget is closed,,no
+vasquez-fintech-call2,objection,Needs board approval and agreement from the Madrid holding,,no
+vasquez-fintech-call2,decision criteria,"One control set for SOC 2 and ISO 27001; Okta, AWS and GitLab integrations",,no
+vasquez-fintech-call2,decision process,Lucas takes a proposal to the board meeting on 15 Dec; holding must agree,need board approval from Madrid holding company,yes
+vasquez-fintech-call2,identified pain,Bank partner due diligence requires SOC 2 by end of May,bank requires SOC 2 and ISO 27001 within a year,yes

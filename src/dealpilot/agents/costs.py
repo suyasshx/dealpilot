@@ -107,5 +107,7 @@ def cost_usd(model: str, usage: TokenUsage, *, strict: bool = True) -> Decimal:
 
 
 def worst_case_cost_usd(model: str, input_tokens: int, max_output_tokens: int) -> Decimal:
-    """Upper bound for one call, used to refuse a call that could break the budget."""
-    return cost_usd(model, TokenUsage(input_tokens=input_tokens, output_tokens=max_output_tokens))
+    """Upper bound for one call, used to refuse a call that could break the budget. The whole
+    prompt is priced as a cache write, the most expensive way to send it."""
+    usage = TokenUsage(cache_creation_input_tokens=input_tokens, output_tokens=max_output_tokens)
+    return cost_usd(model, usage)

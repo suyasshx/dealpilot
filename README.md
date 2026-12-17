@@ -18,7 +18,7 @@ The domain is a fictional vendor ("ComplyCo") that sells security-compliance sof
 | M3 | Field-level change proposals + Slack approval | ✅ done |
 | M4 | Reliable two-way HubSpot sync (outbox, retries, DLQ, conflicts) | ✅ done |
 | M5 | Follow-up email + proposal PDF (deterministic pricing) | ✅ done |
-| M6 | Evals + observability | planned |
+| M6 | Evals + observability | ✅ done |
 | M7 | API + tiny UI | planned |
 
 ## How ingestion works (M1)
@@ -101,7 +101,7 @@ budgets and storage. For Ollama, the adapter shows the model the JSON schema as 
 constraining output to it, and refuses transcripts that wouldn't fit the local context
 window. (Ollama would otherwise silently cut off the start of the prompt.) On Claude, the
 API's server-side refusal fallback is turned on where the model offers it (Opus 5.5 does,
-Haiku 5.5 doesn't). The M6 eval compares providers on the gold set. The extractor
+Haiku 5.5 doesn't). How good the answers are is measured [below](#how-good-is-it-m6). The extractor
 ([agents/extractor.py](src/dealpilot/agents/extractor.py)) never touches the database,
 which keeps it easy to unit-test and to run in evals.
 
@@ -324,6 +324,51 @@ uv run dealpilot proposal export 42d72d8e                              # the PDF
 
 ComplyCo and its prices are fictional.
 
+## How good is it? (M6)
+
+16 synthetic calls have labels: the facts a careful reader would put into the CRM. `dealpilot
+eval` asks a model about every call, keeps its raw answers, and compares them with the labels in
+code. No second model judges.
+
+| Local model (`qwen3:4b`), three rounds | |
+|---|--:|
+| Found: frameworks, budget, dates and names | 56% (50-63) |
+| The same without the quote check | 79% (78-80) |
+| Found: free text (pains, objections, next steps, MEDDPICC) | 48% (44-52) |
+| Frameworks and competitors that fill an empty CRM field unseen: different from the labels | 2 of 52 |
+| Dates that do: different from the labels | 44 of 81 |
+
+The percentages are averages, with the lowest and highest round in brackets.
+
+> **Read these numbers with care.** Claude wrote the labels, and no person has checked them yet.
+> The calls are synthetic, and real ones are probably harder. As a model for DealPilot, Claude
+> hasn't been measured yet.
+
+- **The quote check drops more true facts than wrong ones** with this model, mostly because it
+  quotes one word ("TISAX") where the prompt asks for the sentence.
+- **Dates from this model need a person.** It gets years wrong or misses the soonest step, with the
+  same confidence as when it's right. So with a local model, set `AUTO_APPLY_ENABLED=false`.
+
+All numbers: [data/evals/README.md](data/evals/README.md). The rules behind them, and what
+follows: [ADR-010](docs/DECISIONS.md).
+
+```bash
+uv run dealpilot eval run ollama         # 2 hours per round; run it again to continue
+uv run dealpilot eval run anthropic      # about 5 cents per round, stops at --max-usd
+uv run dealpilot eval report --save      # score the saved answers again, without a model
+uv run dealpilot eval explain roth-zulieferer-call2   # every fact: found, missed, dropped
+uv run python scripts/gold.py review     # check the labels yourself, call by call
+```
+
+**Is everything all right?** One command answers that from the database: dead or stuck work,
+conflicts, what the model costs and how long it takes, how many facts the quote check dropped,
+and how often people rejected a proposal. It exits with 1 if something is dead or stuck, so a
+scheduled task can raise the alarm ([ADR-011](docs/DECISIONS.md), [runbook](docs/RUNBOOK.md)).
+
+```bash
+uv run dealpilot status
+```
+
 ## Synthetic data
 
 ```bash
@@ -391,12 +436,15 @@ src/dealpilot/
   slack/      review messages and interactions
   outbox/     relay: ordered claims, retry rules, delivery loop, operator queries
   hubspot/    CRM client, field mapping, delivery, webhook signatures, inbound events
+  evals/      ask a model about the labelled calls, score its answers, the results table
+  ops/        the numbers behind `dealpilot status`
   api/        app factory, health
-  cli/        `dealpilot` CLI (simulators, review, email, proposal, outbox, hubspot)
+  cli/        `dealpilot` CLI (simulators, review, email, proposal, outbox, hubspot, eval, status)
 hubspot/      HubSpot app config (uploaded with `hs project upload`)
 slack/        Slack app manifest
 migrations/   Alembic (0001: full schema + append-only triggers; 0002: reviews; 0003: relay;
               0004: documents)
 tests/        unit/ (no DB), integration/ (real Postgres)
-data/synthetic/  fictional fixtures
+data/synthetic/  fictional fixtures and the labels (gold/)
+data/evals/   every model answer, and the results table made from them
 ```

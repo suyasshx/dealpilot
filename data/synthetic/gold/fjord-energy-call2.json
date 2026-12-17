@@ -23,7 +23,6 @@
     },
     "stakeholders": [
       {"value": {"name": "Sandra Kessler", "title": null, "side": "prospect", "role": "champion"}, "confidence": 0.8, "quote": "That's the argument I'll make to the fund."},
-      {"value": {"name": "Fund investment committee", "title": null, "side": "prospect", "role": "economic_buyer"}, "confidence": 0.85, "quote": "Anything that's a new multi-year contract goes to their investment committee."},
       {"value": {"name": "Ole", "title": "Procurement", "side": "prospect", "role": "influencer"}, "confidence": 0.75, "quote": "Ole will handle the contract later."},
       {"value": {"name": "Mikkel Lindgren", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.7, "quote": "My only question is the OT side."},
       {"value": {"name": "Chiara Jensen", "title": null, "side": "prospect", "role": "evaluator"}, "confidence": 0.55, "quote": "The gap analysis was good."}

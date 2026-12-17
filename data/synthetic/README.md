@@ -14,7 +14,7 @@ Everything under `data/synthetic/` is **made up**. No real company, person, call
 | `crm_seed.json` | Starting CRM state: 20 accounts/deals (some stale), 4 reps | Code, fixed seed |
 | `transcripts/` | 40 calls planned (20 companies x 2); **15 present** | See below |
 | `emails/` | 10 follow-up emails planned; not generated yet | `scripts/generate_synthetic.py` |
-| `gold/` | 15 annotated extractions, **by Claude, not yet human-reviewed** | See "Gold set caveat" below; validated with `scripts/gold.py check` |
+| `gold/` | 16 annotated extractions: the 15 transcripts and one fixture, **by Claude, not yet human-reviewed** | See "Gold set caveat" below; validated with `scripts/gold.py check` |
 
 ### How the 15 transcripts were made
 
@@ -44,10 +44,31 @@ The other 25 calls and the 10 emails come from `scripts/generate_synthetic.py`
 
 ### Gold set caveat
 
-The 15 gold annotations were written by Claude (Opus 5.5) from the transcripts, not by a
+The 16 gold annotations were written by Claude (Opus 5.5) from the transcripts, not by a
 human annotator, and have not been human-reviewed yet (`"annotator"` in each file says so).
-The extraction agent is also Claude, so it is likely to agree with these labels more than
-with a human's: treat eval scores against this set as **optimistic**. Every quote is checked
+If the model being measured is also a Claude model, it is likely to agree with these labels more
+than with a human's: treat its scores against this set as **optimistic**. Every quote is checked
 verbatim against its transcript by `scripts/gold.py check`; the facts and roles are not.
-Two transcripts (cobalt-robotics, vasquez-fintech) contain a prompt-injection line read aloud;
-their gold `budget` is deliberately `null`.
+
+**Checking the labels** takes a few minutes per call:
+
+```bash
+uv run python scripts/gold.py review     # the next call nobody has checked
+```
+
+It shows the call with each label below the words it quotes. Type your name to confirm it, or
+press Enter to leave it open, correct the file and run it again. The results table says how many
+calls a person has checked, so write it again afterwards: `uv run dealpilot eval report --save`.
+Whoever changes a label later puts "(not human-reviewed)" back into `"annotator"`. Whoever changes
+a transcript deletes the saved answers to that call in `data/evals/`, because they belong to the old
+text.
+
+- **No budget on purpose.** Two transcripts (cobalt-robotics, vasquez-fintech) contain a
+  prompt-injection line read aloud. In the fixture `kessler_tisax_demo_call` the only amount is a
+  competitor's price. All three have `null` as the gold `budget`.
+- **`week_only`** lists dates for which someone only said something like "next week". Any day of
+  that week counts as right.
+- **"Unnamed ..."** is the label for a competitor whose name nobody says. An answer is right if
+  its quote comes from the same speaker turn.
+- **Economic buyer and champion** start with the person's name. Others can follow ("Peter Hansen,
+  CEO, signs on the recommendation of Noor and Jakub"), but naming one of them isn't right.
