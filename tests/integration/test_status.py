@@ -67,8 +67,9 @@ async def test_one_call_shows_up_as_cost_dropped_facts_and_decisions(
     assert status.decisions["economic_buyer"] == {"approve": 1}
     assert status.decisions["frameworks"] == {"unasked": 1}
     assert status.decisions["compelling_event"] == {"pending": 1}
-    assert status.proposals.open == 2  # the compelling event and its date
-    assert status.outbox.open == 5  # four changes filled unasked, and the approved buyer
+    assert status.decisions["next_step_date"] == {"pending": 1}
+    assert status.proposals.open == 3  # the compelling event, its date and the next step's
+    assert status.outbox.open == 4  # three changes filled unasked, and the approved buyer
     assert alarms(status) == []
 
 
@@ -102,7 +103,7 @@ async def test_stuck_and_dead_work_raises_an_alarm(
             .where(Job.status == "dead")
             .values(finished_at=func.now() - timedelta(days=30))
         )
-        # The first of a deal's four changes is dead, so the other three have to wait: two of
+        # The first of a deal's three changes is dead, so the other two have to wait: one of
         # them for an hour by now, the last one is new. Another deal's change has no such excuse.
         first, *_, last = await s.scalars(select(OutboxEvent.seq).order_by(OutboxEvent.seq))
         s.add(
@@ -125,11 +126,11 @@ async def test_stuck_and_dead_work_raises_an_alarm(
     ]
     assert status.jobs_in_trouble[0].error == "RetryLater: 401"
     assert status.jobs_in_trouble[0].age >= timedelta(hours=1)
-    assert (status.dead_events, status.held_back) == (1, 3)
-    assert (status.outbox.open, status.outbox.stuck) == (4, 1)
+    assert (status.dead_events, status.held_back) == (1, 2)
+    assert (status.outbox.open, status.outbox.stuck) == (3, 1)
     assert [a.split(":")[0] for a in alarms(status)] == [
         "1 dead job(s), see below",
         "1 job(s) open for more than 15 minutes",
-        "1 change(s) for HubSpot are dead and hold back 3 more",
+        "1 change(s) for HubSpot are dead and hold back 2 more",
         "1 change(s) for HubSpot open for more than 15 minutes",
     ]

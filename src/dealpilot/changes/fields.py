@@ -25,7 +25,8 @@ class FieldSpec:
     label: str
     kind: Kind
     # Always needs a human, whatever the confidence: the fields a forecast or a
-    # relationship depends on.
+    # relationship depends on, and dates, which a model gets wrong as confidently as
+    # right (ADR-010).
     always_review: bool = False
     allowed: tuple[str, ...] = ()  # for sets of fixed values (frameworks)
 
@@ -96,11 +97,11 @@ FIELDS: dict[str, FieldSpec] = {
         FieldSpec("stage", "Stage", "stage", always_review=True),
         FieldSpec("frameworks", "Frameworks", "set", allowed=FRAMEWORKS),
         FieldSpec("compelling_event", "Compelling event", "text"),
-        FieldSpec("compelling_event_date", "Deadline", "date"),
+        FieldSpec("compelling_event_date", "Deadline", "date", always_review=True),
         FieldSpec("budget_min_eur", "Budget (min)", "int", always_review=True),
         FieldSpec("budget_max_eur", "Budget (max)", "int", always_review=True),
         FieldSpec("next_step", "Next step", "text"),
-        FieldSpec("next_step_date", "Next step date", "date"),
+        FieldSpec("next_step_date", "Next step date", "date", always_review=True),
         FieldSpec("competitors", "Competitors", "set"),
         FieldSpec("metrics", "Metrics", "text"),
         FieldSpec("economic_buyer", "Economic buyer", "text", always_review=True),

@@ -120,6 +120,9 @@ def change(field: str, old: Any, new: Any, confidence: float = 0.95) -> FieldCha
         (change("stage", "discovery", "demo"), "high", False),  # always reviewed
         (change("budget_max_eur", None, 30000), "high", False),  # always reviewed
         (change("economic_buyer", None, "Markus"), "high", False),  # always reviewed
+        # Dates too: a model gets them wrong as confidently as right (ADR-010).
+        (change("compelling_event_date", None, "2027-03-31"), "high", False),
+        (change("next_step_date", None, "2026-12-04"), "high", False),
     ],
 )
 def test_policy(ch: FieldChange, risk: str, auto: bool) -> None:

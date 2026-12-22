@@ -50,7 +50,7 @@ async def test_approved_changes_reach_hubspot(
     async with sessionmaker() as s, s.begin():
         s.add(User(name="Jonas Weber", email="jonas.weber@complyco.example", slack_user_id=OWNER))
     await post_payload(client, fixture_payload("brandt_discovery_call"), key="k1")
-    while await worker.run_once():  # ingest -> extract -> propose (4 auto-applied) -> notify
+    while await worker.run_once():  # ingest -> extract -> propose (3 auto-applied) -> notify
         pass
     await drain_relay(relay)
 
@@ -66,7 +66,7 @@ async def test_approved_changes_reach_hubspot(
     assert props["dealpilot_frameworks"] == "iso27001"
     assert props["dealpilot_competitors"] == "Certivo"
     assert props["hs_next_step"] == "Send ISO 27001 proposal"
-    assert props["dealpilot_next_step_date"] == "2026-12-04"
+    assert "dealpilot_next_step_date" not in props  # a date waits for the rep
 
     events = await outbox_events(sessionmaker)
     assert {e.status for e in events} == {"delivered"}
