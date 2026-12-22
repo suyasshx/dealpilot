@@ -51,12 +51,8 @@ An empty CRM field fills itself if the model's confidence is at least 0.85 (`AUT
 | --- | --: |
 | Frameworks and competitors | 17.3 (15-21) |
 | - different from the labels | 0.7 (0-1) |
-| Deadlines | 13.7 (13-15) |
-| - different from the labels | 8.3 (7-10) |
-| Dates of the next step | 13.3 (13-14) |
-| - different from the labels | 6.3 (5-7) |
 
-Each value is compared with the one that the labels would put into the same field. The CRM has room for one next step, the soonest. So if a model misses that one, the date of a later step counts as different, although it is a real date from the call.
+Each value is compared with the one that the labels would put into the same field. Dates are not here: a deadline or a next step date always waits for a person, because a model gets them wrong as confidently as right ones (ADR-010).
 
 ## Failures, time and cost
 

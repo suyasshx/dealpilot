@@ -99,7 +99,7 @@ async def count(sessions: Sessions, model: Any, *where: Any) -> int:
 async def synced(
     client: AsyncClient, worker: Worker, relay: OutboxRelay, sessionmaker: Sessions
 ) -> str:
-    """The Brandt call processed (4 changes auto-applied, 6 pending review) and the deal in
+    """The Brandt call processed (3 changes auto-applied, 7 pending review) and the deal in
     (fake) HubSpot. Returns the deal's HubSpot id."""
     async with sessionmaker() as s, s.begin():
         s.add(User(name="Jonas Weber", email="jonas.weber@complyco.example", slack_user_id=OWNER))
