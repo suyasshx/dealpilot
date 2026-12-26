@@ -291,14 +291,15 @@ def test_the_labels_score_100_percent_against_themselves_and_an_empty_answer_0()
 
 def test_a_date_counts_only_if_it_is_the_right_one() -> None:
     # Seen from the local model: "by the end of March", in a call from November, as a date that
-    # was already over. Nobody would have been asked about it.
+    # was already over. A person sees it before it reaches the CRM: dates always wait.
     s = compare(
         insights(compelling_event=event("2027-03-31")),
         insights(compelling_event=event("2026-03-31")),
     )
     assert values(s.found) == ["OEM asks"]  # the event itself is right
     assert values(s.missed) == ["2027-03-31"]
-    assert values(s.extra) == values(s.unasked_extra) == ["2026-03-31"]
+    assert values(s.extra) == ["2026-03-31"]
+    assert s.unasked == []
 
 
 @pytest.mark.parametrize(
@@ -312,22 +313,18 @@ def test_any_day_of_the_week_is_right_if_only_the_week_was_said(due: str, found:
         week_only=("2026-11-27",),
     )
     assert ("2026-W48" in values(s.found)) is found
-    assert (s.unasked_extra == []) is found
 
 
-def test_the_date_of_a_later_step_is_wrong_in_the_crm() -> None:
-    # The CRM has room for one next step, the soonest. If the model misses that one, the date of
-    # a later step fills the field: a real date from the call, but not the right one there.
-    soon = step("2026-11-20", "And a small firm from Bologna helps us")
-    later = step("2026-11-27", "I'll send you the security pack next week")
-    labels = insights(next_steps=[soon, later])
-
-    s = compare(labels, insights(next_steps=[later]))
-    assert "2026-11-27" in values(s.found)
-    assert values(s.unasked) == values(s.unasked_extra) == ["2026-11-27"]
-
-    s = compare(labels, insights(next_steps=[later, soon]))
-    assert (values(s.unasked), s.unasked_extra) == (["2026-11-20"], [])
+def test_a_date_never_fills_the_crm_unseen() -> None:
+    # A deadline and the date of a next step, both said with confidence 0.9: they wait for a
+    # person, whatever the threshold. A framework from the same answer doesn't.
+    answer = insights(
+        frameworks=[cited("tisax", OEM)],
+        compelling_event=event("2027-03-31"),
+        next_steps=[step("2026-11-27", "I'll send you the security pack next week")],
+    )
+    s = compare(answer, answer)
+    assert values(s.unasked) == ["tisax"]
 
 
 def test_a_budget_is_the_same_amounts_and_not_a_competitors_price() -> None:

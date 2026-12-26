@@ -144,8 +144,9 @@ rep to approve every trivial fact means they stop reading and click "approve all
   writes a deal field, and only for an approved change. It writes the approval, the field,
   the audit entry and the outbox event (for HubSpot, M4) in one transaction.
 - **Risk decides who approves.**
-  - *High risk, always a person:* overwriting an existing value, and the fields a forecast
-    or relationship depends on (stage, budget, economic buyer, champion).
+  - *High risk, always a person:* overwriting an existing value, the fields a forecast or
+    relationship depends on (stage, budget, economic buyer, champion), and dates (deadline,
+    next step date), which a model gets wrong as confidently as right (ADR-010).
   - *Low risk:* filling an empty field, or adding to a set (a new framework or competitor).
   - *Auto-apply:* low risk with confidence ≥ 0.85, recorded as approved by
     `policy:auto_apply_v1`, so the audit trail looks the same as a human approval.
@@ -167,9 +168,11 @@ rep to approve every trivial fact means they stop reading and click "approve all
     append-only and a stored credential could never be deleted.
 
 **Trade-offs.** Auto-apply is a policy choice. The threshold is a setting, and auto-apply can
-be switched off entirely, which a local model needs: of the dates it would have filled in
-unseen, more than half don't match the labels (ADR-010). The per-field risk list is in code
-(`changes/fields.py`), so changing it is a code review, which is the point.
+be switched off entirely. Dates counted as low risk until ADR-010 measured them: more than half
+of the dates a local model would have filled in unseen didn't match the labels, and the
+threshold stopped almost none of them. Since 23 December 2026 a person confirms them in the
+same Slack message as the rest. The per-field risk list is in code (`changes/fields.py`), so
+changing it is a code review, which is the point.
 
 ---
 
@@ -476,8 +479,9 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
   - *Date of the next step:* 19 of 40. The CRM has room for one step, the soonest. Ten times the
     model missed that one, so the date of a later step would have filled the field.
 - **The confidence threshold doesn't stop wrong dates.** The model says 0.9 almost every time. So
-  the threshold in ADR-006 stopped 7 of the 44 right dates, but only 5 of the 49 wrong ones. (Run
-  the report with `AUTO_APPLY_MIN_CONFIDENCE=0` to compare.)
+  the threshold in ADR-006 stopped 7 of the 44 right dates, but only 5 of the 49 wrong ones. (With
+  the code of that day, commit 1483e1b, run the report with `AUTO_APPLY_MIN_CONFIDENCE=0` to
+  compare.)
 - **A real quote can still prove nothing.** The evidence for one champion was "Markus, the truck
   from Brianza is here". The check only shows that somebody said it.
 - **The mistake from the M4 demo came back in every round.** The model takes a competitor's price
@@ -490,7 +494,11 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
 - **The quote check stays strict.** With short quotes allowed, the model would find 77%, but 122
   facts instead of 79 would be in no label. A middle way would be to accept them and always ask
   a person.
-- **With a local model, set `AUTO_APPLY_ENABLED=false`,** so that a person sees every value.
+- **Dates always wait for a person** (23 December 2026, ADR-006). A deadline or a next step date
+  is proposed in Slack like a budget, so the results table has no rows for dates any more. The
+  date numbers above come from the code of 17 December (commit 1483e1b).
+- **With a local model, set `AUTO_APPLY_ENABLED=false`,** so that a person sees every value. Free
+  text can still fill an empty field, and the eval can't tell whether it is right.
 - **Claude is not measured yet,** so choosing Haiku (ADR-004) still rests on its price alone.
   `dealpilot eval run anthropic` adds its column, for about 10 to 20 cents.
 

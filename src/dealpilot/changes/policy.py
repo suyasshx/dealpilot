@@ -1,7 +1,8 @@
 """Risk and auto-apply policy for a proposed change.
 
 high risk (always a human):
-  - fields marked always_review (stage, budget, economic buyer, champion), or
+  - fields marked always_review (stage, budget, deadline, next step date, economic buyer,
+    champion), or
   - replacing a value that is already there.
 low risk:
   - filling an empty field, or adding items to a set.

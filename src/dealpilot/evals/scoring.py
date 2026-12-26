@@ -38,13 +38,8 @@ FREE_TEXT = ("pain point", "objection", "next step", "compelling event", "MEDDPI
 STAGE = "stage"
 
 # The CRM fields that can fill themselves (changes/policy.py) and have one right answer, with
-# the kind of fact each one comes from.
-FILLS_ITSELF = {
-    "frameworks": "framework",
-    "competitors": "competitor",
-    "compelling_event_date": "deadline",
-    "next_step_date": "next step date",
-}
+# the kind of fact each one comes from. Dates can't: they always wait for a person (ADR-006).
+FILLS_ITSELF = {"frameworks": "framework", "competitors": "competitor"}
 
 NEARLY_ALL = 0.75  # this share of a quote's words in one turn: a tidied-up quote, not invented
 _NOT_A_NAME = {"mr", "mrs", "ms", "dr", "herr", "frau", "signor", "signora", "and"}
@@ -145,7 +140,7 @@ def score(call: LabelledCall, answer: DealInsights | None, *, min_confidence: fl
     found, not_found, extra = _match(labels, kept, said)
     lost, missed, stopped = _match(not_found, gone, said)
     unasked = _fills_itself(checked, min_confidence)
-    expected = _weeks(call, _fills_itself(call.labels, 0))  # what the labels would put there
+    expected = _fills_itself(call.labels, 0)  # what the labels would put there
     return Score(
         found=found,
         lost=lost,
@@ -269,8 +264,7 @@ def _unique(items: Iterable[Fact]) -> list[Fact]:
 
 
 def _fills_itself(insights: DealInsights, min_confidence: float) -> list[Fact]:
-    """What an empty deal would get from these insights without a person seeing it first. Of all
-    next steps, that is only the soonest."""
+    """What an empty deal would get from these insights without a person seeing it first."""
     unseen: set[tuple[str, str]] = set()
     for change in diff({}, insights):
         kind = FILLS_ITSELF.get(change.field)

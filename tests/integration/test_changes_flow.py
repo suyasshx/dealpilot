@@ -36,7 +36,7 @@ from tests.integration.helpers import (
 
 Sessions = async_sessionmaker[AsyncSession]
 OWNER = "UJONAS"
-AUTO = {"frameworks", "competitors", "next_step", "next_step_date"}
+AUTO = {"frameworks", "competitors", "next_step"}
 PENDING = {
     "stage",
     "budget_min_eur",
@@ -44,6 +44,7 @@ PENDING = {
     "economic_buyer",
     "compelling_event",
     "compelling_event_date",
+    "next_step_date",
 }
 
 
@@ -101,7 +102,7 @@ async def test_low_risk_changes_apply_and_the_rest_go_to_slack(
     assert deal.frameworks == ["iso27001"]
     assert deal.competitors == ["Certivo"]
     assert deal.next_step == "Send ISO 27001 proposal"
-    assert deal.next_step_date == date(2026, 12, 4)
+    assert deal.next_step_date is None  # a date always waits for a human
     assert deal.stage == "discovery"  # stage always waits for a human
     assert deal.budget_max_eur is None
 

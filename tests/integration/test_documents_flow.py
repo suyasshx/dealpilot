@@ -129,7 +129,7 @@ async def test_the_follow_up_is_drafted_once_every_change_is_decided(
     fake_llm: FakeLlm,
     fake_slack: FakeSlack,
 ) -> None:
-    assert await documents(sessionmaker) == []  # six changes are still open
+    assert await documents(sessionmaker) == []  # seven changes are still open
     fake_llm.script(GOOD.model_dump_json())
     await settle(client, sessionmaker, worker)
 
@@ -293,7 +293,7 @@ async def test_extracting_a_call_again_does_not_skip_its_open_changes(
             max_attempts=settings.job_max_attempts,
         )
     await drain(worker)
-    assert await documents(sessionmaker) == []  # six changes from the first look are undecided
+    assert await documents(sessionmaker) == []  # seven changes from the first look are undecided
 
 
 @pytest.mark.usefixtures("called")

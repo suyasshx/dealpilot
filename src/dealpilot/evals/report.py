@@ -110,8 +110,8 @@ def render(calls: Sequence[LabelledCall], runs: Sequence[Run]) -> str:
             *_table(["Per round", *(r.name for r in runs)], _unasked(runs)),
             "",
             "Each value is compared with the one that the labels would put into the same field. "
-            "The CRM has room for one next step, the soonest. So if a model misses that one, the "
-            "date of a later step counts as different, although it is a real date from the call.",
+            "Dates are not here: a deadline or a next step date always waits for a person, "
+            "because a model gets them wrong as confidently as right ones (ADR-010).",
             "",
             "## Failures, time and cost",
             "",
@@ -177,17 +177,14 @@ def _quote_check(runs: Sequence[Run]) -> list[list[str]]:
 
 
 def _unasked(runs: Sequence[Run]) -> list[list[str]]:
-    counts = []
-    for title, kinds in [
-        ("Frameworks and competitors", ("framework", "competitor")),
-        ("Deadlines", ("deadline",)),
-        ("Dates of the next step", ("next step date",)),
-    ]:
-        counts += [
-            (title, _count("unasked", kinds)),
+    kinds = ("framework", "competitor")
+    return _averages(
+        runs,
+        [
+            ("Frameworks and competitors", _count("unasked", kinds)),
             ("- different from the labels", _count("unasked_extra", kinds)),
-        ]
-    return _averages(runs, counts)
+        ],
+    )
 
 
 def _effort(runs: Sequence[Run]) -> list[list[str]]:
