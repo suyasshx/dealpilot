@@ -129,7 +129,8 @@ flowchart LR
 - **Who approves.**
   - Filling an empty field or adding a framework or competitor is low risk, and is
     auto-applied when confident (≥ 0.85).
-  - Overwriting a value, stage, budget, economic buyer and champion always need the rep.
+  - Overwriting a value, stage, budget, dates, economic buyer and champion always need the
+    rep.
 - **The rep gets one Slack message per conversation.** Clicks are signature-verified, only
   the deal owner (or an admin) can decide, and double-clicks count once. Edits are
   validated per field type ("about thirty k" is refused, "30,000" works).
@@ -336,7 +337,6 @@ code. No second model judges.
 | The same without the quote check | 79% (78-80) |
 | Found: free text (pains, objections, next steps, MEDDPICC) | 48% (44-52) |
 | Frameworks and competitors that fill an empty CRM field unseen: different from the labels | 2 of 52 |
-| Dates that do: different from the labels | 44 of 81 |
 
 The percentages are averages, with the lowest and highest round in brackets.
 
@@ -346,8 +346,11 @@ The percentages are averages, with the lowest and highest round in brackets.
 
 - **The quote check drops more true facts than wrong ones** with this model, mostly because it
   quotes one word ("TISAX") where the prompt asks for the sentence.
-- **Dates from this model need a person.** It gets years wrong or misses the soonest step, with the
-  same confidence as when it's right. So with a local model, set `AUTO_APPLY_ENABLED=false`.
+- **Dates always wait for a person now.** Of the 81 dates this model would have written into an
+  empty CRM field unseen, 44 differed from the labels: a wrong year, or the date of a later step.
+  It was as sure of them as of the right ones, so no threshold could stop them.
+- **Free text can still fill an empty field** when the model is confident, and the eval can't tell
+  whether it's right. So with a local model, set `AUTO_APPLY_ENABLED=false`.
 
 All numbers: [data/evals/README.md](data/evals/README.md). The rules behind them, and what
 follows: [ADR-010](docs/DECISIONS.md).
