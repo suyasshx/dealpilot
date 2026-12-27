@@ -17,6 +17,7 @@ Kind = Literal["text", "date", "int", "money", "set", "stage"]
 Json = Any  # a JSON-serializable value: str, int, list[str] or None
 
 FRAMEWORK_LABELS = {"iso27001": "ISO 27001", "soc2": "SOC 2", "tisax": "TISAX", "gdpr": "GDPR"}
+MAX_TYPED = 3_000  # characters: what an input in Slack can hold, so it is the same everywhere
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,8 @@ class FieldSpec:
         text = text.strip()
         if not text:
             return [] if self.kind == "set" else None
+        if len(text) > MAX_TYPED:
+            raise ValueError(f"Use at most {MAX_TYPED:,} characters.")
         if self.kind == "date":
             try:
                 return date.fromisoformat(text).isoformat()

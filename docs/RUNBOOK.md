@@ -1,7 +1,7 @@
 # Runbook
 
 Is everything running, and what to do if not. Most of it is about the sync with HubSpot;
-design background: ADR-007 and ADR-011 in [DECISIONS.md](DECISIONS.md).
+design background: ADR-007, ADR-011 and ADR-012 in [DECISIONS.md](DECISIONS.md).
 
 ## Is everything all right?
 
@@ -9,6 +9,8 @@ design background: ADR-007 and ADR-011 in [DECISIONS.md](DECISIONS.md).
 uv run dealpilot status              # the last 7 days
 uv run dealpilot status --days 1
 ```
+
+The status page of the web app shows the same numbers, behind the login.
 
 It starts with what needs a person, or with "Nothing is stuck." The exit code is 0 if all is
 well, 1 if something needs a person, and 2 if the database can't be reached. So a scheduled
@@ -65,6 +67,32 @@ The rest of the screen is for a regular look:
 The worker logs `outbox event dead` (error level) for every dead event, `HubSpot rate
 limit` for every 429, and `outbox relay off` at startup when `HUBSPOT_ACCESS_TOKEN` is
 missing.
+
+## Who gets in, and what they may do
+
+```bash
+uv run dealpilot token create jonas.weber@complyco.example --days 90   # shown once
+uv run dealpilot token revoke jonas.weber@complyco.example             # ends everything, at once
+```
+
+The person must be a user already (`uv run dealpilot crm seed`). The token opens the login page and
+the API. **Somebody leaves, or a token was seen by others:** revoke, and make a new one if needed.
+Who logged in, and who made or revoked a token, is in the audit log:
+
+```sql
+select occurred_at, action, actor_type, actor_id from audit_log
+where action in ('web.login', 'token.created', 'token.revoked') order by id desc limit 20;
+```
+
+- **"This token doesn't work":** it is mistyped, expired, or revoked. We can't look it up, only its
+  hash is stored: make a new one.
+- **The login page comes back after logging in:** the site is opened over plain http, and outside
+  localhost the cookie is only sent over https. Use https, or a tunnel.
+- **"This form didn't come from DealPilot":** a proxy changes the `Host` header. It has to pass on
+  the one the browser sent.
+- **Somebody can read but not decide:** only the deal's owner (`deals.owner_id`) and admins may.
+  Admins are the users whose Slack id is in `SLACK_ADMIN_USER_IDS`, on the web as well as in Slack.
+  Link the id with `uv run dealpilot crm link-slack EMAIL SLACK_ID`.
 
 ## HubSpot is down (5xx, timeouts)
 

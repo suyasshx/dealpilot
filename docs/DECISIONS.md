@@ -158,7 +158,8 @@ rep to approve every trivial fact means they stop reading and click "approve all
   If someone changed it in between, the change becomes `conflict`, not an overwrite. A
   human CRM edit made after the conversation (from the audit log, fed by HubSpot webhooks
   in M4) marks the proposal `conflict` up front.
-- **Slack is just a client of `decide()`.**
+- **Slack is just a client of `decide()`.** So are the web pages and the API since M7. All of them
+  go through `review/service.py`: check the person, decide, queue what follows (ADR-012).
   - Every request's signature is verified; only the deal owner or a configured admin can
     decide.
   - Decisions run inline, because Slack wants an answer within 3 s and they're pure
@@ -533,9 +534,10 @@ Prometheus, Grafana and tracing: three more things to run, to secure and to keep
 - **Few alarms.** Only dead or stuck work sets the exit code to 1, for a scheduled task to pick
   up, and it does so until somebody has dealt with it. Cost, conflicts, dropped facts and
   rejections are shown, but they don't raise an alarm.
-- **No web endpoint.** The API can be reached from outside, for the webhooks, and it has no
-  login. Costs and what people decided don't belong there. Once there is a login, a page can
-  show the same numbers from the same function.
+- **Nothing without a login.** The API can be reached from outside, for the webhooks. Costs and
+  what people decided don't belong there unprotected, so until M7 there was only the command. Now
+  the status page and `GET /api/status` show the same numbers from the same function, behind the
+  login (ADR-012).
 
 **Trade-offs.**
 - It only looks when someone, or a scheduled task, runs it. There are no graphs.
@@ -546,3 +548,47 @@ Prometheus, Grafana and tracing: three more things to run, to secure and to keep
   chain yet.
 - The queries read all rows of the last days. That is fine for thousands. At 10x, the same
   queries can fill a summary table or feed a metrics exporter.
+
+---
+
+## ADR-012: Pages from the server without JavaScript, and tokens instead of passwords
+
+**Context.** In Slack a rep sees one short quote per change. To judge it, they need the words
+around it, and there was no place to see all deals. Other programs couldn't ask at all: the API
+only received webhooks. It can be reached from the internet, so anything it shows needs a login.
+
+**Decision.**
+- **The server renders the pages, without any JavaScript.** Three pages of links and forms don't
+  need a second language, a build step and an endpoint for every detail. CI tests each page and
+  each form with a plain HTTP client. And the content security policy can forbid scripts
+  altogether. That matters here: the pages show what customers said and what a model wrote.
+- **A change stands next to the words it comes from.** The quote is looked up in the transcript
+  with the same rules as the evidence check (ADR-004), and marked there.
+- **One path for every person's decision.** Slack, the terminal, the pages and the API call
+  `review/service.py`. It checks the person, calls `decide()` or `decide_document()`, and queues
+  the refresh of the Slack message and the follow-up email. A decision on the web is recorded as
+  `human_web`, with the person's email address.
+- **Personal tokens instead of passwords.** An operator makes one (`dealpilot token create`). It
+  is 256 random bits, so nobody can guess it: no slow hash, no limit on login attempts, no reset
+  emails. The login page swaps it for a session of 12 hours. So the browser never keeps the token
+  that works for months, and logging out ends the session at once.
+- **Two doors that don't share a key.** The API takes only personal tokens, in a header. The pages
+  take only the session, in a cookie that scripts can't read. So a foreign page can't call the API
+  with a visitor's cookie, and a form is only taken if the browser says that one of our own pages
+  sent it.
+- **The same rights as in Slack.** Everybody who is logged in may read. The deal's owner or an
+  admin decides. A refused attempt goes into the audit log.
+- **"Approve all" names what was on the page.** A change that came in after the page was loaded
+  stays open, because nobody has seen it.
+
+**Trade-offs.**
+- **Nothing updates by itself.** Somebody else's decision shows up when the page is loaded again.
+  Deciding twice is safe: the second one gets a message, and nothing changes.
+- **Everybody sees every deal, and the costs.** Fine for one sales team. Several teams or
+  customers would need rules for reading, too.
+- **Handing out tokens is manual work.** For more than a small team, "Sign in with Slack" would
+  replace that one step. Sessions, rights and pages would stay as they are.
+- **Admins are named by their Slack id**, on the web as well. That is one list instead of two, but
+  an admin without Slack needs a made-up id.
+- **https is the job of the proxy in front.** Outside localhost the cookie is only sent over https,
+  so a login over plain http doesn't last.

@@ -92,7 +92,7 @@ class Settings(BaseSettings):
     slack_api_base_url: str = "https://slack.com/api"
     # Where reviews go when the deal owner has no linked Slack user.
     slack_default_channel: str | None = None
-    # May decide any deal's changes (besides the deal owner).
+    # May decide any deal's changes (besides the deal owner), in Slack and on the web.
     slack_admin_user_ids: Annotated[list[str], NoDecode] = Field(default_factory=list)
     slack_timestamp_tolerance_seconds: int = 300
 

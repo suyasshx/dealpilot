@@ -167,6 +167,7 @@ def test_edit_input_is_parsed(field: str, typed: str, parsed: Any) -> None:
         ("next_step_date", "next friday", "date like"),
         ("frameworks", "iso27001, pci", "Unknown: pci"),
         ("stage", "won", "one of"),
+        ("next_step", "x" * 3_001, "at most 3,000 characters"),
     ],
 )
 def test_bad_edit_input_explains_itself(field: str, typed: str, message: str) -> None:
