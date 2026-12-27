@@ -1,0 +1,20 @@
+<section class="sheet words">
+  <h2>{{ source.title or "Untitled" }}</h2>
+  <p>{{ source.kind | capitalize }} on {{ source.occurred_at.date() | day }}.
+    {% if located %}Marked are the words that changes come from.{% endif %}</p>
+  <div class="said-there" role="region" aria-label="What was said" tabindex="0">
+    {% for turn in turns %}
+    <p class="turn{{ ' ours' if turn.ours }}">
+      {% if turn.speaker %}<b>{{ turn.speaker }}</b>{% endif %}
+      {% for piece in turn.pieces %}
+      {%- if piece.proves -%}
+      <mark{% if piece.proves | selectattr("status", "equalto", "pending") | list %} class="open"{% endif %}>{{ piece.text }}</mark>
+      {%- for change in piece.ends %}
+      <a class="tag" id="words-{{ change.id }}" href="#change-{{ change.id }}">{{ change.label }}</a>
+      {%- endfor -%}
+      {%- else -%}{{ piece.text }}{%- endif -%}
+      {% endfor %}
+    </p>
+    {% endfor %}
+  </div>
+</section>

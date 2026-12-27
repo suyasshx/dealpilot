@@ -17,6 +17,7 @@ from dealpilot.ingestion.routes import router as webhooks_router
 from dealpilot.slack.client import SlackClient, build_slack_client
 from dealpilot.slack.routes import router as slack_router
 from dealpilot.web.api import router as json_api_router
+from dealpilot.web.pages import add_pages
 
 log = logging.getLogger("dealpilot.http")
 
@@ -79,4 +80,5 @@ def create_app(settings: Settings | None = None, slack: SlackClient | None = Non
     app.include_router(slack_router)
     app.include_router(hubspot_router)
     app.include_router(json_api_router)
+    add_pages(app)
     return app

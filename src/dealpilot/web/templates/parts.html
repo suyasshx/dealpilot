@@ -1,0 +1,73 @@
+{# Pieces that more than one page, or a page more than once, needs. #}
+
+{% macro hubspot(deal) %}
+{{ {
+  "up_to_date": "Up to date",
+  "on_its_way": "On its way",
+  "stuck": "Stuck",
+  "not_there": "Not in HubSpot",
+}[deal.hubspot] }}
+{%- endmacro %}
+
+{# After a decision, in the section it was made in. #}
+{% macro message(text) %}
+{% if text %}<p class="said" role="status">{{ text }}</p>{% endif %}
+{% endmacro %}
+
+{# One value of a change: what the field holds now, and what it would become. #}
+{% macro values(change) %}
+{% if change.old_value is none or change.old_value == [] %}
+<ins>{{ change.new_value | shown(change.field) }}</ins>
+{% else %}
+<del>{{ change.old_value | shown(change.field) }}</del>
+<span aria-hidden="true">&rarr;</span>
+<ins>{{ change.new_value | shown(change.field) }}</ins>
+{% endif %}
+{% endmacro %}
+
+{# The input for a person's own version of a value. typed: what they sent before, if refused. #}
+{% macro value_input(change, typed, wrong) %}
+{% set spec = FIELDS[change.field] %}
+{% set id = "value-" ~ change.id %}
+{% set about %}{% if wrong %} aria-invalid="true" aria-describedby="wrong-{{ change.id }}" autofocus{% endif %}{% endset %}
+{% set now = change.new_value %}
+{% set text = typed if typed is not none else (now | join(", ") if spec.kind == "set" else now) %}
+<label for="{{ id }}">{{ change.label }}</label>
+{% if spec.kind == "stage" %}
+<select id="{{ id }}" name="value"{{ about }}>
+  {% for name in stages %}
+  <option value="{{ name }}"{% if name == text %} selected{% endif %}>{{ name | stage }}</option>
+  {% endfor %}
+</select>
+{% elif spec.kind == "date" %}
+<input id="{{ id }}" name="value" type="date" value="{{ text }}"{{ about }}>
+{% elif spec.kind == "text" %}
+<textarea id="{{ id }}" name="value" rows="3"{{ about }}>{{ text }}</textarea>
+{% else %}
+<input id="{{ id }}" name="value" value="{{ text }}"{{ about }}>
+{% if not wrong %}<small>{{ spec.hint }}</small>{% endif %}
+{% endif %}
+{% if wrong %}<p class="wrong" id="wrong-{{ change.id }}">{{ wrong }}</p>{% endif %}
+{% endmacro %}
+
+{# What became of a change that is no longer open. #}
+{% macro outcome(change) %}
+{% set decision = change.decision %}
+{% if change.status == "approved" %}
+{% if decision.by == "DealPilot" %}Filled in without asking{% else %}
+{{ "Edited" if decision.decision == "edit" else "Approved" }} by {{ decision.by }}{% endif %},
+{{ {
+  "pending": "on its way to HubSpot.",
+  "in_flight": "on its way to HubSpot.",
+  "delivered": "in HubSpot.",
+  "dead": "stuck on its way to HubSpot.",
+  "conflict": "not written, because somebody had changed it in HubSpot.",
+}.get(change.hubspot, "not sent to HubSpot.") }}
+{% elif change.status == "rejected" %}
+Rejected by {{ decision.by }}.
+{% elif change.status == "conflict" %}
+Not applied: the deal had changed.
+{% else %}
+Replaced by a newer proposal.
+{% endif %}
+{% endmacro %}

@@ -11,7 +11,6 @@ from typing import Any
 from dealpilot.changes.fields import FIELDS, Json
 from dealpilot.changes.policy import POLICY_ID
 from dealpilot.db.models import (
-    DEAL_STAGES,
     Approval,
     Deal,
     Extraction,
@@ -166,14 +165,6 @@ def summary_text(deal: Deal, changes: list[tuple[ProposedChange, Approval | None
 
 def edit_modal(change: ProposedChange) -> dict[str, Any]:
     spec = FIELDS[change.field]
-    hints = {
-        "date": "A date like 2027-03-31.",
-        "int": "A whole number of euros, like 25000.",
-        "set": "Comma-separated."
-        + (f" Allowed: {', '.join(spec.allowed)}." if spec.allowed else ""),
-        "stage": "One of: " + ", ".join(DEAL_STAGES) + ".",
-        "text": "Plain text.",
-    }
     initial = change.new_value
     initial_text = ", ".join(initial) if isinstance(initial, list) else str(initial or "")
     return {
@@ -195,7 +186,7 @@ def edit_modal(change: ProposedChange) -> dict[str, Any]:
                 "type": "input",
                 "block_id": EDIT_BLOCK,
                 "label": {"type": "plain_text", "text": spec.label},
-                "hint": {"type": "plain_text", "text": hints[spec.kind]},
+                "hint": {"type": "plain_text", "text": spec.hint},
                 "element": {
                     "type": "plain_text_input",
                     "action_id": EDIT_ACTION,

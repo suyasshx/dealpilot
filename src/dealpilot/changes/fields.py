@@ -49,7 +49,7 @@ class FieldSpec:
         return value
 
     def parse_input(self, text: str) -> Json:
-        """Parse what a rep typed into the Slack edit box. Raises ValueError with a message
+        """Parse what a rep typed, in Slack or on the web. Raises ValueError with a message
         meant for the rep."""
         text = text.strip()
         if not text:
@@ -77,6 +77,20 @@ class FieldSpec:
                 raise ValueError(f"Use one of: {', '.join(DEAL_STAGES)}.")
             return text
         return text
+
+    @property
+    def hint(self) -> str:
+        """What parse_input() takes, for the person typing."""
+        if self.kind == "date":
+            return "A date like 2027-03-31."
+        if self.kind == "int":
+            return "A whole number of euros, like 25000."
+        if self.kind == "set":
+            allowed = f" Allowed: {', '.join(self.allowed)}." if self.allowed else ""
+            return f"Comma-separated.{allowed}"
+        if self.kind == "stage":
+            return f"One of: {', '.join(DEAL_STAGES)}."
+        return "Plain text."
 
     def render(self, value: Json) -> str:
         """Human-readable value for Slack and the CLI."""

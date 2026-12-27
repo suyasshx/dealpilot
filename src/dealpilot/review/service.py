@@ -22,7 +22,12 @@ from dealpilot.core.config import Settings
 from dealpilot.core.logging import correlation_id_var
 from dealpilot.db import audit
 from dealpilot.db.models import Deal, Document, ProposedChange, User
-from dealpilot.documents.service import DocumentDecision, decide_document, tell_slack
+from dealpilot.documents.service import (
+    DocumentDecision,
+    decide_document,
+    draft_proposal,
+    tell_slack,
+)
 from dealpilot.worker.kinds import REFRESH_DOCUMENT, REFRESH_REVIEW
 from dealpilot.worker.queue import enqueue
 
@@ -70,21 +75,28 @@ def from_web(user: User, settings: Settings) -> Reviewer:
     return Reviewer("human_web", user.email, user.id, is_admin)
 
 
-async def allowed(session: AsyncSession, by: Reviewer, about: ProposedChange | Document) -> bool:
+async def allowed(
+    session: AsyncSession, by: Reviewer, about: Deal | ProposedChange | Document
+) -> bool:
     """May this person decide about it? If not, the attempt is recorded."""
-    deal = await session.get(Deal, about.deal_id)
+    deal = about if isinstance(about, Deal) else await session.get(Deal, about.deal_id)
     assert deal is not None
     if by.may_decide(deal):
         return True
-    what = "document" if isinstance(about, Document) else "change"
-    log.warning("decision refused", extra={"actor_id": by.actor_id, what: str(about.id)})
+    action = {
+        Deal: "proposal.draft_refused",
+        ProposedChange: "change.decision_refused",
+        Document: "document.decision_refused",
+    }[type(about)]
+    log.warning(action, extra={"actor_id": by.actor_id, "about": str(about.id)})
+    is_document = isinstance(about, Document)
     audit.record(
         session,
         actor_type=by.actor_type,
         actor_id=by.actor_id,
-        action=f"{what}.decision_refused",
-        entity_type="document" if what == "document" else "deal",
-        entity_id=about.id if what == "document" else deal.id,
+        action=action,
+        entity_type="document" if is_document else "deal",
+        entity_id=about.id if is_document else deal.id,
     )
     return False
 
@@ -169,6 +181,32 @@ async def review_document(
     log.info("document decided", extra={"document_id": str(document.id), "outcome": result.outcome})
     await tell_slack(session, REFRESH_DOCUMENT, document.id, settings)
     return result
+
+
+async def new_proposal(
+    session: AsyncSession,
+    settings: Settings,
+    deal: Deal,
+    *,
+    by: Reviewer,
+    years: int,
+    include_audit: bool,
+    discount_percent: int,
+) -> Document | None:
+    """Draft a proposal. None: this person may not. DraftError: the deal can't be priced."""
+    if not await allowed(session, by, deal):
+        return None
+    return await draft_proposal(
+        session,
+        deal.id,
+        settings=settings,
+        actor_type=by.actor_type,
+        actor_id=by.actor_id,
+        today=datetime.now(UTC).date(),
+        years=years,
+        include_audit=include_audit,
+        discount_percent=discount_percent,
+    )
 
 
 def email_problems(subject: str, body: str) -> dict[str, str]:
