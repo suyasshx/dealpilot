@@ -75,10 +75,13 @@ def upgrade() -> None:
         "crm_sync_log",
         "outcome IN ('ok', 'retry', 'dead', 'conflict', 'echo_ignored', 'ignored')",
     )
+    # After a rollback, the audit log can hold decisions made on the web. Only 0005 allows those,
+    # and it checks every row again.
     _replace_check(
         "ck_audit_log_actor_type_valid",
         "audit_log",
         "actor_type IN ('system', 'llm', 'policy', 'human_slack', 'human_crm', 'operator')",
+        existing_rows=False,
     )
 
 

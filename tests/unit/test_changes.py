@@ -167,6 +167,12 @@ def test_edit_input_is_parsed(field: str, typed: str, parsed: Any) -> None:
         ("next_step_date", "next friday", "date like"),
         ("frameworks", "iso27001, pci", "Unknown: pci"),
         ("stage", "won", "one of"),
+        ("next_step", "x" * 3_001, "at most 3,000 characters"),
+        ("stage", "", "one of"),  # every deal has a stage
+        ("budget_max_eur", "30000000000", "at most 1,000,000,000"),
+        ("budget_max_eur", "9" * 3_000, "at most 1,000,000,000"),
+        ("next_step", "a\x00b", "isn't text"),
+        ("next_step", "a\ud800b", "isn't text"),
     ],
 )
 def test_bad_edit_input_explains_itself(field: str, typed: str, message: str) -> None:

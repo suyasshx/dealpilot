@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from dealpilot.core.money import euros
 from dealpilot.db.models import Deal, Document
 from dealpilot.documents.content import EmailContent, ProposalContent, day
-from dealpilot.slack.blocks import escape
+from dealpilot.slack.blocks import escape, person
 from dealpilot.slack.client import SlackClient, SlackError
 from dealpilot.slack.review import raise_for_job, recipient_for
 from dealpilot.worker.kinds import REFRESH_DOCUMENT
@@ -97,9 +97,10 @@ def document_blocks(document: Document, deal: Deal) -> list[dict[str, Any]]:
         )
     else:
         since = "Draft a new one." if document.kind == "proposal" else "There was a newer call."
+        by = person(document.decided_by or "")
         outcome = {
-            "approved": f":white_check_mark: Approved by <@{document.decided_by}>",
-            "rejected": f":x: Rejected by <@{document.decided_by}>",
+            "approved": f":white_check_mark: Approved by {by}",
+            "rejected": f":x: Rejected by {by}",
             "superseded": f":arrows_counterclockwise: Out of date. {since}",
         }[document.status]
         blocks.append(_note(outcome))

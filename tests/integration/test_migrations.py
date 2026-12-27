@@ -9,12 +9,13 @@ from typing import Any
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from dealpilot.changes.service import decide
 from dealpilot.db import audit
-from dealpilot.db.models import CrmSyncLog, Document, LlmCall, OutboxEvent
+from dealpilot.db.models import CrmSyncLog, Document, LlmCall, OutboxEvent, ProposedChange
 from tests.conftest import REPO_ROOT
 from tests.integration.helpers import Sessions, make_deal
 
@@ -121,3 +122,42 @@ async def test_0004_can_be_rolled_back_with_documents(
         assert await conn.scalar(text("SELECT count(*) FROM llm_calls")) == 0
         # The relay before M5 doesn't know the amount; it would block the deal.
         assert await conn.scalar(text("SELECT status FROM outbox")) == "skipped"
+
+
+@pytest.mark.parametrize("revision", ["0004", "0002"])  # 0003 replaces the same check
+@pytest.mark.usefixtures("called")
+async def test_0005_keeps_what_was_decided_on_the_web(
+    engine: AsyncEngine, sessionmaker: Sessions, revision: str
+) -> None:
+    async with sessionmaker() as s, s.begin():
+        waiting = select(ProposedChange).where(ProposedChange.status == "pending").limit(1)
+        change = (await s.scalars(waiting)).one()
+        jonas = "jonas.weber@complyco.example"
+        await decide(s, change.id, decision="approve", actor_type="human_web", actor_id=jonas)
+
+    async def decided_on_the_web() -> tuple[int, int]:
+        async with engine.begin() as conn:
+            approvals = "SELECT count(*) FROM approvals WHERE actor_type = 'human_web'"
+            updates = "SELECT count(*) FROM audit_log WHERE actor_type = 'human_web'"
+            return (await conn.scalar(text(approvals)), await conn.scalar(text(updates)))
+
+    assert await decided_on_the_web() == (1, 1)
+    await migrate(engine, command.downgrade, revision)
+    try:
+        assert await decided_on_the_web() == (1, 1)
+        # The code before M7 knows nobody on the web.
+        with pytest.raises(IntegrityError, match="ck_audit_log_actor_type_valid"):
+            async with engine.begin() as conn:
+                await conn.execute(
+                    text(
+                        "INSERT INTO audit_log"
+                        " (actor_type, action, entity_type, entity_id, old_value, new_value)"
+                        " VALUES ('human_web', 'x', 'deal', gen_random_uuid(), 'null', 'null')"
+                    )
+                )
+    finally:
+        await migrate(engine, command.upgrade, "head")
+    assert await decided_on_the_web() == (1, 1)
+    async with engine.begin() as conn:  # and every check holds for the old rows, too
+        not_valid = "SELECT count(*) FROM pg_constraint WHERE NOT convalidated"
+        assert await conn.scalar(text(not_valid)) == 0

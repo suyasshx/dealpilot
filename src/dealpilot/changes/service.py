@@ -34,7 +34,7 @@ from dealpilot.db.models import (
 
 log = logging.getLogger(__name__)
 
-ActorType = Literal["human_slack", "policy"]
+ActorType = Literal["human_slack", "human_web", "policy"]
 Outcome = Literal["approved", "edited", "rejected", "conflict", "already_decided", "not_found"]
 
 

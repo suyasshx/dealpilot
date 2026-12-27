@@ -16,11 +16,21 @@ from dealpilot.hubspot.routes import router as hubspot_router
 from dealpilot.ingestion.routes import router as webhooks_router
 from dealpilot.slack.client import SlackClient, build_slack_client
 from dealpilot.slack.routes import router as slack_router
+from dealpilot.web.api import router as json_api_router
+from dealpilot.web.pages import add_pages
 
 log = logging.getLogger("dealpilot.http")
 
 CORRELATION_HEADER = "X-Correlation-Id"
 _VALID_CORRELATION_ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+# On every answer, so that no route can forget them. What we send is about customers: no browser
+# or proxy keeps a copy, no other site can frame it, and links out don't say where they were.
+SAFETY_HEADERS = {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+}
 
 
 def create_app(settings: Settings | None = None, slack: SlackClient | None = None) -> FastAPI:
@@ -52,6 +62,8 @@ def create_app(settings: Settings | None = None, slack: SlackClient | None = Non
         try:
             response = await call_next(request)
             response.headers[CORRELATION_HEADER] = cid
+            for name, value in SAFETY_HEADERS.items():
+                response.headers.setdefault(name, value)
             log.info(
                 "%s %s %s",
                 request.method,
@@ -67,4 +79,6 @@ def create_app(settings: Settings | None = None, slack: SlackClient | None = Non
     app.include_router(webhooks_router)
     app.include_router(slack_router)
     app.include_router(hubspot_router)
+    app.include_router(json_api_router)
+    add_pages(app)
     return app

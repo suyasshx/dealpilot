@@ -85,9 +85,11 @@ EXTRACTION_STATUSES = ("succeeded", "invalid", "budget_exceeded", "failed")
 CHANGE_STATUSES = ("pending", "approved", "rejected", "superseded", "conflict")
 CHANGE_RISKS = ("low", "high")
 APPROVAL_DECISIONS = ("approve", "edit", "reject")
+# Who can approve a change: a person in Slack or on the web, or the auto-apply policy.
+APPROVER_TYPES = ("human_slack", "human_web", "policy")
 # human_crm: an edit someone made in HubSpot. operator: a person running the CLI
-# (replaying or skipping an outbox event).
-ACTOR_TYPES = ("system", "llm", "policy", "human_slack", "human_crm", "operator")
+# (replaying or skipping an outbox event, handing out an access token).
+ACTOR_TYPES = ("system", "llm", *APPROVER_TYPES, "human_crm", "operator")
 OUTBOX_EVENT_TYPES = ("upsert_deal", "set_deal_property")
 # conflict: not written, because someone has changed the field in HubSpot.
 # skipped: given up on by an operator. Neither blocks later events for the same deal.
@@ -98,6 +100,7 @@ SYNC_DIRECTIONS = ("out", "in")
 SYNC_OUTCOMES = ("ok", "retry", "dead", "conflict", "echo_ignored", "ignored")
 DOCUMENT_KINDS = ("follow_up_email", "proposal")
 DOCUMENT_STATUSES = ("draft", "approved", "rejected", "superseded")
+TOKEN_KINDS = ("personal", "session")
 JOB_STATUSES = ("queued", "running", "succeeded", "dead")
 JOB_RUN_OUTCOMES = ("succeeded", "failed", "lost_lease")
 
@@ -352,6 +355,7 @@ class Approval(Base):
     decision: Mapped[str] = mapped_column(Text)
     final_value: Mapped[Any] = mapped_column(JSONB)
     actor_type: Mapped[str] = mapped_column(Text)
+    # A Slack user id, on the web the person's email address, or the policy's name.
     actor_id: Mapped[str] = mapped_column(Text)
     # The Slack interaction payload that carried the click, if any.
     raw_event_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("raw_events.id"))
@@ -359,7 +363,7 @@ class Approval(Base):
 
     __table_args__ = (
         one_of("decision", APPROVAL_DECISIONS),
-        one_of("actor_type", ("human_slack", "policy"), name="actor_type_valid"),
+        one_of("actor_type", APPROVER_TYPES),
     )
 
 
@@ -573,6 +577,29 @@ class JobRun(Base):
     finished_at: Mapped[datetime] = created_at_col()
 
     __table_args__ = (one_of("outcome", JOB_RUN_OUTCOMES),)
+
+
+# --- Login (M7) -----------------------------------------------------------------------------
+
+
+class AccessToken(Base):
+    """What lets one person in. "personal": made with `dealpilot token create`, for the API and
+    the login page. "session": what the login page swaps it for, kept in the browser's cookie.
+
+    Only a hash is stored, so whoever reads this table can't log in with it.
+    """
+
+    __tablename__ = "access_tokens"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(Text)
+    token_sha256: Mapped[str] = mapped_column(Text, unique=True)
+    created_at: Mapped[datetime] = created_at_col()
+    expires_at: Mapped[datetime] = mapped_column()
+    revoked_at: Mapped[datetime | None] = mapped_column()
+
+    __table_args__ = (one_of("kind", TOKEN_KINDS),)
 
 
 # --- Audit -----------------------------------------------------------------------------------
