@@ -13,7 +13,7 @@ from dealpilot.cli import tokens as command
 from dealpilot.cli.main import app
 from dealpilot.core.config import Settings
 from dealpilot.db.models import AccessToken, AuditLog, User
-from dealpilot.web.tokens import issue, person_with, revoke, revoke_all
+from dealpilot.web.tokens import issue, log_in, person_with, revoke, revoke_all
 from tests.integration.helpers import Sessions
 
 DAY = timedelta(days=1)
@@ -68,6 +68,28 @@ async def test_revoking(sessionmaker: Sessions, jonas: User) -> None:
         assert await revoke_all(s, jonas) == 2  # the other session and the personal token
         assert await person_with(s, second, "session") is None
         assert await revoke_all(s, jonas) == 0
+
+
+async def test_revoking_during_a_login_ends_that_session_too(
+    sessionmaker: Sessions, jonas: User
+) -> None:
+    async with sessionmaker() as s, s.begin():
+        token = await issue(s, jonas, "personal", DAY)
+
+    async def revoke_everything() -> int:
+        async with sessionmaker() as s, s.begin():
+            return await revoke_all(s, jonas)
+
+    async with sessionmaker() as s, s.begin():
+        logged_in = await log_in(s, token)
+        assert logged_in is not None
+        revoking = asyncio.create_task(revoke_everything())
+        await asyncio.wait([revoking], timeout=0.3)
+        assert not revoking.done()  # it waits until the session is there to be seen
+    assert await revoking == 2
+    async with sessionmaker() as s, s.begin():
+        assert await person_with(s, logged_in[1], "session") is None
+        assert await log_in(s, token) is None
 
 
 async def test_the_commands(

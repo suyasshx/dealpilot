@@ -11,12 +11,14 @@ from datetime import date
 from typing import Any, Literal
 
 from dealpilot.core.money import euros
+from dealpilot.core.text import can_be_stored
 from dealpilot.db.models import DEAL_STAGES, FRAMEWORKS
 
 Kind = Literal["text", "date", "int", "money", "set", "stage"]
 Json = Any  # a JSON-serializable value: str, int, list[str] or None
 
 FRAMEWORK_LABELS = {"iso27001": "ISO 27001", "soc2": "SOC 2", "tisax": "TISAX", "gdpr": "GDPR"}
+MAX_EUROS = 1_000_000_000  # the budget columns hold about twice that
 MAX_TYPED = 3_000  # characters: what an input in Slack can hold, so it is the same everywhere
 
 
@@ -53,7 +55,9 @@ class FieldSpec:
         """Parse what a rep typed, in Slack or on the web. Raises ValueError with a message
         meant for the rep."""
         text = text.strip()
-        if not text:
+        if not can_be_stored(text):
+            raise ValueError("This contains a character that isn't text. Type it again.")
+        if not text and self.kind != "stage":  # a deal always has a stage
             return [] if self.kind == "set" else None
         if len(text) > MAX_TYPED:
             raise ValueError(f"Use at most {MAX_TYPED:,} characters.")
@@ -66,6 +70,8 @@ class FieldSpec:
             digits = text.replace(",", "").replace(".", "").replace(" ", "").removesuffix("€")
             if not digits.isdigit():
                 raise ValueError("Use a whole number of euros, like 25000.")
+            if len(digits) > 10 or int(digits) > MAX_EUROS:
+                raise ValueError(f"Use at most {MAX_EUROS:,} euros.")
             return int(digits)
         if self.kind == "money":
             raise ValueError("The amount comes from an approved proposal.")

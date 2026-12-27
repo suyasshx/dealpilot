@@ -5,8 +5,10 @@
   {{ message(said.get("email")) }}
   {% if not emails %}
   <p>It is drafted once every change from the latest call is decided.</p>
-  {% else %}
-  {% set email = emails[0] %}
+  {% endif %}
+  {# The newest, and any older one that is still open: every call has its own. #}
+  {% for email in emails %}
+  {% if email == emails[0] or email.status == "draft" %}
   {% set refused = problem if problem and problem.at == email.id else none %}
   <p>{% if email.status == "draft" %}A draft, {{ "written by " ~ email.written_by if email.written_by else "written without a model" }}
     from the facts you approved. DealPilot doesn't send it.
@@ -31,10 +33,10 @@
         {% for name, label, lines in [("subject", "Subject", 1), ("body", "Email", 14)] %}
         {% set wrong = refused.messages.get(name) if refused else none %}
         {% set first = wrong and (name == "subject" or "subject" not in refused.messages) %}
-        <label for="{{ name }}">{{ label }}</label>
-        <textarea id="{{ name }}" name="{{ name }}" rows="{{ lines }}"{% if wrong %} aria-invalid="true" aria-describedby="wrong-{{ name }}"{% endif %}{% if first %} autofocus{% endif %}>
+        <label for="{{ name }}-{{ email.id }}">{{ label }}</label>
+        <textarea id="{{ name }}-{{ email.id }}" name="{{ name }}" rows="{{ lines }}"{% if wrong %} aria-invalid="true" aria-describedby="wrong-{{ name }}-{{ email.id }}"{% endif %}{% if first %} autofocus{% endif %}>
 {{ refused.typed[name] if refused else email.content[name] }}</textarea>
-        {% if wrong %}<p class="wrong" id="wrong-{{ name }}">{{ wrong }}</p>{% endif %}
+        {% if wrong %}<p class="wrong" id="wrong-{{ name }}-{{ email.id }}">{{ wrong }}</p>{% endif %}
         {% endfor %}
         <button class="go" name="decision" value="edit">Save and approve</button>
       </form>
@@ -42,4 +44,5 @@
   </div>
   {% endif %}
   {% endif %}
+  {% endfor %}
 </section>

@@ -46,4 +46,9 @@ def test_an_edited_email_only_has_to_be_an_email() -> None:
     assert email_problems("See you Friday", "Hi Katrin, it costs €5.") == {}
     assert set(email_problems("", "")) == {"subject", "body"}
     assert set(email_problems("Two\nlines", "Text")) == {"subject"}
-    assert set(email_problems("Two\rlines", "Text")) == {"subject"}
+    assert set(email_problems("\x00", "\ud800")) == {"subject", "body"}
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\x0b", "\x0c", "\x1c", "\x85", "\u2028"])
+def test_a_subject_the_mail_file_would_refuse_is_never_approved(line_break: str) -> None:
+    assert set(email_problems(f"Two{line_break}lines", "Text")) == {"subject"}
