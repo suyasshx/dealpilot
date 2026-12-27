@@ -44,7 +44,7 @@
 {% elif spec.kind == "text" %}
 <textarea id="{{ id }}" name="value" rows="3"{{ about }}>{{ text }}</textarea>
 {% else %}
-<input id="{{ id }}" name="value" value="{{ text }}"{% if spec.kind == "int" %} inputmode="numeric"{% endif %}{{ about }}>
+<input id="{{ id }}" name="value"{% if spec.kind == "int" %} inputmode="numeric"{% endif %} value="{{ text }}"{{ about }}>
 {% if not wrong %}<small>{{ spec.hint }}</small>{% endif %}
 {% endif %}
 {% if wrong %}<p class="wrong" id="wrong-{{ change.id }}">{{ wrong }}</p>{% endif %}
