@@ -1,5 +1,6 @@
 """The pages, clicked through as a browser would: log in, read, decide, download, log out."""
 
+import json
 import re
 import uuid
 from collections.abc import AsyncIterator
@@ -12,6 +13,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy import select, update
 
+from dealpilot.agents.llm import LlmPermanentError
 from dealpilot.api.app import create_app
 from dealpilot.core.config import Settings
 from dealpilot.db.models import (
@@ -31,9 +33,11 @@ from dealpilot.db.models import (
 from dealpilot.documents.content import EmailContent
 from dealpilot.web.login import COOKIE
 from dealpilot.web.tokens import issue
+from dealpilot.worker.kinds import EXTRACT_INTERACTION
+from dealpilot.worker.queue import enqueue
 from dealpilot.worker.runner import Worker
-from tests.fakes import FakeSlack
-from tests.integration.helpers import Sessions, drain, make_deal
+from tests.fakes import BRANDT_INSIGHTS, FakeLlm, FakeSlack
+from tests.integration.helpers import Sessions, drain, fixture_payload, make_deal, post_payload
 
 JONAS, LENA = "jonas.weber@complyco.example", "lena.hartmann@complyco.example"
 HERE = "http://localhost"
@@ -323,12 +327,55 @@ async def test_the_latest_conversation_with_something_to_decide_opens(
             content="Katrin Vogel: Nothing new.",
         )
         s.add(later)
+        await s.flush()
+        s.add(
+            Extraction(
+                interaction_id=later.id, version=1, status="succeeded", model="m",
+                prompt_version="p", schema_version="s",
+            )
+        )  # fmt: skip
     page = (await jonas.get(f"/deals/{deal.id}")).text
     assert "7 changes wait for you" in page  # the first call: the later one changed nothing
     assert "7 waiting" in page.split('aria-label="Conversations"')[1].split("</nav>")[0]
     page = (await jonas.get(f"/deals/{deal.id}?conversation={later.id}")).text
     assert "<h2>A later call</h2>" in page
     assert "Nothing to decide" in page
+
+
+@pytest.mark.parametrize("answer", ["not JSON", LlmPermanentError("bad credentials")])
+async def test_a_call_that_was_not_read_says_so(
+    jonas: AsyncClient,
+    client: AsyncClient,
+    worker: Worker,
+    fake_llm: FakeLlm,
+    sessionmaker: Sessions,
+    answer: str | Exception,
+) -> None:
+    later = {"call_id": "later", "started_at": "2026-12-08T10:00:00+01:00"}
+    await post_payload(client, fixture_payload("brandt_discovery_call") | later, key="k2")
+    await worker.run_once()  # stored, and queued for the model
+    [call] = await rows(sessionmaker, Interaction, Interaction.source_ref == "later")
+    address = f"/deals/{call.deal_id}?conversation={call.id}"
+    page = (await jonas.get(address)).text
+    assert page.count("still being read") == 2  # in the list of conversations, and as a heading
+
+    fake_llm.script(answer)
+    await drain(worker)
+    page = (await jonas.get(address)).text
+    assert page.count("couldn't be read") == 2
+    assert re.findall(r"dealpilot extract requeue ([\w-]+)", page) == [str(call.id)]
+
+    fake_llm.script(json.dumps(BRANDT_INSIGHTS))
+    async with sessionmaker() as s, s.begin():  # what that command does
+        payload = {"interaction_id": str(call.id)}
+        await enqueue(
+            s, kind=EXTRACT_INTERACTION, payload=payload, correlation_id="c", max_attempts=1
+        )
+    assert "This call is still being read" in (await jonas.get(address)).text
+    await drain(worker)
+    page = (await jonas.get(address)).text
+    assert "changes wait for you" in page
+    assert not re.search("be(ing)? read", page)
 
 
 async def test_everybody_reads_but_only_the_owner_decides(

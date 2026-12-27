@@ -4,9 +4,17 @@
   <h2>
     {%- if waiting | length == 1 %}1 change waits for {{ who }}
     {%- elif waiting %}{{ waiting | length }} changes wait for {{ who }}
+    {%- elif reading == "in_progress" %}This {{ source.kind }} is still being read
+    {%- elif reading == "failed" %}This {{ source.kind }} couldn't be read
     {%- else %}Nothing to decide{% endif -%}
   </h2>
   {{ message(said.get("changes")) }}
+  {% if not waiting and reading == "in_progress" %}
+  <p>What it changes will be listed here. Reload the page to see it.</p>
+  {% elif not waiting and reading == "failed" %}
+  <p>So nothing is proposed from it. Whoever runs DealPilot can have it read again with
+    <code>dealpilot extract requeue {{ source.id }}</code>.</p>
+  {% endif %}
   {% if waiting and not deal.you_may_decide %}
   <p>Only the deal's owner or an admin can decide.</p>
   {% endif %}

@@ -391,6 +391,8 @@ call next to what it would change.
   HubSpot stay in step, wherever somebody clicks.
 - **"Approve all" means all that you saw.** The form names the changes that were on the page. One
   that came in meanwhile stays open.
+- **"Nothing to decide" means that the call was read.** While the model is still at it, or if it
+  couldn't read the call, the page and the API say so.
 - **A login without passwords.** An operator makes a personal token. The login page swaps it for a
   session of 12 hours, and logging out ends it. The database only holds hashes.
 - **Made for hostile text.** Anybody can say or write anything in a call or an email. The pages
