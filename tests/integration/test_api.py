@@ -17,12 +17,14 @@ from dealpilot.db.models import (
     Deal,
     Document,
     Interaction,
+    Job,
     OutboxEvent,
     ProposedChange,
     User,
 )
 from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.web.tokens import issue
+from dealpilot.worker.kinds import PROPOSE_CHANGES
 from dealpilot.worker.runner import Worker
 from tests.conftest import make_settings
 from tests.fakes import FakeCrm, FakeSlack
@@ -156,12 +158,23 @@ async def test_a_deal_shows_every_change_with_the_sentence_it_comes_from(
     assert (unasked["decision"]["by"], unasked["decision"]["value"]) == ("DealPilot", ["iso27001"])
     assert POLICY_ID not in str(detail)  # people see a name, not our internal id
     assert detail["fields"]["competitors"] == ["Certivo"]
-    assert [c["kind"] for c in detail["conversations"]] == ["call"]
+    assert [(c["kind"], c["reading"]) for c in detail["conversations"]] == [("call", "done")]
     assert detail["deal"]["you_may_decide"] is True
     assert {h["action"] for h in detail["history"]} == {"deal.created", "deal.field_updated"}
 
     assert (await client.get(path, headers=lena)).json()["deal"]["you_may_decide"] is False
     assert (await client.get(f"/api/deals/{uuid.uuid4()}", headers=jonas)).status_code == 404
+
+
+@pytest.mark.parametrize(("job", "reading"), [("running", "in_progress"), ("dead", "failed")])
+async def test_a_call_is_only_read_once_its_changes_are_proposed(
+    client: AsyncClient, sessionmaker: Sessions, jonas: Headers, job: str, reading: str
+) -> None:
+    async with sessionmaker() as s, s.begin():
+        await s.execute(update(Job).where(Job.kind == PROPOSE_CHANGES).values(status=job))
+    path = f"/api/deals/{(await the_deal(sessionmaker)).id}"
+    [call] = (await client.get(path, headers=jonas)).json()["conversations"]
+    assert call["reading"] == reading
 
 
 async def test_a_decision_takes_the_same_path_as_in_slack(

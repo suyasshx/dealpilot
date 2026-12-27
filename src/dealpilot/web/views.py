@@ -29,11 +29,13 @@ from dealpilot.db.models import (
     Document,
     Extraction,
     Interaction,
+    Job,
     OutboxEvent,
     ProposedChange,
     User,
 )
 from dealpilot.review.service import Reviewer
+from dealpilot.worker.kinds import EXTRACT_INTERACTION, PROPOSE_CHANGES
 
 HISTORY_LENGTH = 50
 # The audit entries worth reading in a deal's history. What was proposed is on the page anyway.
@@ -73,6 +75,8 @@ class Conversation(BaseModel):
     kind: Literal["call", "email"]
     title: str | None
     occurred_at: datetime
+    # Has the model read it? Without "done", a missing change doesn't mean there is none.
+    reading: Literal["in_progress", "done", "failed"]
 
 
 class Decided(BaseModel):
@@ -220,9 +224,43 @@ async def _names(session: AsyncSession) -> dict[str, str]:
     return names
 
 
+def _reading() -> ColumnElement[str]:
+    """Has an interaction been read? That takes two jobs: the first asks the model, and the
+    second turns a usable answer into proposed changes."""
+    unfinished = ("queued", "running")
+    asking = exists().where(
+        Job.kind == EXTRACT_INTERACTION,
+        Job.status.in_(unfinished),
+        func.jsonb_extract_path_text(Job.payload, "interaction_id") == cast(Interaction.id, String),
+    )
+    # The second job, for the newest usable answer. NULL if no answer was usable. A job that
+    # isn't there any more counts as done.
+    key = func.concat(f"{PROPOSE_CHANGES}:", cast(Extraction.id, String))
+    proposing = (
+        select(func.coalesce(Job.status, "succeeded"))
+        .select_from(Extraction)
+        .outerjoin(Job, Job.dedupe_key == key)
+        .where(Extraction.interaction_id == Interaction.id, Extraction.status == "succeeded")
+        .order_by(Extraction.version.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+    return case(
+        (or_(asking, proposing.in_(unfinished)), "in_progress"),
+        (proposing == "succeeded", "done"),
+        else_="failed",
+    )
+
+
 async def _conversations(session: AsyncSession, deal_id: uuid.UUID) -> list[Conversation]:
     rows = await session.execute(
-        select(Interaction.id, Interaction.kind, Interaction.title, Interaction.occurred_at)
+        select(
+            Interaction.id,
+            Interaction.kind,
+            Interaction.title,
+            Interaction.occurred_at,
+            _reading().label("reading"),
+        )
         .where(Interaction.deal_id == deal_id)
         .order_by(Interaction.occurred_at.desc(), Interaction.id)
     )
