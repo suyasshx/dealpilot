@@ -273,20 +273,30 @@ def test_the_page_offers_what_the_field_can_take() -> None:
     assert "Approve all" not in _page([change()])
 
 
-def test_only_a_call_that_was_read_has_nothing_to_decide() -> None:
-    assert "<h2>Nothing to decide</h2>" in _page([])
-    for reading, says in (
-        ("in_progress", "still being read"),
-        ("failed", "couldn't be read"),
-    ):
-        page = _page([], reading=reading)
-        assert re.search(f"<h2>This call (is )?{says}</h2>", page)
-        assert "Nothing to decide" not in page
-        others = page.split('aria-label="Conversations"')[1].split("</nav>")[0]
-        assert says in others  # so it is also seen while another call is open
-        # What an earlier reading proposed can still be decided.
-        assert "<h2>1 change waits for you</h2>" in _page([change()], reading=reading)
-    assert f"<code>dealpilot extract requeue {CALL}</code>" in _page([], reading="failed")
+@pytest.mark.parametrize(
+    ("reading", "title", "again"),
+    [
+        ("in_progress", "is still being read", "This call is being read again."),
+        ("failed", "couldn't be read", "The last attempt to read this call failed."),
+    ],
+)
+def test_a_call_that_is_not_read_says_so(reading: str, title: str, again: str) -> None:
+    page = _page([], reading=reading)
+    assert f"<h2>This call {title}</h2>" in page
+    assert again not in page
+    calls = page.split('aria-label="Conversations"')[1].split("</nav>")[0]
+    assert calls.count(title.removeprefix("is ")) == 2  # next to "1 waiting", and without it
+
+    page = _page([change()], reading=reading)  # what an earlier reading proposed still waits
+    assert "<h2>1 change waits for you</h2>" in page
+    assert again in page
+    assert (f"<code>dealpilot extract requeue {CALL}</code>" in page) == (reading == "failed")
+
+
+def test_a_call_that_was_read_can_have_nothing_to_decide() -> None:
+    page = _page([])
+    assert "<h2>Nothing to decide</h2>" in page
+    assert not re.search("be(ing)? read", page)
 
 
 def test_a_message_stands_where_the_decision_was_made() -> None:

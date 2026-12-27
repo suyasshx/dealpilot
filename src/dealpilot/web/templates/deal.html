@@ -31,8 +31,8 @@
   {% set open = waiting_in.count(one.id) %}
   <a href="/deals/{{ deal.id }}?conversation={{ one.id }}"{% if one.id == source.id %} aria-current="true"{% endif %}>
     {{ one.kind | capitalize }}, {{ one.occurred_at.date() | day }}
-    {% if open %}<span class="waits">{{ open }} waiting</span>
-    {% elif one.reading == "in_progress" %}<small>still being read</small>
+    {% if open %}<span class="waits">{{ open }} waiting</span>{% endif %}
+    {% if one.reading == "in_progress" %}<small>still being read</small>
     {% elif one.reading == "failed" %}<span class="wrong">couldn't be read</span>{% endif %}
   </a>
   {% endfor %}
