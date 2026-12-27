@@ -92,6 +92,35 @@ async def test_revoking_during_a_login_ends_that_session_too(
         assert await log_in(s, token) is None
 
 
+async def test_making_a_token_during_a_login(sessionmaker: Sessions, jonas: User) -> None:
+    """Both need Jonas's row, and both clean up the same expired token. Neither may fail."""
+    async with sessionmaker() as s, s.begin():
+        token = await issue(s, jonas, "personal", DAY)
+        await issue(s, jonas, "session", DAY)
+        sessions = update(AccessToken).where(AccessToken.kind == "session")
+        await s.execute(sessions.values(expires_at=func.now() - timedelta(seconds=1)))
+
+    async def log_in_now() -> object:
+        async with sessionmaker() as s, s.begin():
+            return await log_in(s, token)
+
+    async def make_one() -> object:
+        async with sessionmaker() as s, s.begin():
+            return await issue(s, jonas, "personal", DAY)
+
+    waiting: list[asyncio.Task[object]] = []
+    async with sessionmaker() as s, s.begin():
+        await s.execute(select(User).where(User.id == jonas.id).with_for_update())
+        for action in (log_in_now, make_one):  # they queue for his row in this order
+            waiting.append(asyncio.create_task(action()))
+            await asyncio.wait(waiting, timeout=0.3)
+        assert not any(task.done() for task in waiting)
+    assert all(await asyncio.gather(*waiting))
+    async with sessionmaker() as s:
+        kinds = await s.scalars(select(AccessToken.kind))
+        assert sorted(kinds) == ["personal", "personal", "session"]  # the expired one is gone
+
+
 async def test_the_commands(
     sessionmaker: Sessions, jonas: User, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
