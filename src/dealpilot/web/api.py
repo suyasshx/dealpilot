@@ -56,12 +56,14 @@ class StatusAnswer(BaseModel):
 
 @router.get("/deals")
 async def deals(
+    user: ApiUser,
     session: SessionDep,
+    settings: SettingsDep,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[DealSummary]:
-    """Deals that wait for a decision first, then those with the latest contact."""
-    return await list_deals(session, limit=limit, offset=offset)
+    """Your own deals that wait for a decision first, then the others that do, then the rest."""
+    return await list_deals(session, from_web(user, settings), limit=limit, offset=offset)
 
 
 @router.get("/deals/{deal_id}", responses=NOT_FOUND)
@@ -73,8 +75,7 @@ async def deal(
     found = await session.get(Deal, deal_id)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "no such deal")
-    may = from_web(user, settings).may_decide(found)
-    return await load_deal(session, found, you_may_decide=may)
+    return await load_deal(session, found, from_web(user, settings))
 
 
 @router.post(

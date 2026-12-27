@@ -1,4 +1,4 @@
-"""The pages: deals, one deal, the status, and the login in front of them.
+"""The pages: deals, one deal, and the status. The login in front of them is login.py.
 
 Rendered on the server, with plain links and forms and no JavaScript. A form is posted, the
 decision is made by review/service.py (as for Slack and the API), and the browser is sent back
@@ -6,12 +6,10 @@ to the deal. If what somebody typed can't be taken, the page comes back with the
 reason.
 """
 
-import logging
-import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Annotated, Literal
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, FastAPI, Form, HTTPException, Query, Request, status
 from fastapi.exception_handlers import (
@@ -28,7 +26,6 @@ from starlette.staticfiles import StaticFiles
 
 from dealpilot.changes.fields import FIELDS
 from dealpilot.core.config import Settings
-from dealpilot.db import audit
 from dealpilot.db.models import Deal, Document, Extraction, Interaction, ProposedChange, User
 from dealpilot.documents.content import EmailContent, ProposalContent
 from dealpilot.documents.export import to_eml
@@ -46,10 +43,9 @@ from dealpilot.review.service import (
     review_changes,
     review_document,
 )
+from dealpilot.web import login
 from dealpilot.web.login import (
-    COOKIE,
     MAX_BODY,
-    LoginNeeded,
     PageUser,
     SessionDep,
     SettingsDep,
@@ -57,11 +53,9 @@ from dealpilot.web.login import (
     same_origin,
 )
 from dealpilot.web.render import FOLDER, render
-from dealpilot.web.tokens import SESSION_LIFETIME, issue, person_with, revoke
 from dealpilot.web.transcript import cut
 from dealpilot.web.views import list_deals, load_deal
 
-log = logging.getLogger(__name__)
 PER_PAGE = 50
 
 ALREADY_DECIDED = "Somebody had already decided this, so nothing has changed."
@@ -94,8 +88,6 @@ SAID = {
         "already_decided": ALREADY_DECIDED,
     },
 }
-# Where the login page may send somebody afterwards: our own pages, nothing else.
-OUR_PAGES = re.compile(r"/(deals(/[0-9a-f-]{36})?|status)(\?[\w=&-]*)?")
 
 
 @dataclass(frozen=True)
@@ -107,86 +99,31 @@ class Problem:
     typed: dict[str, str] = field(default_factory=dict)
 
 
-# Every form, the login included, must come from one of our own pages.
-public = APIRouter(
-    include_in_schema=False, dependencies=[Depends(same_origin)], max_body_size=MAX_BODY
-)
-# ... and every page but the login needs somebody logged in, also a page added later.
-private = APIRouter(
+router = APIRouter(
     include_in_schema=False,
-    dependencies=[Depends(same_origin), Depends(page_user)],
+    dependencies=[Depends(same_origin), Depends(page_user)],  # every page, also one added later
     max_body_size=MAX_BODY,
 )
-
-
-# --- login --------------------------------------------------------------------------------
-
-
-@public.get("/login")
-async def login_page(request: Request, next_: Annotated[str, Query(alias="next")] = "") -> Response:
-    return render(request, "login.html", {"next": next_, "refused": False})
-
-
-@public.post("/login")
-async def login(
-    request: Request,
-    session: SessionDep,
-    token: Annotated[str, Form()] = "",
-    next_: Annotated[str, Form(alias="next")] = "",
-) -> Response:
-    """Swap a personal token for a session, which lives in the cookie for 12 hours."""
-    user = await person_with(session, token.strip(), "personal")
-    if user is None:
-        log.warning("login refused")
-        context = {"next": next_, "refused": True}
-        return render(request, "login.html", context, status_code=status.HTTP_403_FORBIDDEN)
-    cookie = await issue(session, user, "session", SESSION_LIFETIME)
-    audit.record(
-        session,
-        actor_type="human_web",
-        actor_id=user.email,
-        action="web.login",
-        entity_type="user",
-        entity_id=user.id,
-    )
-    await session.commit()
-    response = RedirectResponse(
-        next_ if OUR_PAGES.fullmatch(next_) else "/deals", status.HTTP_303_SEE_OTHER
-    )
-    response.set_cookie(
-        COOKIE,
-        cookie,
-        max_age=int(SESSION_LIFETIME.total_seconds()),
-        httponly=True,  # no script can read it
-        samesite="lax",  # no other site can post with it
-        # Only over https. On your own machine there is none, and nobody in between either.
-        secure=request.url.hostname not in ("localhost", "127.0.0.1"),
-    )
-    return response
-
-
-@public.post("/logout")
-async def logout(request: Request, session: SessionDep) -> Response:
-    await revoke(session, request.cookies.get(COOKIE, ""))
-    await session.commit()
-    response = RedirectResponse("/login", status.HTTP_303_SEE_OTHER)
-    response.delete_cookie(COOKIE)
-    return response
 
 
 # --- deals --------------------------------------------------------------------------------
 
 
-@public.get("/")
+@router.get("/")
 async def home() -> Response:
     return RedirectResponse("/deals")
 
 
-@private.get("/deals")
+@router.get("/deals")
 async def deals_page(
-    request: Request, user: PageUser, session: SessionDep, page: Annotated[int, Query(ge=1)] = 1
+    request: Request,
+    user: PageUser,
+    session: SessionDep,
+    settings: SettingsDep,
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
 ) -> Response:
-    found = await list_deals(session, limit=PER_PAGE + 1, offset=(page - 1) * PER_PAGE)
+    by = from_web(user, settings)
+    found = await list_deals(session, by, limit=PER_PAGE + 1, offset=(page - 1) * PER_PAGE)
     context = {
         "user": user,
         "deals": found[:PER_PAGE],
@@ -196,7 +133,7 @@ async def deals_page(
     return render(request, "deals.html", context)
 
 
-@private.get("/deals/{deal_id}")
+@router.get("/deals/{deal_id}")
 async def deal_page(
     request: Request,
     deal_id: uuid.UUID,
@@ -228,7 +165,7 @@ async def _deal_page(
     if deal is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no such deal.")
     by = from_web(user, settings)
-    detail = await load_deal(session, deal, you_may_decide=by.may_decide(deal))
+    detail = await load_deal(session, deal, by)
     waiting = [c for c in detail.changes if c.status == "pending"]
     # The conversation asked for, else the latest one with something to decide, else the latest.
     known = [c.id for c in detail.conversations]
@@ -278,7 +215,7 @@ def _back(
 # --- decisions ----------------------------------------------------------------------------
 
 
-@private.post("/changes/{change_id}/decision")
+@router.post("/changes/{change_id}/decision")
 async def decide_change(
     request: Request,
     change_id: uuid.UUID,
@@ -317,7 +254,7 @@ async def decide_change(
     return _back(change.deal_id, "changes", results[0].outcome, conversation)
 
 
-@private.post("/deals/{deal_id}/approve-all")
+@router.post("/deals/{deal_id}/approve-all")
 async def approve_all(
     deal_id: uuid.UUID,
     user: PageUser,
@@ -343,7 +280,7 @@ async def approve_all(
     return _back(deal_id, "changes", said, conversation)
 
 
-@private.post("/documents/{document_id}/decision")
+@router.post("/documents/{document_id}/decision")
 async def decide_document(
     request: Request,
     document_id: uuid.UUID,
@@ -382,7 +319,7 @@ async def decide_document(
     return _back(document.deal_id, at, result.outcome)
 
 
-@private.post("/deals/{deal_id}/proposals")
+@router.post("/deals/{deal_id}/proposals")
 async def draft_proposal(
     request: Request,
     deal_id: uuid.UUID,
@@ -417,7 +354,7 @@ async def draft_proposal(
     return _back(deal_id, "proposal", "drafted")
 
 
-@private.get("/documents/{document_id}/file")
+@router.get("/documents/{document_id}/file")
 async def download(document_id: uuid.UUID, session: SessionDep) -> Response:
     """A proposal as PDF, also before it is approved: somebody has to look at it first. An
     approved follow-up as a file that opens as a draft in a mail app."""
@@ -442,7 +379,7 @@ def _file(content: bytes, media_type: str, disposition: str) -> Response:
 # --- status -------------------------------------------------------------------------------
 
 
-@private.get("/status")
+@router.get("/status")
 async def status_page(
     request: Request,
     user: PageUser,
@@ -464,12 +401,6 @@ async def status_page(
 
 
 # --- errors, and how all of it is added to the app -------------------------------------------
-
-
-async def _to_login(request: Request, _: Exception) -> Response:
-    here = request.url.path + (f"?{request.url.query}" if request.url.query else "")
-    back = f"?next={quote(here)}" if request.method == "GET" and OUR_PAGES.fullmatch(here) else ""
-    return RedirectResponse(f"/login{back}", status.HTTP_303_SEE_OTHER)
 
 
 def _is_a_person(request: Request) -> bool:
@@ -496,8 +427,8 @@ async def _invalid(request: Request, exc: Exception) -> Response:
 
 def add_pages(app: FastAPI) -> None:
     app.mount("/static", StaticFiles(directory=FOLDER / "static"))
-    app.include_router(public)
-    app.include_router(private)
-    app.add_exception_handler(LoginNeeded, _to_login)
+    app.include_router(login.router)
+    app.include_router(router)
+    app.add_exception_handler(login.LoginNeeded, login.to_login_page)
     app.add_exception_handler(StarletteHTTPException, _http_error)
     app.add_exception_handler(RequestValidationError, _invalid)

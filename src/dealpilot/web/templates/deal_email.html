@@ -19,7 +19,7 @@
   <div class="letter">{{ email.content.body }}</div>
   {% if email.status == "approved" %}
   <p><a class="button" href="/documents/{{ email.id }}/file">Download for your mail app</a></p>
-  {% elif email.status == "draft" and detail.you_may_decide %}
+  {% elif email.status == "draft" and deal.you_may_decide %}
   <div class="choices">
     <form method="post" action="/documents/{{ email.id }}/decision">
       <button class="go" name="decision" value="approve">Approve<span class="unseen"> the email</span></button>
