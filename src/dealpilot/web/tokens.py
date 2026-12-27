@@ -26,7 +26,6 @@ def _hash(token: str) -> str:
 
 async def issue(session: AsyncSession, user: User, kind: Kind, lifetime: timedelta) -> str:
     """A new token for this person. This return value is the only copy of it."""
-    await session.execute(delete(AccessToken).where(AccessToken.expires_at < func.now()))
     token = f"dp_{secrets.token_urlsafe(32)}"  # the prefix lets secret scanners recognise it
     session.add(
         AccessToken(
@@ -37,6 +36,9 @@ async def issue(session: AsyncSession, user: User, kind: Kind, lifetime: timedel
         )
     )
     await session.flush()
+    # Clean up only now. The insert has locked the person's row, and everybody here locks that row
+    # before any tokens. In the other order, a login and `token create` could wait for each other.
+    await session.execute(delete(AccessToken).where(AccessToken.expires_at < func.now()))
     return token
 
 
