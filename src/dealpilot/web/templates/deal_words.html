@@ -1,7 +1,7 @@
 <section class="sheet words">
   <h2>{{ source.title or "Untitled" }}</h2>
   <p>{{ source.kind | capitalize }} on {{ source.occurred_at.date() | day }}.
-    {% if located %}Marked are the words that changes come from.{% endif %}</p>
+    {% if located %}The changes come from the marked words.{% endif %}</p>
   <div class="said-there" role="region" aria-label="What was said" tabindex="0">
     {% for turn in turns %}
     <p class="turn{{ ' ours' if turn.ours }}">

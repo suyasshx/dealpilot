@@ -34,7 +34,6 @@ class DecisionRequest(BaseModel):
     decision: Literal["approve", "edit", "reject"]
     value: str | None = Field(
         None,
-        max_length=5_000,
         description="Only for `edit`: the right value, as a person would type it, such as "
         "`30000`, `2027-03-31` or `iso27001, soc2`. An empty string clears the field.",
     )

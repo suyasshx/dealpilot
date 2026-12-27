@@ -8,7 +8,7 @@ current state (no state is kept in Slack).
 
 from typing import Any
 
-from dealpilot.changes.fields import FIELDS, Json
+from dealpilot.changes.fields import FIELDS, MAX_TYPED, Json
 from dealpilot.changes.policy import POLICY_ID
 from dealpilot.db.models import (
     Approval,
@@ -190,7 +190,7 @@ def edit_modal(change: ProposedChange) -> dict[str, Any]:
                 "element": {
                     "type": "plain_text_input",
                     "action_id": EDIT_ACTION,
-                    "initial_value": initial_text[:3000],
+                    "initial_value": initial_text[:MAX_TYPED],
                 },
             },
         ],
