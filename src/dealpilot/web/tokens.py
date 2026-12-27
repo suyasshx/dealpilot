@@ -1,0 +1,78 @@
+"""Access tokens: what lets a person in.
+
+A personal token is made with `dealpilot token create` and shown once. The API takes it as it
+is; the login page swaps it for a session, which the browser keeps in a cookie. Both are 256
+random bits. Nobody can guess that, so a plain SHA-256 is enough: slow password hashes are for
+secrets people make up. The hash is all we store.
+"""
+
+import hashlib
+import secrets
+from datetime import timedelta
+from typing import Literal
+
+from sqlalchemy import delete, func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from dealpilot.db.models import AccessToken, User
+
+Kind = Literal["personal", "session"]
+SESSION_LIFETIME = timedelta(hours=12)
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def issue(session: AsyncSession, user: User, kind: Kind, lifetime: timedelta) -> str:
+    """A new token for this person. This return value is the only copy of it."""
+    await session.execute(delete(AccessToken).where(AccessToken.expires_at < func.now()))
+    token = f"dp_{secrets.token_urlsafe(32)}"  # the prefix lets secret scanners recognise it
+    session.add(
+        AccessToken(
+            user_id=user.id,
+            kind=kind,
+            token_sha256=_hash(token),
+            expires_at=func.now() + lifetime,
+        )
+    )
+    await session.flush()
+    return token
+
+
+async def person_with(session: AsyncSession, token: str, kind: Kind) -> User | None:
+    """Whose token this is. None if it is unknown, expired, revoked, or of the other kind: a
+    session doesn't open the API, and a personal token is no use as a cookie."""
+    return await session.scalar(
+        select(User)
+        .join(AccessToken, AccessToken.user_id == User.id)
+        .where(
+            AccessToken.token_sha256 == _hash(token),
+            AccessToken.kind == kind,
+            AccessToken.revoked_at.is_(None),
+            AccessToken.expires_at > func.now(),
+        )
+    )
+
+
+async def revoke(session: AsyncSession, token: str) -> None:
+    await session.execute(
+        update(AccessToken)
+        .where(AccessToken.token_sha256 == _hash(token), AccessToken.revoked_at.is_(None))
+        .values(revoked_at=func.now())
+    )
+
+
+async def revoke_all(session: AsyncSession, user: User) -> int:
+    """Lock this person out everywhere, open sessions included. Returns how many tokens ended."""
+    ended = await session.execute(
+        update(AccessToken)
+        .where(
+            AccessToken.user_id == user.id,
+            AccessToken.revoked_at.is_(None),
+            AccessToken.expires_at > func.now(),
+        )
+        .values(revoked_at=func.now())
+        .returning(AccessToken.id)
+    )
+    return len(ended.all())

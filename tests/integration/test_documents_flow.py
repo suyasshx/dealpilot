@@ -28,7 +28,6 @@ from dealpilot.db.models import (
     LlmCall,
     OutboxEvent,
     ProposedChange,
-    User,
 )
 from dealpilot.documents.content import EmailContent, ProposalContent
 from dealpilot.documents.follow_up import Draft
@@ -42,6 +41,7 @@ from dealpilot.worker.runner import Worker
 from tests.fakes import BRANDT_INSIGHTS, FakeCrm, FakeLlm, FakeSlack
 from tests.integration.helpers import (
     Sessions,
+    drain,
     drain_relay,
     fixture_payload,
     hubspot_change,
@@ -62,11 +62,6 @@ GOOD = Draft(
 )
 
 
-async def drain(worker: Worker) -> None:
-    while await worker.run_once():
-        pass
-
-
 async def documents(sessions: Sessions) -> list[Document]:
     async with sessions() as s:
         rows = select(Document).order_by(Document.created_at).options(undefer(Document.pdf))
@@ -83,22 +78,6 @@ async def draft(sessions: Sessions, settings: Settings, **options: Any) -> Docum
     async with sessions() as s, s.begin():
         values = {"actor_type": "human_slack", "actor_id": OWNER, "today": TODAY, **options}
         return await draft_proposal(s, deal.id, settings=settings, **values)
-
-
-@pytest.fixture
-async def called(client: AsyncClient, worker: Worker, sessionmaker: Sessions) -> None:
-    """The Brandt call, processed: 4 changes applied by policy, 6 waiting for Jonas."""
-    async with sessionmaker() as s, s.begin():
-        s.add(User(name="Jonas Weber", email="jonas.weber@complyco.example", slack_user_id=OWNER))
-    await post_payload(client, fixture_payload("brandt_discovery_call"), key="k1")
-    await drain(worker)
-
-
-@pytest.fixture
-async def sized(called: None, sessionmaker: Sessions) -> None:
-    """The deal can be priced: its company size is known."""
-    async with sessionmaker() as s, s.begin():
-        await s.execute(update(Account).values(employee_count=140))
 
 
 @pytest.fixture

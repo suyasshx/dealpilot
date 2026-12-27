@@ -30,6 +30,11 @@ def escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def person(actor_id: str) -> str:
+    """Slack users decide under their Slack id, people on the web under their email address."""
+    return escape(actor_id) if "@" in actor_id else f"<@{actor_id}>"
+
+
 def _value(field: str, value: Json) -> str:
     return escape(FIELDS[field].render(value))
 
@@ -39,7 +44,7 @@ def _outcome(change: ProposedChange, approval: Approval | None) -> str:
         who = (
             "automatically (low risk, high confidence)"
             if approval.actor_id == POLICY_ID
-            else f"by <@{approval.actor_id}>"
+            else f"by {person(approval.actor_id)}"
         )
         verb = "Edited and applied" if approval.decision == "edit" else "Applied"
         final = (
@@ -47,7 +52,7 @@ def _outcome(change: ProposedChange, approval: Approval | None) -> str:
         )
         return f":white_check_mark: {verb} {who}{final}"
     if change.status == "rejected" and approval is not None:
-        return f":x: Rejected by <@{approval.actor_id}>"
+        return f":x: Rejected by {person(approval.actor_id)}"
     if change.status == "conflict":
         return ":warning: Not applied: the deal changed since this was proposed. Check the CRM."
     if change.status == "superseded":
