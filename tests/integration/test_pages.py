@@ -31,8 +31,10 @@ from dealpilot.db.models import (
     User,
 )
 from dealpilot.documents.content import EmailContent
+from dealpilot.web import pages
 from dealpilot.web.login import COOKIE
 from dealpilot.web.tokens import issue
+from dealpilot.web.views import DealDetail, load_deal
 from dealpilot.worker.kinds import EXTRACT_INTERACTION
 from dealpilot.worker.queue import enqueue
 from dealpilot.worker.runner import Worker
@@ -376,6 +378,19 @@ async def test_a_call_that_was_not_read_says_so(
     page = (await jonas.get(address)).text
     assert "changes wait for you" in page
     assert not re.search("be(ing)? read", page)
+
+
+async def test_a_call_that_comes_in_while_the_page_loads(
+    jonas: AsyncClient, sessionmaker: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def load(*args: Any) -> DealDetail:
+        # The conversations are read first, so here they were read just before the call came in.
+        return (await load_deal(*args)).model_copy(update={"conversations": []})
+
+    monkeypatch.setattr(pages, "load_deal", load)
+    page = await jonas.get(f"/deals/{(await the_deal(sessionmaker)).id}")
+    assert page.status_code == 200
+    assert "7 changes wait for you" in page.text
 
 
 async def test_everybody_reads_but_only_the_owner_decides(

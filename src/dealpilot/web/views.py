@@ -205,6 +205,7 @@ async def load_deal(session: AsyncSession, deal: Deal, by: Reviewer) -> DealDeta
     return DealDetail(
         deal=_summary(summary, by),
         fields={name: spec.to_json(getattr(deal, name)) for name, spec in FIELDS.items()},
+        # Before the changes: so a call that is shown as read never comes without its changes.
         conversations=await _conversations(session, deal.id),
         changes=await _changes(session, deal.id, names),
         documents=await _documents(session, deal.id, names),

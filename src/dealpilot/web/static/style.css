@@ -352,9 +352,17 @@ dd {
 }
 
 .conversations a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
   padding: 0.5rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 4px;
+}
+
+.conversations .wrong {
+  margin: 0;
 }
 
 .conversations [aria-current] {

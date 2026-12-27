@@ -189,7 +189,7 @@ async def _deal_page(
             "detail": detail,
             "deal": detail.deal,
             "source": source,
-            "reading": reading[conversation] if conversation else None,
+            "reading": reading.get(conversation) if conversation else None,
             "turns": turns,
             "located": {c.id for turn in turns for piece in turn.pieces for c in piece.ends},
             "waiting": [c for c in changes if c.status == "pending"],

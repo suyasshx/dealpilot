@@ -9,10 +9,14 @@
     {%- else %}Nothing to decide{% endif -%}
   </h2>
   {{ message(said.get("changes")) }}
-  {% if not waiting and reading == "in_progress" %}
-  <p>What it changes will be listed here. Reload the page to see it.</p>
-  {% elif not waiting and reading == "failed" %}
-  <p>So nothing is proposed from it. Whoever runs DealPilot can have it read again with
+  {# If changes wait, they are from an earlier reading. #}
+  {% if reading == "in_progress" %}
+  <p>{% if waiting %}This {{ source.kind }} is being read again. {% endif -%}
+    What it changes will be listed here. Reload the page to see it.</p>
+  {% elif reading == "failed" %}
+  <p>{% if waiting %}The last attempt to read this {{ source.kind }} failed.
+    {%- else %}So nothing is proposed from it.{% endif %}
+    Whoever runs DealPilot can have it read again with
     <code>dealpilot extract requeue {{ source.id }}</code>.</p>
   {% endif %}
   {% if waiting and not deal.you_may_decide %}
