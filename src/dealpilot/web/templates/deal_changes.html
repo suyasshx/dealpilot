@@ -1,20 +1,20 @@
 {% from "parts.html" import message, outcome, value_input, values %}
 <section class="sheet decide" id="changes">
   {% set who = "you" if deal.you_may_decide else (deal.owner or "an admin") %}
+  {% set read_before = waiting or decided %}
   <h2>
     {%- if waiting | length == 1 %}1 change waits for {{ who }}
     {%- elif waiting %}{{ waiting | length }} changes wait for {{ who }}
-    {%- elif reading == "in_progress" %}This {{ source.kind }} is still being read
-    {%- elif reading == "failed" %}This {{ source.kind }} couldn't be read
+    {%- elif reading == "in_progress" and not read_before %}This {{ source.kind }} is still being read
+    {%- elif reading == "failed" and not read_before %}This {{ source.kind }} couldn't be read
     {%- else %}Nothing to decide{% endif -%}
   </h2>
   {{ message(said.get("changes")) }}
-  {# If changes wait, they are from an earlier reading. #}
   {% if reading == "in_progress" %}
-  <p>{% if waiting %}This {{ source.kind }} is being read again. {% endif -%}
+  <p>{% if read_before %}This {{ source.kind }} is being read again. {% endif -%}
     What it changes will be listed here. Reload the page to see it.</p>
   {% elif reading == "failed" %}
-  <p>{% if waiting %}The last attempt to read this {{ source.kind }} failed.
+  <p>{% if read_before %}The last attempt to read this {{ source.kind }} failed.
     {%- else %}So nothing is proposed from it.{% endif %}
     Whoever runs DealPilot can have it read again with
     <code>dealpilot extract requeue {{ source.id }}</code>.</p>
