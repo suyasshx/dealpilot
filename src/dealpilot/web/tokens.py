@@ -55,6 +55,22 @@ async def person_with(session: AsyncSession, token: str, kind: Kind) -> User | N
     )
 
 
+async def log_in(session: AsyncSession, token: str) -> tuple[User, str] | None:
+    """Swap a personal token for a session: whose it is, and the new session's token."""
+    user = await person_with(session, token, "personal")
+    if user is None:
+        return None
+    # revoke_all() takes the same lock. So either it sees this session, or we see its work here.
+    await _lock(session, user)
+    if await person_with(session, token, "personal") is None:
+        return None
+    return user, await issue(session, user, "session", SESSION_LIFETIME)
+
+
+async def _lock(session: AsyncSession, user: User) -> None:
+    await session.execute(select(User.id).where(User.id == user.id).with_for_update())
+
+
 async def revoke(session: AsyncSession, token: str) -> None:
     await session.execute(
         update(AccessToken)
@@ -65,6 +81,7 @@ async def revoke(session: AsyncSession, token: str) -> None:
 
 async def revoke_all(session: AsyncSession, user: User) -> int:
     """Lock this person out everywhere, open sessions included. Returns how many tokens ended."""
+    await _lock(session, user)
     ended = await session.execute(
         update(AccessToken)
         .where(

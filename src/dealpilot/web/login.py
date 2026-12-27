@@ -17,7 +17,7 @@ from dealpilot.core.config import Settings
 from dealpilot.db import audit
 from dealpilot.db.models import User
 from dealpilot.web.render import render
-from dealpilot.web.tokens import SESSION_LIFETIME, issue, person_with, revoke
+from dealpilot.web.tokens import SESSION_LIFETIME, log_in, person_with, revoke
 
 log = logging.getLogger(__name__)
 
@@ -104,12 +104,12 @@ async def login(
     next_: Annotated[str, Form(alias="next")] = "",
 ) -> Response:
     """Swap a personal token for a session, which lives in the cookie for 12 hours."""
-    user = await person_with(session, token.strip(), "personal")
-    if user is None:
+    logged_in = await log_in(session, token.strip())
+    if logged_in is None:
         log.warning("login refused")
         context = {"next": next_, "refused": True}
         return render(request, "login.html", context, status_code=status.HTTP_403_FORBIDDEN)
-    cookie = await issue(session, user, "session", SESSION_LIFETIME)
+    user, cookie = logged_in
     audit.record(
         session,
         actor_type="human_web",

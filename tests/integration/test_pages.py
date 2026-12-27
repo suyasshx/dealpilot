@@ -389,6 +389,37 @@ async def test_the_follow_up_from_draft_to_mail_app(
     assert message(await jonas.post(decide, data={"decision": "reject"})).startswith("Somebody")
 
 
+async def test_every_open_email_can_be_decided(jonas: AsyncClient, sessionmaker: Sessions) -> None:
+    deal = await the_deal(sessionmaker)
+    [first] = await rows(sessionmaker, Extraction)
+    person = {"name": "Katrin", "email": "k@brandt.example"}
+    async with sessionmaker() as s, s.begin():
+        second = Extraction(
+            interaction_id=first.interaction_id, version=2, status="succeeded", model="m",
+            prompt_version="p", schema_version="s",
+        )  # fmt: skip
+        s.add(second)
+        await s.flush()
+        for version, extraction in enumerate((first, second), start=1):
+            content = EmailContent.model_validate(
+                {"sender": person, "to": [person], "subject": f"Email {version}", "body": "Hi",
+                 "facts": {}}
+            )  # fmt: skip
+            s.add(
+                Document(
+                    deal_id=deal.id, kind="follow_up_email", version=version,
+                    extraction_id=extraction.id, content=content.model_dump(mode="json"),
+                    created_by="dealpilot",
+                )
+            )  # fmt: skip
+    page = (await jonas.get(f"/deals/{deal.id}")).text
+    open_emails = await rows(sessionmaker, Document)
+    assert len(open_emails) == 2
+    for email in open_emails:
+        assert f"/documents/{email.id}/decision" in page
+        assert f'id="subject-{email.id}"' in page
+
+
 @pytest.mark.usefixtures("sized")
 async def test_a_proposal_from_draft_to_amount(jonas: AsyncClient, sessionmaker: Sessions) -> None:
     deal = await the_deal(sessionmaker)

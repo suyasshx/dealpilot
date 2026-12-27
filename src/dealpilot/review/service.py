@@ -20,6 +20,7 @@ from dealpilot.changes.service import DecisionResult, decide
 from dealpilot.changes.settled import draft_follow_up_if_settled
 from dealpilot.core.config import Settings
 from dealpilot.core.logging import correlation_id_var
+from dealpilot.core.text import can_be_stored
 from dealpilot.db import audit
 from dealpilot.db.models import Deal, Document, ProposedChange, User
 from dealpilot.documents.service import (
@@ -213,8 +214,12 @@ def email_problems(subject: str, body: str) -> dict[str, str]:
     """What is wrong with an email somebody typed. A person may write anything; it only has to
     be an email."""
     problems = {}
-    if not subject or "\n" in subject or "\r" in subject:
+    # splitlines() as in Python's email library, which refuses a header with any line break it
+    # knows, U+2028 included. An approved email is final, so that must not come out later.
+    if len(subject.splitlines()) != 1 or not can_be_stored(subject):
         problems["subject"] = "Write a subject, on one line."
     if not body:
         problems["body"] = "Write the email."
+    elif not can_be_stored(body):
+        problems["body"] = "This contains a character that isn't text. Type it again."
     return problems
