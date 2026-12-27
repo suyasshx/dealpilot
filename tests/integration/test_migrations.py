@@ -124,9 +124,10 @@ async def test_0004_can_be_rolled_back_with_documents(
         assert await conn.scalar(text("SELECT status FROM outbox")) == "skipped"
 
 
+@pytest.mark.parametrize("revision", ["0004", "0002"])  # 0003 replaces the same check
 @pytest.mark.usefixtures("called")
 async def test_0005_keeps_what_was_decided_on_the_web(
-    engine: AsyncEngine, sessionmaker: Sessions
+    engine: AsyncEngine, sessionmaker: Sessions, revision: str
 ) -> None:
     async with sessionmaker() as s, s.begin():
         waiting = select(ProposedChange).where(ProposedChange.status == "pending").limit(1)
@@ -141,17 +142,22 @@ async def test_0005_keeps_what_was_decided_on_the_web(
             return (await conn.scalar(text(approvals)), await conn.scalar(text(updates)))
 
     assert await decided_on_the_web() == (1, 1)
-    await migrate(engine, command.downgrade, "0004")
+    await migrate(engine, command.downgrade, revision)
     try:
         assert await decided_on_the_web() == (1, 1)
-        with pytest.raises(IntegrityError):  # the code before M7 knows nobody on the web
+        # The code before M7 knows nobody on the web.
+        with pytest.raises(IntegrityError, match="ck_audit_log_actor_type_valid"):
             async with engine.begin() as conn:
                 await conn.execute(
                     text(
-                        "INSERT INTO audit_log (actor_type, action, entity_type, entity_id)"
-                        " VALUES ('human_web', 'x', 'deal', gen_random_uuid())"
+                        "INSERT INTO audit_log"
+                        " (actor_type, action, entity_type, entity_id, old_value, new_value)"
+                        " VALUES ('human_web', 'x', 'deal', gen_random_uuid(), 'null', 'null')"
                     )
                 )
     finally:
         await migrate(engine, command.upgrade, "head")
     assert await decided_on_the_web() == (1, 1)
+    async with engine.begin() as conn:  # and every check holds for the old rows, too
+        not_valid = "SELECT count(*) FROM pg_constraint WHERE NOT convalidated"
+        assert await conn.scalar(text(not_valid)) == 0
