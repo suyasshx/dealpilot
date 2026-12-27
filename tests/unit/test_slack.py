@@ -8,9 +8,17 @@ import pytest
 import respx
 
 from dealpilot.changes.policy import POLICY_ID
-from dealpilot.db.models import Approval, Deal, Extraction, Interaction, ProposedChange
+from dealpilot.db.models import (
+    Approval,
+    Deal,
+    Document,
+    Extraction,
+    Interaction,
+    ProposedChange,
+)
 from dealpilot.slack.blocks import edit_modal, escape, review_blocks
 from dealpilot.slack.client import HttpSlackClient, SlackError, build_slack_client
+from dealpilot.slack.documents import document_blocks
 from dealpilot.slack.signatures import SlackSignatureError, sign, verify
 from tests.conftest import make_settings
 
@@ -156,6 +164,29 @@ def test_decided_change_shows_outcome_instead_of_buttons() -> None:
     blocks = _review("rejected", by_rep)
     assert "Rejected by <@UJONAS>" in str(blocks)
     assert not [b for b in blocks if b["type"] == "actions"]
+
+
+def test_who_decided_on_the_web_is_not_a_slack_mention() -> None:
+    jonas = "jonas.weber@complyco.example"
+    by_jonas = Approval(decision="edit", actor_id=jonas, final_value=28000)
+    assert f"Edited and applied by {jonas}: €28,000" in str(_review("approved", by_jonas))
+    by_jonas = Approval(decision="reject", actor_id=jonas, final_value=None)
+    assert f"Rejected by {jonas}" in str(_review("rejected", by_jonas))
+    deal = Deal(name="Brandt - ISO")
+    for by, shown in ((jonas, jonas), ("UJONAS", "<@UJONAS>")):
+        email = Document(
+            kind="follow_up_email",
+            status="approved",
+            decided_by=by,
+            content={
+                "sender": {"name": "Jonas Weber", "email": jonas},
+                "to": [],
+                "subject": "Hello",
+                "body": "Hi",
+                "facts": {},
+            },
+        )
+        assert f"Approved by {shown}" in str(document_blocks(email, deal))
 
 
 def test_edit_modal_carries_the_change_id_and_current_value() -> None:

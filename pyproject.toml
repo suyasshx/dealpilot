@@ -5,7 +5,7 @@ description = "Event-driven backend that turns B2B sales calls and emails into r
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "fastapi>=0.115",
+    "fastapi>=0.165",
     "uvicorn[standard]>=0.32",
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",
@@ -16,6 +16,8 @@ dependencies = [
     "typer>=0.15",
     "anthropic>=1.0",
     "reportlab>=5.1",
+    "jinja2>=3.1.6",
+    "python-multipart>=0.0.37",
 ]
 
 [project.scripts]
