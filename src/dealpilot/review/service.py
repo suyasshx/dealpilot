@@ -45,8 +45,8 @@ NOT_DECIDED = {
 class Reviewer:
     """A person who wants to decide something, and how we know who they are."""
 
-    actor_type: Literal["human_slack"]
-    actor_id: str  # their Slack user id
+    actor_type: Literal["human_slack", "human_web"]
+    actor_id: str  # their Slack user id, or on the web their email address
     user_id: uuid.UUID | None  # None: somebody in Slack who isn't a DealPilot user
     is_admin: bool
 
@@ -62,6 +62,12 @@ async def from_slack(session: AsyncSession, slack_user_id: str, settings: Settin
         await session.scalar(select(User.id).where(User.slack_user_id == slack_user_id)),
         is_admin=slack_user_id in settings.slack_admin_user_ids,
     )
+
+
+def from_web(user: User, settings: Settings) -> Reviewer:
+    """Somebody who is logged in. Admins are the same people as in Slack."""
+    is_admin = user.slack_user_id in settings.slack_admin_user_ids
+    return Reviewer("human_web", user.email, user.id, is_admin)
 
 
 async def allowed(session: AsyncSession, by: Reviewer, about: ProposedChange | Document) -> bool:
