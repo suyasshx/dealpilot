@@ -14,7 +14,7 @@ from typing import Literal
 from sqlalchemy import Exists, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from dealpilot.changes.service import human_crm_edit_since, lock_deal, write_field
+from dealpilot.changes.service import ActorType, human_crm_edit_since, lock_deal, write_field
 from dealpilot.core.config import Settings
 from dealpilot.core.logging import correlation_id_var, new_correlation_id
 from dealpilot.db import audit
@@ -80,7 +80,8 @@ async def draft_proposal(
     deal_id: uuid.UUID,
     *,
     settings: Settings,
-    created_by: str,
+    actor_type: ActorType,
+    actor_id: str,
     today: date,
     years: int = 1,
     include_audit: bool = False,
@@ -120,11 +121,12 @@ async def draft_proposal(
         content=content.model_dump(mode="json"),
         pdf=pdf,
         pdf_sha256=hashlib.sha256(pdf).hexdigest(),
-        created_by=created_by,
+        created_by=actor_id,
     )
     session.add(document)
     await session.flush()
-    _audit(session, document, created_by, "document.drafted", total_cents=content.quote.total_cents)
+    total = content.quote.total_cents
+    _audit(session, document, actor_type, actor_id, "document.drafted", total_cents=total)
     await tell_slack(session, NOTIFY_DOCUMENT, document.id, settings)
     return document
 
@@ -192,6 +194,7 @@ async def decide_document(
     document_id: uuid.UUID,
     *,
     decision: Literal["approve", "edit", "reject"],
+    actor_type: ActorType,
     actor_id: str,
     is_admin: bool,
     today: date,
@@ -216,26 +219,29 @@ async def decide_document(
         return DocumentDecision("already_decided", document)
     event = {"raw_event_id": str(raw_event_id)} if raw_event_id else {}
 
+    def record(action: str, **context: object) -> None:
+        _audit(session, document, actor_type, actor_id, action, **event, **context)
+
     if decision == "reject":
         _decided(document, "rejected", actor_id)
-        _audit(session, document, actor_id, "document.rejected", **event)
+        record("document.rejected")
         return DocumentDecision("rejected", document)
 
     if why := await _outdated(session, deal, document, today):
         document.status = "superseded"
-        _audit(session, document, actor_id, "document.outdated", reason=why, **event)
+        record("document.outdated", reason=why)
         return DocumentDecision("outdated", document)
     if document.kind == "proposal":
         content = ProposalContent.model_validate(document.content)
         if content.quote.needs_admin and not is_admin:
-            _audit(session, document, actor_id, "document.decision_refused", **event)
+            record("document.decision_refused")
             return DocumentDecision("needs_admin", document)
         await write_field(
             session,
             deal,
             "amount_cents",
             content.quote.total_cents,
-            actor_type="human_slack",
+            actor_type=actor_type,
             actor_id=actor_id,
             context={"document_id": str(document.id), "reference": content.reference},
         )
@@ -245,7 +251,7 @@ async def decide_document(
         changed = {**document.content, "subject": subject, "body": body}
         document.content = EmailContent.model_validate(changed).model_dump(mode="json")
     _decided(document, "approved", actor_id)
-    _audit(session, document, actor_id, "document.approved", edited=decision == "edit", **event)
+    record("document.approved", edited=decision == "edit")
     await session.flush()
     return DocumentDecision("edited" if decision == "edit" else "approved", document)
 
@@ -298,12 +304,16 @@ def _decided(document: Document, status: str, actor_id: str) -> None:
 
 
 def _audit(
-    session: AsyncSession, document: Document, actor_id: str, action: str, **context: object
+    session: AsyncSession,
+    document: Document,
+    actor_type: ActorType,
+    actor_id: str,
+    action: str,
+    **context: object,
 ) -> None:
-    by_code = actor_id == document.created_by == "dealpilot"
     audit.record(
         session,
-        actor_type="system" if by_code else "human_slack",
+        actor_type=actor_type,
         actor_id=actor_id,
         action=action,
         entity_type="document",

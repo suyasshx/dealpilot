@@ -61,16 +61,6 @@ async def load_review(session: AsyncSession, extraction_id: uuid.UUID) -> Review
     return Review(deal, interaction, extraction, changes)
 
 
-async def approvers(session: AsyncSession, deal: Deal, settings: Settings) -> set[str]:
-    """Slack user ids allowed to decide this deal's changes: its owner, plus admins."""
-    allowed = set(settings.slack_admin_user_ids)
-    if deal.owner_id is not None:
-        owner = await session.get(User, deal.owner_id)
-        if owner is not None and owner.slack_user_id:
-            allowed.add(owner.slack_user_id)
-    return allowed
-
-
 async def recipient_for(session: AsyncSession, deal: Deal, settings: Settings) -> str | None:
     if deal.owner_id is not None:
         owner = await session.get(User, deal.owner_id)

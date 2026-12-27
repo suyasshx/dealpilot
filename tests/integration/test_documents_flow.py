@@ -81,7 +81,7 @@ async def one(sessions: Sessions, model: Any, *where: Any) -> Any:
 async def draft(sessions: Sessions, settings: Settings, **options: Any) -> Document:
     deal = await one(sessions, Deal)
     async with sessions() as s, s.begin():
-        values = {"created_by": OWNER, "today": TODAY, **options}
+        values = {"actor_type": "human_slack", "actor_id": OWNER, "today": TODAY, **options}
         return await draft_proposal(s, deal.id, settings=settings, **values)
 
 
