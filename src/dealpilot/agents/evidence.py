@@ -11,6 +11,7 @@ A fact that fails is removed (list item) or set to null (single field) and repor
 
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -65,6 +66,30 @@ def check_quote(quote: str, normalized_transcript: str) -> str | None:
     if without_label != cleaned and len(without_label.split()) >= MIN_QUOTE_WORDS:
         return None if without_label in normalized_transcript else "not_found"
     return "not_found"
+
+
+def locate(quotes: Sequence[str], transcript: str) -> list[tuple[int, int] | None]:
+    """Where each quote stands in the original text (start, end), so that a page can mark it.
+    check_quote() compares normalized text; this keeps track of where every character of that
+    came from. None: not found, for the rare text that only matches as a whole."""
+    plain_of = {char: normalize(char) or " " for char in set(transcript)}
+    plain: list[str] = []
+    origin: list[int] = []  # plain[i] was made from transcript[origin[i]]
+    for i, char in enumerate(transcript):
+        for c in plain_of[char]:
+            if c != " " or (plain and plain[-1] != " "):  # a run of whitespace counts as one
+                plain.append(c)
+                origin.append(i)
+    text = "".join(plain)
+
+    def find(quote: str) -> tuple[int, int] | None:
+        cleaned = normalize(quote).strip(_SURROUNDING)
+        for wanted in (cleaned, _SPEAKER_PREFIX.sub("", cleaned)):
+            if wanted and (start := text.find(wanted)) >= 0:
+                return origin[start], origin[start + len(wanted) - 1] + 1
+        return None
+
+    return [find(quote) for quote in quotes]
 
 
 def _is_cited(node: Any) -> bool:

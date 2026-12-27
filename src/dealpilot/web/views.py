@@ -312,5 +312,5 @@ async def _history(
 
 def _who(actor_type: str, actor_id: str | None, names: dict[str, str]) -> str:
     if actor_type in ("human_slack", "human_web"):
-        return names.get(actor_id or "", actor_id or "somebody")
-    return "somebody in HubSpot" if actor_type == "human_crm" else "DealPilot"
+        return names.get(actor_id or "", actor_id or "Somebody")
+    return "Somebody in HubSpot" if actor_type == "human_crm" else "DealPilot"

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+{% block main %}
+<form class="login sheet" method="post" action="/login">
+  <h1>Log in</h1>
+  <p>Paste your personal token. You stay logged in for 12 hours.</p>
+  <label for="token">Personal token</label>
+  <input id="token" name="token" type="password" autocomplete="current-password" required autofocus
+    {% if refused %} aria-invalid="true" aria-describedby="refused"{% endif %}>
+  {% if refused %}
+  <p class="wrong" id="refused">This token doesn't work. It may have expired or been revoked.</p>
+  {% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="go">Log in</button>
+  <p class="aside">No token yet? Whoever runs DealPilot makes one with
+    <code>dealpilot token create you@example.com</code>.</p>
+</form>
+{% endblock %}

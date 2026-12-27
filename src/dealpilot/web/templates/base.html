@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} - DealPilot</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="bar">
+  <a class="brand" href="/deals">DealPilot</a>
+  {% if user %}
+  <nav aria-label="Main">
+    {% for name in ("deals", "status") %}
+    <a href="/{{ name }}"{% if section | default("") == name %} aria-current="page"{% endif %}>{{ name | capitalize }}</a>
+    {% endfor %}
+  </nav>
+  <form class="you" method="post" action="/logout">
+    <span>{{ user.name }}</span>
+    <button>Log out</button>
+  </form>
+  {% endif %}
+</header>
+<main id="main">
+  {% block main %}{% endblock %}
+</main>
+</body>
+</html>

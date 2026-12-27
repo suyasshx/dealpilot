@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% set section = "deals" %}
+{% from "parts.html" import hubspot %}
+{% block title %}Deals{% endblock %}
+{% block main %}
+<h1>Deals</h1>
+{% if deals %}
+<div class="scroll">
+<table class="sheet deals">
+  <thead>
+    <tr>
+      <th scope="col">Deal</th>
+      <th scope="col">To decide</th>
+      <th scope="col">Stage</th>
+      <th scope="col" class="number">Amount</th>
+      <th scope="col">Owner</th>
+      <th scope="col">Last contact</th>
+      <th scope="col">HubSpot</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for deal in deals %}
+    <tr>
+      <th scope="row"><a href="/deals/{{ deal.id }}">{{ deal.name }}</a></th>
+      <td>{% if deal.waiting %}<span class="waits">{{ deal.waiting }} waiting</span>{% endif %}</td>
+      <td>{{ deal.stage | stage }}</td>
+      <td class="number">{% if deal.amount_cents is not none %}{{ deal.amount_cents | euros }}{% endif %}</td>
+      <td>{{ deal.owner or "nobody" }}</td>
+      <td>{% if deal.last_contact %}{{ deal.last_contact.date() | day }}{% endif %}</td>
+      <td>{{ hubspot(deal) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="sheet empty">
+  {% if page > 1 %}There are no more deals.{% else %}
+  There are no deals yet. A deal appears here with its first call or email.{% endif %}
+</p>
+{% endif %}
+{% if page > 1 or more %}
+<nav class="pages" aria-label="Pages">
+  {% if page > 1 %}<a href="/deals?page={{ page - 1 }}">Previous</a>{% endif %}
+  <span>Page {{ page }}</span>
+  {% if more %}<a href="/deals?page={{ page + 1 }}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

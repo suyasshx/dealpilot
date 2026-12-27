@@ -3,8 +3,9 @@ session cookie, and neither takes the other's. So a page that somebody was lured
 the API with the visitor's cookie."""
 
 from typing import Annotated
+from urllib.parse import urlsplit
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,3 +40,29 @@ async def api_user(
 
 
 ApiUser = Annotated[User, Depends(api_user)]
+
+
+class LoginNeeded(Exception):
+    """No valid session. pages.py answers this with the login page."""
+
+
+async def page_user(request: Request, session: SessionDep) -> User:
+    cookie = request.cookies.get(COOKIE)
+    user = await person_with(session, cookie, "session") if cookie else None
+    if user is None:
+        raise LoginNeeded
+    return user
+
+
+PageUser = Annotated[User, Depends(page_user)]
+
+
+def same_origin(request: Request) -> None:
+    """A browser sends our cookie with every request to us, whoever caused it. So we take a form
+    only if the browser says that one of our own pages sent it."""
+    if request.method in ("GET", "HEAD"):
+        return
+    if urlsplit(request.headers.get("origin", "")).netloc != request.headers.get("host"):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "This form didn't come from DealPilot. Open the page again."
+        )
