@@ -353,31 +353,46 @@ async def test_a_call_that_was_not_read_says_so(
     sessionmaker: Sessions,
     answer: str | Exception,
 ) -> None:
+    """An answer nobody can use, or none at all. The first time, and when it is read again."""
     later = {"call_id": "later", "started_at": "2026-12-08T10:00:00+01:00"}
     await post_payload(client, fixture_payload("brandt_discovery_call") | later, key="k2")
     await worker.run_once()  # stored, and queued for the model
     [call] = await rows(sessionmaker, Interaction, Interaction.source_ref == "later")
-    address = f"/deals/{call.deal_id}?conversation={call.id}"
-    page = (await jonas.get(address)).text
-    assert page.count("still being read") == 2  # in the list of conversations, and as a heading
 
+    async def page() -> str:
+        return (await jonas.get(f"/deals/{call.deal_id}?conversation={call.id}")).text
+
+    async def requeue() -> None:  # what the command on the page does
+        async with sessionmaker() as s, s.begin():
+            payload = {"interaction_id": str(call.id)}
+            await enqueue(
+                s, kind=EXTRACT_INTERACTION, payload=payload, correlation_id="c", max_attempts=1
+            )
+
+    assert "<h2>This call is still being read</h2>" in await page()
     fake_llm.script(answer)
     await drain(worker)
-    page = (await jonas.get(address)).text
-    assert page.count("couldn't be read") == 2
-    assert re.findall(r"dealpilot extract requeue ([\w-]+)", page) == [str(call.id)]
+    failed = await page()
+    assert "<h2>This call couldn't be read</h2>" in failed
+    assert re.findall(r"dealpilot extract requeue ([\w-]+)", failed) == [str(call.id)]
 
+    await requeue()
+    assert "<h2>This call is still being read</h2>" in await page()
     fake_llm.script(json.dumps(BRANDT_INSIGHTS))
-    async with sessionmaker() as s, s.begin():  # what that command does
-        payload = {"interaction_id": str(call.id)}
-        await enqueue(
-            s, kind=EXTRACT_INTERACTION, payload=payload, correlation_id="c", max_attempts=1
-        )
-    assert "This call is still being read" in (await jonas.get(address)).text
     await drain(worker)
-    page = (await jonas.get(address)).text
-    assert "changes wait for you" in page
-    assert not re.search("be(ing)? read", page)
+    read = await page()
+    assert "<h2>7 changes wait for you</h2>" in read
+    assert "extract requeue" not in read
+
+    await requeue()
+    again = await page()
+    assert "This call is being read again." in again
+    fake_llm.script(answer)
+    await drain(worker)
+    failed = await page()
+    assert "The last attempt to read this call failed." in failed
+    for text in (again, failed):
+        assert "<h2>7 changes wait for you</h2>" in text  # from the reading that worked
 
 
 async def test_a_call_that_comes_in_while_the_page_loads(
