@@ -5,7 +5,19 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Select, String, and_, case, cast, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    RowMapping,
+    Select,
+    String,
+    and_,
+    case,
+    cast,
+    exists,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from dealpilot.changes.fields import FIELDS
@@ -21,6 +33,7 @@ from dealpilot.db.models import (
     ProposedChange,
     User,
 )
+from dealpilot.review.service import Reviewer
 
 HISTORY_LENGTH = 50
 # The audit entries worth reading in a deal's history. What was proposed is on the page anyway.
@@ -49,6 +62,7 @@ class DealSummary(BaseModel):
     stage: str
     amount_cents: int | None
     waiting: int  # changes and documents a person still has to decide
+    you_may_decide: bool
     hubspot: Literal["up_to_date", "on_its_way", "stuck", "not_there"]
     hubspot_deal_id: str | None
     last_contact: datetime | None
@@ -61,7 +75,7 @@ class Conversation(BaseModel):
     occurred_at: datetime
 
 
-class Decision(BaseModel):
+class Decided(BaseModel):
     decision: Literal["approve", "edit", "reject"]
     value: Any  # what was applied; null after a rejection
     by: str
@@ -81,7 +95,7 @@ class Change(BaseModel):
     confidence: float
     risk: Literal["low", "high"]
     status: Literal["pending", "approved", "rejected", "superseded", "conflict"]
-    decision: Decision | None
+    decision: Decided | None
     # Its delivery to HubSpot, once approved (the outbox event's status).
     hubspot: str | None
 
@@ -112,7 +126,6 @@ class HistoryEntry(BaseModel):
 
 class DealDetail(BaseModel):
     deal: DealSummary
-    you_may_decide: bool
     fields: dict[str, Any]  # every field DealPilot keeps in sync, as it is now
     conversations: list[Conversation]  # newest first
     changes: list[Change]  # by conversation, then in the order of the fields
@@ -120,7 +133,7 @@ class DealDetail(BaseModel):
     history: list[HistoryEntry]  # newest first, the last 50
 
 
-def _summaries() -> Select[Any]:
+def _summaries() -> Select[*tuple[Any, ...]]:
     def count(table: type[ProposedChange] | type[Document], status: str) -> ColumnElement[int]:
         mine = select(func.count()).where(table.deal_id == Deal.id, table.status == status)
         return mine.scalar_subquery()
@@ -133,6 +146,7 @@ def _summaries() -> Select[Any]:
     return (
         select(
             Deal.id,
+            Deal.owner_id,
             Deal.name,
             Account.name.label("account"),
             Account.employee_count.label("employees"),
@@ -155,13 +169,22 @@ def _summaries() -> Select[Any]:
     )
 
 
-async def list_deals(session: AsyncSession, *, limit: int, offset: int = 0) -> list[DealSummary]:
-    """Deals that wait for a decision first, then those with the latest contact."""
+def _summary(row: RowMapping, by: Reviewer) -> DealSummary:
+    return DealSummary.model_validate({**row, "you_may_decide": by.may_decide(row["owner_id"])})
+
+
+async def list_deals(
+    session: AsyncSession, by: Reviewer, *, limit: int, offset: int = 0
+) -> list[DealSummary]:
+    """First this person's own deals that wait for a decision, then the others that do, then the
+    rest. Among each, the latest contact first."""
     deals = _summaries().subquery()
+    waits = deals.c.waiting > 0
     rows = await session.execute(
         select(deals)
         .order_by(
-            (deals.c.waiting > 0).desc(),
+            and_(waits, deals.c.owner_id.is_not_distinct_from(by.user_id)).desc(),
+            waits.desc(),
             deals.c.last_contact.desc().nulls_last(),
             deals.c.name,
             deals.c.id,
@@ -169,15 +192,14 @@ async def list_deals(session: AsyncSession, *, limit: int, offset: int = 0) -> l
         .limit(limit)
         .offset(offset)
     )
-    return [DealSummary.model_validate(dict(row)) for row in rows.mappings()]
+    return [_summary(row, by) for row in rows.mappings()]
 
 
-async def load_deal(session: AsyncSession, deal: Deal, *, you_may_decide: bool) -> DealDetail:
+async def load_deal(session: AsyncSession, deal: Deal, by: Reviewer) -> DealDetail:
     summary = (await session.execute(_summaries().where(Deal.id == deal.id))).mappings().one()
     names = await _names(session)
     return DealDetail(
-        deal=DealSummary.model_validate(dict(summary)),
-        you_may_decide=you_may_decide,
+        deal=_summary(summary, by),
         fields={name: spec.to_json(getattr(deal, name)) for name, spec in FIELDS.items()},
         conversations=await _conversations(session, deal.id),
         changes=await _changes(session, deal.id, names),
@@ -232,7 +254,7 @@ async def _changes(
             risk=change.risk,
             status=change.status,
             decision=approval
-            and Decision(
+            and Decided(
                 decision=approval.decision,
                 value=approval.final_value,
                 by=_who(approval.actor_type, approval.actor_id, names),
@@ -277,8 +299,8 @@ async def _documents(
 async def _history(
     session: AsyncSession, deal_id: uuid.UUID, names: dict[str, str]
 ) -> list[HistoryEntry]:
-    def about(entity_type: str, *ids: Any) -> ColumnElement[bool]:
-        return and_(AuditLog.entity_type == entity_type, AuditLog.entity_id.in_(*ids))
+    def about(entity_type: str, ids: Any) -> ColumnElement[bool]:
+        return and_(AuditLog.entity_type == entity_type, AuditLog.entity_id.in_(ids))
 
     rows = await session.scalars(
         select(AuditLog)

@@ -25,8 +25,6 @@ POLICY = (
     "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
     "base-uri 'none'; frame-ancestors 'none'"
 )
-
-
 EMPTY = "empty"
 
 
@@ -55,7 +53,8 @@ def _day(when: date | str) -> str:
 
 
 def moment(at: datetime) -> str:
-    return f"{day(at.date())}, {at.astimezone(UTC):%H:%M} UTC"
+    at = at.astimezone(UTC)
+    return f"{day(at.date())}, {at:%H:%M} UTC"
 
 
 def told(entry: HistoryEntry) -> str:
@@ -85,8 +84,10 @@ def told(entry: HistoryEntry) -> str:
             return f"{entry.by} approved the {document}."
         case "document.rejected":
             return f"{entry.by} rejected the {document}."
-        case _:
+        case "document.outdated":
             return f"The {document} was out of date and can't be approved any more."
+        case _:
+            return f"{entry.action}."
 
 
 _env = Environment(

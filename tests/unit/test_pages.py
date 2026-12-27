@@ -13,8 +13,8 @@ from dealpilot.agents.evidence import locate, normalize
 from dealpilot.api.app import create_app
 from dealpilot.pricing.price_list import load_price_list
 from dealpilot.review.service import Reviewer
-from dealpilot.web.login import api_user, page_user, same_origin
-from dealpilot.web.pages import OUR_PAGES, SAID, Problem
+from dealpilot.web.login import OUR_PAGES, api_user, page_user, same_origin
+from dealpilot.web.pages import SAID, Problem
 from dealpilot.web.render import moment, render, shown, told
 from dealpilot.web.transcript import cut
 from dealpilot.web.views import Change, Conversation, DealDetail, DealSummary, HistoryEntry
@@ -158,7 +158,7 @@ def test_times_say_which_clock() -> None:
 
 def test_every_route_needs_a_login_or_a_signature() -> None:
     signed = {"/webhooks/calls", "/webhooks/emails", "/webhooks/hubspot", "/slack/interactions"}
-    for_everybody = {"/", "/health", "/login", "/logout"}
+    for_everybody = {"/health", "/login", "/logout"}
     behind_a_login = []
     for route in iter_route_contexts(create_app(make_settings()).routes):
         needs = getattr(route, "dependant", None)  # None: the API's docs and the stylesheet
@@ -168,7 +168,7 @@ def test_every_route_needs_a_login_or_a_signature() -> None:
         assert checks & {api_user, page_user}, route.path
         assert api_user in checks or same_origin in checks, route.path  # a cookie isn't enough
         behind_a_login.append(route.path)
-    assert len(behind_a_login) == 12  # so the loop above has really seen them
+    assert len(behind_a_login) == 13  # so the loop above has really seen them
 
 
 @pytest.mark.parametrize(
@@ -205,7 +205,7 @@ def _page(changes: list[Change], problem: Problem | None = None, **more: Any) ->
     deal = DealSummary(
         id=uuid.uuid4(), name=HOSTILE, account=HOSTILE, employees=140, country=None,
         owner=HOSTILE, stage="discovery", amount_cents=None, waiting=1, hubspot="on_its_way",
-        hubspot_deal_id='"><b>', last_contact=NOW,
+        hubspot_deal_id='"><b>', last_contact=NOW, you_may_decide=True,
     )  # fmt: skip
     conversations = [
         Conversation(id=i, kind="call", title=HOSTILE, occurred_at=NOW)
@@ -216,7 +216,7 @@ def _page(changes: list[Change], problem: Problem | None = None, **more: Any) ->
         new_value=HOSTILE, document=None,
     )  # fmt: skip
     detail = DealDetail(
-        deal=deal, you_may_decide=True, fields={"champion": HOSTILE, "stage": "discovery"},
+        deal=deal, fields={"champion": HOSTILE, "stage": "discovery"},
         conversations=conversations, changes=changes, documents=[], history=[entry],
     )  # fmt: skip
     turns = cut(f"{HOSTILE}: {HOSTILE} said they\nx", "call", changes, ())

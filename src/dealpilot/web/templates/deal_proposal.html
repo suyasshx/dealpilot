@@ -22,7 +22,7 @@
       <tr><th scope="row">Total over {{ quote.request.years }} year{{ "s" if quote.request.years > 1 }}, net</th><td class="number">{{ quote.total_cents | euros }}</td></tr>
     </tfoot>
   </table>
-  {% if proposal.status == "draft" and detail.you_may_decide %}
+  {% if proposal.status == "draft" and deal.you_may_decide %}
   {% set too_much = quote.needs_admin and not by.is_admin %}
   {% if too_much %}<p>The {{ quote.request.discount_percent }}% discount needs an admin's approval.</p>{% endif %}
   <form class="choices" method="post" action="/documents/{{ proposal.id }}/decision">
@@ -34,7 +34,7 @@
   <p>None yet. Its price is calculated from the company's size and the deal's frameworks.</p>
   {% endif %}
 
-  {% if detail.you_may_decide %}
+  {% if deal.you_may_decide %}
   <details class="new"{% if refused %} open{% endif %}>
     <summary>{{ "Draft a new one" if proposals else "Draft one" }}</summary>
     <form method="post" action="/deals/{{ deal.id }}/proposals">

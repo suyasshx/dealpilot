@@ -1,13 +1,13 @@
 {% from "parts.html" import message, outcome, value_input, values %}
 <section class="sheet decide" id="changes">
-  {% set who = "you" if detail.you_may_decide else (deal.owner or "an admin") %}
+  {% set who = "you" if deal.you_may_decide else (deal.owner or "an admin") %}
   <h2>
     {%- if waiting | length == 1 %}1 change waits for {{ who }}
     {%- elif waiting %}{{ waiting | length }} changes wait for {{ who }}
     {%- else %}Nothing to decide{% endif -%}
   </h2>
   {{ message(said.get("changes")) }}
-  {% if waiting and not detail.you_may_decide %}
+  {% if waiting and not deal.you_may_decide %}
   <p>Only the deal's owner or an admin can decide.</p>
   {% endif %}
 
@@ -21,7 +21,7 @@
     {% if change.id in located %}
     <a class="find" href="#words-{{ change.id }}">Find it in the {{ source.kind }}<span class="unseen"> ({{ change.label }})</span></a>
     {% endif %}
-    {% if detail.you_may_decide %}
+    {% if deal.you_may_decide %}
     <div class="choices">
       <form method="post" action="/changes/{{ change.id }}/decision">
         <button class="go" name="decision" value="approve">Approve<span class="unseen"> {{ change.label }}</span></button>
@@ -39,7 +39,7 @@
   </article>
   {% endfor %}
 
-  {% if waiting | length > 1 and detail.you_may_decide %}
+  {% if waiting | length > 1 and deal.you_may_decide %}
   <form class="all" method="post" action="/deals/{{ deal.id }}/approve-all">
     <input type="hidden" name="conversation" value="{{ source.id }}">
     {% for change in waiting %}

@@ -171,11 +171,27 @@ async def test_a_form_from_somewhere_else_is_refused(
 # --- deals and decisions --------------------------------------------------------------------
 
 
-async def test_the_list_shows_what_waits(jonas: AsyncClient, sessionmaker: Sessions) -> None:
+async def test_the_list_starts_with_what_waits_for_you(
+    jonas: AsyncClient, lena: AsyncClient, sessionmaker: Sessions
+) -> None:
+    [lenas_id] = [u.id for u in await rows(sessionmaker, User, User.email == LENA)]
     await make_deal(sessionmaker, "Aalto")
-    page = (await jonas.get("/")).text
-    assert page.index("Brandt Spedition") < page.index("Aalto")
-    assert "7 waiting" in page
+    theirs = await make_deal(sessionmaker, "Zander", owner_id=lenas_id)
+    async with sessionmaker() as s, s.begin():
+        extraction = (await s.scalars(select(Extraction))).one()
+        s.add(_proposal(extraction.id, theirs, "metrics", "x"))
+
+    def names(page: Response) -> list[str]:
+        return re.findall(r'<a href="/deals/[^"]*">(\w+)', page.text)
+
+    marked = '<span class="waits">{} waiting</span>'
+    his = await jonas.get("/")
+    assert names(his) == ["Brandt", "Zander", "Aalto"]
+    assert marked.format(7) in his.text
+    assert marked.format(1) not in his.text  # somebody else's, so not his to decide
+    hers = await lena.get("/deals")
+    assert names(hers) == ["Zander", "Brandt", "Aalto"]
+    assert marked.format(1) in hers.text
     assert "There are no more deals." in (await jonas.get("/deals?page=2")).text
 
 

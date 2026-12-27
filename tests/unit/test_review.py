@@ -2,7 +2,7 @@ import uuid
 
 import pytest
 
-from dealpilot.db.models import Deal, ProposedChange
+from dealpilot.db.models import ProposedChange
 from dealpilot.review.service import Reviewer, email_problems, review_changes
 from tests.conftest import make_settings
 
@@ -27,7 +27,7 @@ def person(user_id: uuid.UUID | None, *, is_admin: bool = False) -> Reviewer:
 def test_the_owner_and_admins_may_decide(
     by: Reviewer, owner_id: uuid.UUID | None, may: bool
 ) -> None:
-    assert by.may_decide(Deal(name="Brandt", owner_id=owner_id)) is may
+    assert by.may_decide(owner_id) is may
 
 
 async def test_one_permission_never_covers_a_second_deal() -> None:

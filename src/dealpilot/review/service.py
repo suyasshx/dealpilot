@@ -55,9 +55,9 @@ class Reviewer:
     user_id: uuid.UUID | None  # None: somebody in Slack who isn't a DealPilot user
     is_admin: bool
 
-    def may_decide(self, deal: Deal) -> bool:
-        """The deal's owner, or an admin."""
-        return self.is_admin or (self.user_id is not None and self.user_id == deal.owner_id)
+    def may_decide(self, owner_id: uuid.UUID | None) -> bool:
+        """About a deal of this owner: if it is their own, or if they are an admin."""
+        return self.is_admin or (self.user_id is not None and self.user_id == owner_id)
 
 
 async def from_slack(session: AsyncSession, slack_user_id: str, settings: Settings) -> Reviewer:
@@ -81,7 +81,7 @@ async def allowed(
     """May this person decide about it? If not, the attempt is recorded."""
     deal = about if isinstance(about, Deal) else await session.get(Deal, about.deal_id)
     assert deal is not None
-    if by.may_decide(deal):
+    if by.may_decide(deal.owner_id):
         return True
     action = {
         Deal: "proposal.draft_refused",

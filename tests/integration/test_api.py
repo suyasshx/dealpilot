@@ -131,6 +131,7 @@ async def test_deals_that_wait_for_a_decision_come_first(
     assert (aalto["waiting"], aalto["hubspot"], aalto["owner"]) == (0, "up_to_date", None)
     second_page = await client.get("/api/deals?limit=1&offset=1", headers=jonas)
     assert [d["id"] for d in second_page.json()] == [aalto["id"]]
+    assert (await client.get(f"/api/deals?offset={10**20}", headers=jonas)).status_code == 422
 
 
 async def test_a_deal_shows_every_change_with_the_sentence_it_comes_from(
@@ -156,10 +157,10 @@ async def test_a_deal_shows_every_change_with_the_sentence_it_comes_from(
     assert POLICY_ID not in str(detail)  # people see a name, not our internal id
     assert detail["fields"]["competitors"] == ["Certivo"]
     assert [c["kind"] for c in detail["conversations"]] == ["call"]
-    assert detail["you_may_decide"] is True
+    assert detail["deal"]["you_may_decide"] is True
     assert {h["action"] for h in detail["history"]} == {"deal.created", "deal.field_updated"}
 
-    assert (await client.get(path, headers=lena)).json()["you_may_decide"] is False
+    assert (await client.get(path, headers=lena)).json()["deal"]["you_may_decide"] is False
     assert (await client.get(f"/api/deals/{uuid.uuid4()}", headers=jonas)).status_code == 404
 
 

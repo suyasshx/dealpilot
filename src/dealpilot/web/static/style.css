@@ -480,7 +480,7 @@ blockquote::after {
   font-size: 0.875rem;
 }
 
-.said-there {
+.transcript {
   max-height: 75vh;
   overflow-y: auto;
 }
@@ -641,7 +641,7 @@ main > .scroll {
     max-height: calc(100vh - 2rem);
   }
 
-  .said-there {
+  .transcript {
     max-height: none;
   }
 
