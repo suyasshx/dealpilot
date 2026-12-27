@@ -18,6 +18,7 @@ from dealpilot.db.models import (
     Document,
     Interaction,
     Job,
+    JobRun,
     OutboxEvent,
     ProposedChange,
     User,
@@ -166,12 +167,19 @@ async def test_a_deal_shows_every_change_with_the_sentence_it_comes_from(
     assert (await client.get(f"/api/deals/{uuid.uuid4()}", headers=jonas)).status_code == 404
 
 
-@pytest.mark.parametrize(("job", "reading"), [("running", "in_progress"), ("dead", "failed")])
+@pytest.mark.parametrize(
+    ("status", "reading"),
+    [("running", "in_progress"), ("dead", "failed"), ("succeeded", "failed")],
+)
 async def test_a_call_is_only_read_once_its_changes_are_proposed(
-    client: AsyncClient, sessionmaker: Sessions, jonas: Headers, job: str, reading: str
+    client: AsyncClient, sessionmaker: Sessions, jonas: Headers, status: str, reading: str
 ) -> None:
+    """By a second job. Here it has failed, and is tried again, has died, or was closed by an
+    operator after that, as the runbook describes."""
     async with sessionmaker() as s, s.begin():
-        await s.execute(update(Job).where(Job.kind == PROPOSE_CHANGES).values(status=job))
+        job = (await s.scalars(select(Job).where(Job.kind == PROPOSE_CHANGES))).one()
+        job.status = status
+        await s.execute(update(JobRun).where(JobRun.job_id == job.id).values(outcome="failed"))
     path = f"/api/deals/{(await the_deal(sessionmaker)).id}"
     [call] = (await client.get(path, headers=jonas)).json()["conversations"]
     assert call["reading"] == reading

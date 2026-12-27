@@ -32,6 +32,7 @@ from dealpilot.db.models import (
     Extraction,
     Interaction,
     Job,
+    JobRun,
     OutboxEvent,
     ProposedChange,
     User,
@@ -242,16 +243,18 @@ async def _conversations(session: AsyncSession, deal_id: uuid.UUID) -> list[Conv
         named = func.jsonb_extract_path_text(Job.payload, key)
         return and_(Job.kind == kind, named == cast(value, String))
 
-    # The jobs that aren't through. One that died before the last answer no longer matters.
-    dead = Job.status == "dead"
+    # We join the jobs without a run that succeeded. The status doesn't tell: an operator may
+    # have closed a dead job (see the runbook). One from before the last answer doesn't matter.
+    succeeded = exists().where(JobRun.job_id == Job.id, JobRun.outcome == "succeeded")
+    at_work = Job.status.in_(("queued", "running"))
     asking = and_(
         job(EXTRACT_INTERACTION, "interaction_id", Interaction.id),
-        or_(~dead, Job.finished_at > answer.c.created_at),
+        or_(at_work, Job.finished_at > answer.c.created_at),
     )
     proposing = job(PROPOSE_CHANGES, "extraction_id", answer.c.id)
     reading = case(
-        (func.bool_or(~dead), "in_progress"),
-        (or_(func.bool_or(dead), answer.c.status.is_distinct_from("succeeded")), "failed"),
+        (func.bool_or(at_work), "in_progress"),
+        (or_(func.bool_or(~at_work), answer.c.status.is_distinct_from("succeeded")), "failed"),
         else_="done",
     )
     rows = await session.execute(
@@ -264,7 +267,7 @@ async def _conversations(session: AsyncSession, deal_id: uuid.UUID) -> list[Conv
         )
         .select_from(Interaction)
         .outerjoin(answer, true())
-        .outerjoin(Job, and_(Job.status != "succeeded", or_(asking, proposing)))
+        .outerjoin(Job, and_(~succeeded, or_(asking, proposing)))
         .where(Interaction.deal_id == deal_id)
         .group_by(Interaction.id, answer.c.status)
         .order_by(Interaction.occurred_at.desc(), Interaction.id)

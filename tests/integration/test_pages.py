@@ -25,6 +25,7 @@ from dealpilot.db.models import (
     Document,
     Extraction,
     Interaction,
+    Job,
     OutboxEvent,
     ProposedChange,
     RawEvent,
@@ -390,7 +391,10 @@ async def test_a_call_that_was_not_read_says_so(
     fake_llm.script(answer)
     await drain(worker)
     failed = await page()
-    assert "The last attempt to read this call failed." in failed
+    async with sessionmaker() as s, s.begin():  # an operator closes the dead job (runbook)
+        await s.execute(update(Job).where(Job.status == "dead").values(status="succeeded"))
+    for text in (failed, await page()):
+        assert "The last attempt to read this call failed." in text
     for text in (again, failed):
         assert "<h2>7 changes wait for you</h2>" in text  # from the reading that worked
 
