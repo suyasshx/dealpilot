@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% set section = "deals" %}
+{% from "parts.html" import hubspot %}
+{% block title %}{{ deal.name }}{% endblock %}
+{% block main %}
+<header class="deal">
+  <h1>{{ deal.name }}</h1>
+  <dl class="facts">
+    <div>
+      <dt>Customer</dt>
+      <dd>{{ deal.account }}{% if deal.employees %}, {{ deal.employees }} employees{% endif %}</dd>
+    </div>
+    <div><dt>Stage</dt><dd>{{ deal.stage | stage }}</dd></div>
+    <div>
+      <dt>Amount</dt>
+      <dd>{{ deal.amount_cents | euros if deal.amount_cents is not none else "None yet" }}</dd>
+    </div>
+    <div><dt>Owner</dt><dd>{{ deal.owner or "Nobody" }}</dd></div>
+    <div>
+      <dt>HubSpot</dt>
+      <dd>{{ hubspot(deal) }}{% if portal and deal.hubspot_deal_id %}.
+        <a href="https://app.hubspot.com/contacts/{{ portal }}/record/0-3/{{ deal.hubspot_deal_id }}"
+          >Open the deal</a>{% endif %}</dd>
+    </div>
+  </dl>
+</header>
+
+{% if detail.conversations | length > 1 %}
+<nav class="conversations" aria-label="Conversations">
+  {% for one in detail.conversations %}
+  {% set open = waiting_in.count(one.id) %}
+  <a href="/deals/{{ deal.id }}?conversation={{ one.id }}"{% if one.id == source.id %} aria-current="true"{% endif %}>
+    {{ one.kind | capitalize }}, {{ one.occurred_at.date() | day }}
+    {% if open %}<span class="waits">{{ open }} waiting</span>{% endif %}
+  </a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if source %}
+<div class="work">
+  {% include "deal_changes.html" %}
+  {% include "deal_words.html" %}
+</div>
+{% else %}
+<p class="sheet empty">No call or email about this deal yet. What a conversation changes shows up here.</p>
+{% endif %}
+
+<div class="work">
+  {% include "deal_email.html" %}
+  {% include "deal_proposal.html" %}
+</div>
+
+<div class="work">
+  <section class="sheet">
+    <h2>The deal as it is now</h2>
+    <dl class="fields">
+      {% for name, value in detail.fields.items() %}
+      {% if value is not none and value != [] %}
+      <div><dt>{{ FIELDS[name].label }}</dt><dd>{{ value | shown(name) }}</dd></div>
+      {% endif %}
+      {% endfor %}
+    </dl>
+  </section>
+  <section class="sheet">
+    <h2>History</h2>
+    {% if detail.history %}
+    <ol class="history">
+      {% for entry in detail.history %}
+      <li><time datetime="{{ entry.at.isoformat() }}">{{ entry.at | moment }}</time> {{ entry | told }}</li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p>Nothing has changed yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

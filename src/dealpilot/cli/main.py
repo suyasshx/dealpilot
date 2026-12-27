@@ -10,6 +10,7 @@ from dealpilot.cli import (
     review,
     simulate,
     status,
+    tokens,
 )
 
 app = typer.Typer(help="DealPilot command line.", no_args_is_help=True)
@@ -22,6 +23,7 @@ app.add_typer(documents.email, name="email")
 app.add_typer(documents.proposal, name="proposal")
 app.add_typer(outbox.app, name="outbox")
 app.add_typer(hubspot.app, name="hubspot")
+app.add_typer(tokens.app, name="token")
 app.command()(status.status)
 
 if __name__ == "__main__":

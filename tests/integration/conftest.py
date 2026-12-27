@@ -15,7 +15,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -27,12 +27,13 @@ from sqlalchemy.ext.asyncio import (
 from dealpilot.api.app import create_app
 from dealpilot.core.config import Settings
 from dealpilot.core.db import make_engine, make_sessionmaker
-from dealpilot.db.models import Base
+from dealpilot.db.models import Account, Base, User
 from dealpilot.outbox.relay import OutboxRelay
 from dealpilot.worker.handlers import build_handlers
 from dealpilot.worker.runner import Worker
 from tests.conftest import REPO_ROOT, make_settings
 from tests.fakes import FakeCrm, FakeLlm, FakeSlack
+from tests.integration.helpers import drain, fixture_payload, post_payload
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -147,3 +148,23 @@ def relay(
     sessionmaker: async_sessionmaker[AsyncSession], settings: Settings, fake_crm: FakeCrm
 ) -> OutboxRelay:
     return OutboxRelay(sessionmaker, settings, fake_crm, worker_id="test", rng=random.Random(7))
+
+
+@pytest.fixture
+async def called(
+    client: AsyncClient, worker: Worker, sessionmaker: async_sessionmaker[AsyncSession]
+) -> None:
+    """The Brandt call, processed: 3 changes applied by policy, 7 waiting for its owner, Jonas."""
+    async with sessionmaker() as s, s.begin():
+        s.add(
+            User(name="Jonas Weber", email="jonas.weber@complyco.example", slack_user_id="UJONAS")
+        )
+    await post_payload(client, fixture_payload("brandt_discovery_call"), key="k1")
+    await drain(worker)
+
+
+@pytest.fixture
+async def sized(called: None, sessionmaker: async_sessionmaker[AsyncSession]) -> None:
+    """The deal can be priced: its company size is known."""
+    async with sessionmaker() as s, s.begin():
+        await s.execute(update(Account).values(employee_count=140))

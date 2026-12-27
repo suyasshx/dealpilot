@@ -1,0 +1,48 @@
+{% from "parts.html" import message %}
+{% set emails = detail.documents | selectattr("kind", "equalto", "follow_up_email") | list %}
+<section class="sheet" id="email">
+  <h2>Follow-up email</h2>
+  {{ message(said.get("email")) }}
+  {% if not emails %}
+  <p>It is drafted once every change from the latest call is decided.</p>
+  {% endif %}
+  {# The newest, and any older one that is still open: every call has its own. #}
+  {% for email in emails %}
+  {% if email == emails[0] or email.status == "draft" %}
+  {% set refused = problem if problem and problem.at == email.id else none %}
+  <p>{% if email.status == "draft" %}A draft, {{ "written by " ~ email.written_by if email.written_by else "written without a model" }}
+    from the facts you approved. DealPilot doesn't send it.
+    {% elif email.status == "superseded" %}Out of date: there was a newer call.
+    {% else %}{{ email.status | capitalize }} by {{ email.decided_by }} on {{ email.decided_at.date() | day }}.{% endif %}</p>
+  <dl class="head">
+    <div><dt>To</dt><dd>{% for person in email.content.to %}{{ person.name or person.email }}{{ ", " if not loop.last }}{% endfor %}</dd></div>
+    <div><dt>Subject</dt><dd>{{ email.content.subject }}</dd></div>
+  </dl>
+  <div class="letter">{{ email.content.body }}</div>
+  {% if email.status == "approved" %}
+  <p><a class="button" href="/documents/{{ email.id }}/file">Download for your mail app</a></p>
+  {% elif email.status == "draft" and deal.you_may_decide %}
+  <div class="choices">
+    <form method="post" action="/documents/{{ email.id }}/decision">
+      <button class="go" name="decision" value="approve">Approve<span class="unseen"> the email</span></button>
+      <button class="stop" name="decision" value="reject">Reject<span class="unseen"> the email</span></button>
+    </form>
+    <details{% if refused %} open{% endif %}>
+      <summary>Edit<span class="unseen"> the email</span></summary>
+      <form method="post" action="/documents/{{ email.id }}/decision">
+        {% for name, label, lines in [("subject", "Subject", 1), ("body", "Email", 14)] %}
+        {% set wrong = refused.messages.get(name) if refused else none %}
+        {% set first = wrong and (name == "subject" or "subject" not in refused.messages) %}
+        <label for="{{ name }}-{{ email.id }}">{{ label }}</label>
+        <textarea id="{{ name }}-{{ email.id }}" name="{{ name }}" rows="{{ lines }}"{% if wrong %} aria-invalid="true" aria-describedby="wrong-{{ name }}-{{ email.id }}"{% endif %}{% if first %} autofocus{% endif %}>
+{{ refused.typed[name] if refused else email.content[name] }}</textarea>
+        {% if wrong %}<p class="wrong" id="wrong-{{ name }}-{{ email.id }}">{{ wrong }}</p>{% endif %}
+        {% endfor %}
+        <button class="go" name="decision" value="edit">Save and approve</button>
+      </form>
+    </details>
+  </div>
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+</section>

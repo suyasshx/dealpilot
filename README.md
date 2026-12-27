@@ -6,6 +6,11 @@ An event-driven backend that turns B2B sales call transcripts and emails into st
 The domain is a fictional vendor ("ComplyCo") that sells security-compliance software
 (ISO 27001, SOC 2, TISAX, GDPR) to European SMBs.
 
+![The deal page: on the left the call with marked words, on the right the changes that wait for a decision](docs/images/deal-page.png)
+
+This is a real answer of the small local model. It is 85% sure of a deadline on 28 February 2027,
+but the words it points to say nothing about a date. Next to its evidence, a rep sees that at once.
+
 > **All data in this repository is synthetic.** No real customers, calls or emails.
 > See [data/synthetic/README.md](data/synthetic/README.md).
 
@@ -19,7 +24,7 @@ The domain is a fictional vendor ("ComplyCo") that sells security-compliance sof
 | M4 | Reliable two-way HubSpot sync (outbox, retries, DLQ, conflicts) | ✅ done |
 | M5 | Follow-up email + proposal PDF (deterministic pricing) | ✅ done |
 | M6 | Evals + observability | ✅ done |
-| M7 | API + tiny UI | planned |
+| M7 | Web pages and JSON API, with a login | ✅ done |
 
 ## How ingestion works (M1)
 
@@ -117,7 +122,7 @@ flowchart LR
     X[extraction<br/>facts + quotes] --> D[diff vs deal<br/>field-level]
     D --> P{risk policy}
     P -- "low risk, conf ≥ 0.85" --> A[auto-approve<br/>policy:auto_apply_v1]
-    P -- "high risk / unsure" --> S[Slack review<br/>Approve · Edit · Reject]
+    P -- "high risk / unsure" --> S[Slack or web review<br/>Approve · Edit · Reject]
     S --> A2[approved by rep]
     A --> T[(one transaction:<br/>approval + deal field<br/>+ audit + outbox)]
     A2 --> T
@@ -137,7 +142,8 @@ flowchart LR
 - **Approving re-checks the deal.** If the value changed since the proposal, the change
   becomes a `conflict` instead of an overwrite.
 
-No Slack workspace yet? `dealpilot review` sends the same signed payloads Slack would:
+No Slack workspace yet? Decide on the [web pages](#how-people-use-it-m7), or in the terminal:
+`dealpilot review` sends the same signed payloads Slack would.
 
 ```bash
 uv run dealpilot crm seed                                   # reps, accounts, deals
@@ -372,6 +378,38 @@ scheduled task can raise the alarm ([ADR-011](docs/DECISIONS.md), [runbook](docs
 uv run dealpilot status
 ```
 
+## How people use it (M7)
+
+In Slack, as above, or in the browser. The deal page (the picture at the top) shows the whole
+call next to what it would change.
+
+- **Every change stands next to its words.** The transcript is marked where a change comes from,
+  and the two link to each other. The deal's owner or an admin approves, edits or rejects right
+  there, decides the follow-up email, and drafts and decides proposals.
+- **One path for every decision.** Slack, the terminal, the pages and the API call the same
+  function: check the person, decide, queue what follows. So the Slack message, the audit log and
+  HubSpot stay in step, wherever somebody clicks.
+- **"Approve all" means all that you saw.** The form names the changes that were on the page. One
+  that came in meanwhile stays open.
+- **A login without passwords.** An operator makes a personal token. The login page swaps it for a
+  session of 12 hours, and logging out ends it. The database only holds hashes.
+- **Made for hostile text.** Anybody can say or write anything in a call or an email. The pages
+  have no JavaScript, so the browser is told to run none at all.
+- **A small JSON API** for other programs, documented at `/docs`.
+
+Decisions and trade-offs: [ADR-012](docs/DECISIONS.md).
+
+```bash
+uv run dealpilot token create jonas.weber@complyco.example    # shown once; log in with it at /login
+uv run dealpilot token revoke jonas.weber@complyco.example    # ends all tokens and sessions
+
+curl -H "Authorization: Bearer $TOKEN" localhost:8000/api/deals
+curl -H "Authorization: Bearer $TOKEN" localhost:8000/api/deals/<deal-id>
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+     -d '{"decision": "edit", "value": "30000"}' localhost:8000/api/changes/<change-id>/decision
+curl -H "Authorization: Bearer $TOKEN" localhost:8000/api/status
+```
+
 ## Synthetic data
 
 ```bash
@@ -392,6 +430,8 @@ docker compose up -d --build         # postgres, migrations, api :8000, worker
 uv sync                              # local tooling for the simulator
 uv run dealpilot simulate scenarios  # 14 deliveries: valid, duplicate and bad
 curl localhost:8000/health
+uv run dealpilot crm seed            # the sample reps and deals
+uv run dealpilot token create jonas.weber@complyco.example   # then open localhost:8000
 ```
 
 If you already run Postgres locally on 5432, set `DB_HOST_PORT=5434` in `.env` (and use
@@ -434,19 +474,22 @@ src/dealpilot/
   worker/     Postgres job queue, runner, backoff, handler registry
   agents/     LLM clients, prompts, the ask-check-retry loop, extraction, evidence check
   changes/    proposed changes, risk policy, decide()
+  review/     who may decide, and the one path every person's decision takes
   pricing/    versioned price lists and the price calculation
   documents/  follow-up emails and proposals: drafting, checks, PDF, decisions
   slack/      review messages and interactions
   outbox/     relay: ordered claims, retry rules, delivery loop, operator queries
   hubspot/    CRM client, field mapping, delivery, webhook signatures, inbound events
   evals/      ask a model about the labelled calls, score its answers, the results table
-  ops/        the numbers behind `dealpilot status`
+  ops/        the numbers behind `dealpilot status` and the status page
+  web/        login and tokens, the pages (templates, stylesheet), the JSON API
   api/        app factory, health
-  cli/        `dealpilot` CLI (simulators, review, email, proposal, outbox, hubspot, eval, status)
+  cli/        `dealpilot` CLI (simulators, review, email, proposal, outbox, hubspot, eval, status,
+              token)
 hubspot/      HubSpot app config (uploaded with `hs project upload`)
 slack/        Slack app manifest
 migrations/   Alembic (0001: full schema + append-only triggers; 0002: reviews; 0003: relay;
-              0004: documents)
+              0004: documents; 0005: access tokens)
 tests/        unit/ (no DB), integration/ (real Postgres)
 data/synthetic/  fictional fixtures and the labels (gold/)
 data/evals/   every model answer, and the results table made from them

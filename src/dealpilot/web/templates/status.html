@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% set section = "status" %}
+{% block title %}Status{% endblock %}
+{% block main %}
+<h1>Status</h1>
+{% if alarms %}
+<section class="sheet alarms">
+  <h2>Needs attention</h2>
+  <ul>{% for alarm in alarms %}<li>{{ alarm }}</li>{% endfor %}</ul>
+</section>
+{% else %}
+<p>Nothing is stuck.</p>
+{% endif %}
+
+{% if jobs %}
+<h2>Jobs in trouble</h2>
+<div class="scroll">
+<table class="sheet">
+  <thead><tr>{% for name in ("Job", "Kind", "State", "Age", "Last error") %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for job in jobs %}<tr>{% for cell in job %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+
+<h2>Open now</h2>
+<dl class="facts sheet">
+  {% for name, value in backlogs %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+</dl>
+
+<h2>The last {{ days }} days</h2>
+<nav class="days" aria-label="Period">
+  {% for choice in (1, 7, 30, 90) %}
+  <a href="/status?days={{ choice }}"{% if choice == days %} aria-current="true"{% endif %}>{{ choice }} day{{ "s" if choice > 1 }}</a>
+  {% endfor %}
+</nav>
+{% for table in tables %}
+{% if table.rows %}
+<div class="scroll">
+<table class="sheet">
+  <thead>
+    <tr>
+      {% for name in table.header %}
+      <th scope="col"{% if table.align[loop.index0] == ">" %} class="number"{% endif %}>{{ name | capitalize or "Model" }}</th>
+      {% endfor %}
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in table.rows %}
+    <tr>
+      {% for cell in row %}
+      <td{% if table.align[loop.index0] == ">" %} class="number"{% endif %}>
+        {{- FIELDS[cell].label if cell in FIELDS else cell }}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p>{{ table.header[0] | capitalize }}: none</p>
+{% endif %}
+{% endfor %}
+{% for line in remarks %}
+<p>{{ line }}</p>
+{% endfor %}
+{% endblock %}

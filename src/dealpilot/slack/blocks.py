@@ -8,10 +8,9 @@ current state (no state is kept in Slack).
 
 from typing import Any
 
-from dealpilot.changes.fields import FIELDS, Json
+from dealpilot.changes.fields import FIELDS, MAX_TYPED, Json
 from dealpilot.changes.policy import POLICY_ID
 from dealpilot.db.models import (
-    DEAL_STAGES,
     Approval,
     Deal,
     Extraction,
@@ -30,6 +29,11 @@ def escape(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def person(actor_id: str) -> str:
+    """Slack users decide under their Slack id, people on the web under their email address."""
+    return escape(actor_id) if "@" in actor_id else f"<@{actor_id}>"
+
+
 def _value(field: str, value: Json) -> str:
     return escape(FIELDS[field].render(value))
 
@@ -39,7 +43,7 @@ def _outcome(change: ProposedChange, approval: Approval | None) -> str:
         who = (
             "automatically (low risk, high confidence)"
             if approval.actor_id == POLICY_ID
-            else f"by <@{approval.actor_id}>"
+            else f"by {person(approval.actor_id)}"
         )
         verb = "Edited and applied" if approval.decision == "edit" else "Applied"
         final = (
@@ -47,7 +51,7 @@ def _outcome(change: ProposedChange, approval: Approval | None) -> str:
         )
         return f":white_check_mark: {verb} {who}{final}"
     if change.status == "rejected" and approval is not None:
-        return f":x: Rejected by <@{approval.actor_id}>"
+        return f":x: Rejected by {person(approval.actor_id)}"
     if change.status == "conflict":
         return ":warning: Not applied: the deal changed since this was proposed. Check the CRM."
     if change.status == "superseded":
@@ -161,14 +165,6 @@ def summary_text(deal: Deal, changes: list[tuple[ProposedChange, Approval | None
 
 def edit_modal(change: ProposedChange) -> dict[str, Any]:
     spec = FIELDS[change.field]
-    hints = {
-        "date": "A date like 2027-03-31.",
-        "int": "A whole number of euros, like 25000.",
-        "set": "Comma-separated."
-        + (f" Allowed: {', '.join(spec.allowed)}." if spec.allowed else ""),
-        "stage": "One of: " + ", ".join(DEAL_STAGES) + ".",
-        "text": "Plain text.",
-    }
     initial = change.new_value
     initial_text = ", ".join(initial) if isinstance(initial, list) else str(initial or "")
     return {
@@ -190,11 +186,11 @@ def edit_modal(change: ProposedChange) -> dict[str, Any]:
                 "type": "input",
                 "block_id": EDIT_BLOCK,
                 "label": {"type": "plain_text", "text": spec.label},
-                "hint": {"type": "plain_text", "text": hints[spec.kind]},
+                "hint": {"type": "plain_text", "text": spec.hint},
                 "element": {
                     "type": "plain_text_input",
                     "action_id": EDIT_ACTION,
-                    "initial_value": initial_text[:3000],
+                    "initial_value": initial_text[:MAX_TYPED],
                 },
             },
         ],

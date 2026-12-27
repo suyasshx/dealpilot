@@ -13,9 +13,15 @@ from tests.conftest import CALLS_SECRET, EMAILS_SECRET, FIXTURES_DIR
 
 if TYPE_CHECKING:
     from dealpilot.outbox.relay import OutboxRelay
+    from dealpilot.worker.runner import Worker
     from tests.fakes import FakeCrm
 
 Sessions = async_sessionmaker[AsyncSession]
+
+
+async def drain(worker: "Worker") -> None:
+    while await worker.run_once():
+        pass
 
 
 def fixture_payload(name: str) -> dict[str, Any]:

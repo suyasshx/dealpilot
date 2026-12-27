@@ -1,0 +1,66 @@
+{% from "parts.html" import message, outcome, value_input, values %}
+<section class="sheet decide" id="changes">
+  {% set who = "you" if deal.you_may_decide else (deal.owner or "an admin") %}
+  <h2>
+    {%- if waiting | length == 1 %}1 change waits for {{ who }}
+    {%- elif waiting %}{{ waiting | length }} changes wait for {{ who }}
+    {%- else %}Nothing to decide{% endif -%}
+  </h2>
+  {{ message(said.get("changes")) }}
+  {% if waiting and not deal.you_may_decide %}
+  <p>Only the deal's owner or an admin can decide.</p>
+  {% endif %}
+
+  {% for change in waiting %}
+  {% set refused = problem if problem and problem.at == change.id else none %}
+  <article class="change" id="change-{{ change.id }}">
+    <h3>{{ change.label }}</h3>
+    <p class="sure">{{ (change.confidence * 100) | round | int }}% sure</p>
+    <p class="values">{{ values(change) }}</p>
+    <blockquote>{{ change.quote }}</blockquote>
+    {% if change.id in located %}
+    <a class="find" href="#words-{{ change.id }}">Find it in the {{ source.kind }}<span class="unseen"> ({{ change.label }})</span></a>
+    {% endif %}
+    {% if deal.you_may_decide %}
+    <div class="choices">
+      <form method="post" action="/changes/{{ change.id }}/decision">
+        <button class="go" name="decision" value="approve">Approve<span class="unseen"> {{ change.label }}</span></button>
+        <button class="stop" name="decision" value="reject">Reject<span class="unseen"> {{ change.label }}</span></button>
+      </form>
+      <details{% if refused %} open{% endif %}>
+        <summary>Edit<span class="unseen"> {{ change.label }}</span></summary>
+        <form method="post" action="/changes/{{ change.id }}/decision">
+          {{ value_input(change, refused.typed.value if refused else none, refused.messages.value if refused else none) }}
+          <button class="go" name="decision" value="edit">Apply this instead</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+  </article>
+  {% endfor %}
+
+  {% if waiting | length > 1 and deal.you_may_decide %}
+  <form class="all" method="post" action="/deals/{{ deal.id }}/approve-all">
+    <input type="hidden" name="conversation" value="{{ source.id }}">
+    {% for change in waiting %}
+    <input type="hidden" name="change" value="{{ change.id }}">
+    {% endfor %}
+    <button class="go">Approve all {{ waiting | length }}</button>
+  </form>
+  {% endif %}
+
+  {% if decided %}
+  <h3 class="over">Already decided</h3>
+  <ul class="decided">
+    {% for change in decided %}
+    <li id="change-{{ change.id }}">
+      <b>{{ change.label }}</b>
+      {% if change.status == "approved" %}{{ change.decision.value | shown(change.field) }}
+      {% else %}<del>{{ change.new_value | shown(change.field) }}</del>{% endif %}
+      <small>{{ outcome(change) }}{% if change.id in located %}
+        <a href="#words-{{ change.id }}">Find it<span class="unseen"> ({{ change.label }})</span></a>{% endif %}</small>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
