@@ -45,14 +45,14 @@ def jobs_in_trouble(s: Status) -> list[list[str]]:
 
 def tables(s: Status) -> list[Table]:
     models = [
-        [m.purpose, m.model, str(m.calls), f"${m.cost_usd:.4f}",
+        [_words(m.purpose), m.model, str(m.calls), f"${m.cost_usd:.4f}",
          _seconds(m.median_ms), _seconds(m.p95_ms), str(m.cut_off)]
         for m in s.models
     ]  # fmt: skip
     extractions = [
         [name, str(q.runs), str(q.failed), str(q.kept),
          _share(q.dropped.total(), q.kept + q.dropped.total()),
-         ", ".join(f"{n} {reason}" for reason, n in q.dropped.most_common())]
+         ", ".join(f"{n} {_words(reason)}" for reason, n in q.dropped.most_common())]
         for name, q in s.extractions.items()
     ]  # fmt: skip
     decided = [*sorted(s.decisions.items()), ("total", _total(s))] if s.decisions else []
@@ -76,6 +76,11 @@ def remarks(s: Status) -> list[str]:
         f"field in HubSpot: {s.crm_conflicts}"
     )
     return lines
+
+
+def _words(code: str) -> str:
+    """too_short -> "too short"."""
+    return code.replace("_", " ")
 
 
 def _total(s: Status) -> Counter[str]:
