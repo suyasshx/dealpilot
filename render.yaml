@@ -1,0 +1,12 @@
+# The demo on Render's free plan: one container, no secrets, nothing to pay (ADR-013).
+services:
+  - type: web
+    name: dealpilot-demo
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass # only what CI has built and visited
+    envVars:
+      - key: PORT
+        value: "10000"

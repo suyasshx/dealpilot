@@ -1,0 +1,18 @@
+name: Demo
+
+# The free host puts the demo to sleep after 15 quiet minutes, and then the next visitor waits
+# about a minute. So somebody knocks from time to time. If nobody opens, GitHub sends an email.
+# It needs the repository variable DEMO_URL, for example https://dealpilot-demo.onrender.com.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  knock:
+    if: vars.DEMO_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl --fail --silent --show-error --max-time 150 "$DEMO_URL/health"
+        env:
+          DEMO_URL: ${{ vars.DEMO_URL }}
