@@ -538,7 +538,8 @@ blockquote::after {
 }
 
 h1 + *,
-h2 + .fields {
+h2 + .fields,
+h2 + .quote {
   margin-top: 1rem;
 }
 
@@ -644,8 +645,9 @@ h2 + .figures {
 
 /* The list of deals. Where there is no room for all columns, a line under the name has them. */
 
-.deals {
-  overflow-wrap: anywhere;
+.deals,
+.quote {
+  overflow-wrap: anywhere; /* they fit every screen, so they never have to scroll */
 }
 
 .deals a {

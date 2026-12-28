@@ -567,6 +567,9 @@ async def test_the_status_page(jonas: AsyncClient, sessionmaker: Sessions) -> No
     assert "Nothing is stuck." in page
     assert "The last 30 days" in page
     assert re.search(r"<td>Budget \(max\)</td>", page)
+    tables = re.findall(r'<div class="wide scroll"([^>]*)>', page)
+    assert tables
+    assert all('tabindex="0"' in attributes for attributes in tables)  # to scroll them by key
     async with sessionmaker() as s, s.begin():
         await s.execute(update(OutboxEvent).values(status="dead"))
     page = (await jonas.get("/status")).text
