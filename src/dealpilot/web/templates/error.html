@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Sorry{% endblock %}
 {% block main %}
-<section class="sheet error">
-  <h1>{{ message }}</h1>
-  <p><a href="/deals">Go to the deals</a></p>
-</section>
+<div class="row">
+  <div>
+    <h1>{{ message }}</h1>
+    <p><a href="/deals">Go to the deals</a></p>
+  </div>
+</div>
 {% endblock %}

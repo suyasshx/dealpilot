@@ -1,18 +1,50 @@
 {% extends "base.html" %}
 {% block title %}Log in{% endblock %}
 {% block main %}
-<form class="login sheet" method="post" action="/login">
-  <h1>Log in</h1>
-  <p>Paste your personal token. You stay logged in for 12 hours.</p>
-  <label for="token">Personal token</label>
-  <input id="token" name="token" type="password" autocomplete="current-password" required autofocus
-    {% if refused %} aria-invalid="true" aria-describedby="refused"{% endif %}>
-  {% if refused %}
-  <p class="wrong" id="refused">This token doesn't work. It may have expired or been revoked.</p>
-  {% endif %}
-  <input type="hidden" name="next" value="{{ next }}">
-  <button class="go">Log in</button>
-  <p class="aside">No token yet? Whoever runs DealPilot makes one with
-    <code>dealpilot token create you@example.com</code>.</p>
-</form>
+<div class="row login">
+  <div>
+    <h1>Every change to a deal, next to the words it comes from</h1>
+    <p>DealPilot reads sales calls and emails and proposes updates for the CRM</p>
+  </div>
+  <form class="margin" method="post" action="/login">
+    <h2>Log in</h2>
+    <p>Paste your personal token. You stay logged in for 12 hours.</p>
+    <label for="token">Personal token</label>
+    <input id="token" name="token" type="password" autocomplete="current-password" required autofocus
+      {% if refused %} aria-invalid="true" aria-describedby="refused"{% endif %}>
+    {% if refused %}
+    <p class="wrong" id="refused">This token doesn't work. It may have expired or been revoked.</p>
+    {% endif %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="go">Log in</button>
+    <p class="aside">No token yet? Whoever runs DealPilot makes one with
+      <code>dealpilot token create you@example.com</code>.</p>
+  </form>
+</div>
+
+<section aria-label="An example">
+  <div class="row top"><p class="aside">From a sample call</p></div>
+  <div class="row turn ours">
+    <b class="by">Jonas Weber</b>
+    <p>Okay. And on budget, is there a range you're planning with?</p>
+  </div>
+  <div class="row turn">
+    <b class="by">Priya Rossi</b>
+    <p><mark class="open">Between fifteen and twenty-five thousand euros for the first year</mark><span class="ref">1</span>. That's what I agreed with our CEO, Kees.</p>
+    <div class="margin">
+      <div class="note"><span class="ref open">1</span><b>Budget (max)</b> €25,000</div>
+    </div>
+  </div>
+  <div class="row turn ours">
+    <b class="by">Jonas Weber</b>
+    <p>Got it. And the decision is you and Kees?</p>
+  </div>
+  <div class="row turn">
+    <b class="by">Priya Rossi</b>
+    <p><mark class="open">I decide on the tool</mark><span class="ref">2</span>. Kees signs the contract. Jakub runs the project.</p>
+    <div class="margin">
+      <div class="note"><span class="ref open">2</span><b>Economic buyer</b> Priya Rossi</div>
+    </div>
+  </div>
+</section>
 {% endblock %}

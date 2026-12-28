@@ -1,57 +1,63 @@
 {% from "parts.html" import message %}
 {% set proposals = detail.documents | selectattr("kind", "equalto", "proposal") | list %}
 {% set refused = problem if problem and problem.at == "proposal" else none %}
-<section class="sheet" id="proposal">
-  <h2>Proposal</h2>
-  {{ message(said.get("proposal")) }}
-  {% if proposals %}
-  {% set proposal = proposals[0] %}
-  {% set quote = proposal.content.quote %}
-  <p>{{ proposal.content.reference }},
-    {% if proposal.status == "draft" %}a draft, valid until {{ proposal.content.valid_until | day }}.
-    {% elif proposal.status == "superseded" %}out of date.
-    {% else %}{{ proposal.status }} by {{ proposal.decided_by }} on {{ proposal.decided_at.date() | day }}.{% endif %}
-    <a href="/documents/{{ proposal.id }}/file">Open the PDF</a></p>
-  <table class="quote">
-    <tbody>
-      {% for line in quote.lines %}
-      <tr><th scope="row">{{ line.label }}</th><td class="number">{{ line.cents | euros }}{{ " a year" if line.yearly }}</td></tr>
-      {% endfor %}
-    </tbody>
-    <tfoot>
-      <tr><th scope="row">Total over {{ quote.request.years }} year{{ "s" if quote.request.years > 1 }}, net</th><td class="number">{{ quote.total_cents | euros }}</td></tr>
-    </tfoot>
-  </table>
-  {% if proposal.status == "draft" and deal.you_may_decide %}
-  {% set too_much = quote.needs_admin and not by.is_admin %}
-  {% if too_much %}<p>The {{ quote.request.discount_percent }}% discount needs an admin's approval.</p>{% endif %}
-  <form class="choices" method="post" action="/documents/{{ proposal.id }}/decision">
-    {% if not too_much %}<button class="go" name="decision" value="approve">Approve<span class="unseen"> the proposal</span></button>{% endif %}
-    <button class="stop" name="decision" value="reject">Reject<span class="unseen"> the proposal</span></button>
-  </form>
-  {% endif %}
-  {% else %}
-  <p>None yet. Its price is calculated from the company's size and the deal's frameworks.</p>
-  {% endif %}
-
-  {% if deal.you_may_decide %}
-  <details class="new"{% if refused %} open{% endif %}>
-    <summary>{{ "Draft a new one" if proposals else "Draft one" }}</summary>
-    <form method="post" action="/deals/{{ deal.id }}/proposals">
-      {% if refused %}<p class="wrong" role="alert">Not drafted: {{ refused.messages[""] }}.</p>{% endif %}
-      {% set years = refused.typed.years if refused else "1" %}
-      <label for="years">Contract</label>
-      <select id="years" name="years"{% if refused %} autofocus{% endif %}>
-        {% for length, off in discounts.by_years | dictsort %}
-        <option value="{{ length }}"{% if length ~ "" == years %} selected{% endif %}>{{ length }} year{{ "s" if length > 1 }}{% if off %}, {{ off }}% off{% endif %}</option>
+<section class="row" id="proposal">
+  <div>
+    <h2>Proposal</h2>
+    {% if proposals %}
+    {% set proposal = proposals[0] %}
+    {% set quote = proposal.content.quote %}
+    <table class="quote">
+      <tbody>
+        {% for line in quote.lines %}
+        <tr><th scope="row">{{ line.label }}</th><td class="number">{{ line.cents | euros }}{{ " a year" if line.yearly }}</td></tr>
         {% endfor %}
-      </select>
-      <label for="discount">Extra discount in percent</label>
-      <input id="discount" name="discount" type="number" min="0" max="{{ discounts.admin_max }}" value="{{ refused.typed.discount if refused else 0 }}">
-      <small>More than {{ discounts.rep_max }}% needs an admin's approval.</small>
-      <label class="check"><input type="checkbox" name="audit" value="true"{% if refused and refused.typed.audit == "True" %} checked{% endif %}> Include the certification audit</label>
-      <button>Draft the proposal</button>
+      </tbody>
+      <tfoot>
+        <tr class="total"><th scope="row">Total over {{ quote.request.years }} year{{ "s" if quote.request.years > 1 }}, net</th><td class="number">{{ quote.total_cents | euros }}</td></tr>
+      </tfoot>
+    </table>
+    {% else %}
+    <p class="aside">None yet. Its price is calculated from the company's size and the deal's frameworks.</p>
+    {% endif %}
+  </div>
+  <div class="margin">
+    {{ message(said.get("proposal")) }}
+    {% if proposals %}
+    <p>{{ proposal.content.reference }},
+      {% if proposal.status == "draft" %}a draft, valid until {{ proposal.content.valid_until | day }}
+      {% elif proposal.status == "superseded" %}out of date
+      {% else %}{{ proposal.status }} by {{ proposal.decided_by }} on {{ proposal.decided_at.date() | day }}{% endif %}</p>
+    <p><a href="/documents/{{ proposal.id }}/file">Open the PDF</a></p>
+    {% if proposal.status == "draft" and deal.you_may_decide %}
+    {% set too_much = quote.needs_admin and not by.is_admin %}
+    {% if too_much %}<p>The {{ quote.request.discount_percent }}% discount needs an admin's approval.</p>{% endif %}
+    <form class="choices" method="post" action="/documents/{{ proposal.id }}/decision">
+      {% if not too_much %}<button name="decision" value="approve">Approve<span class="unseen"> the proposal</span></button>{% endif %}
+      <button class="quiet" name="decision" value="reject">Reject<span class="unseen"> the proposal</span></button>
     </form>
-  </details>
-  {% endif %}
+    {% endif %}
+    {% endif %}
+
+    {% if deal.you_may_decide %}
+    <details{% if refused %} open{% endif %}>
+      <summary class="button"><span>{{ "Draft a new one" if proposals else "Draft one" }}</span></summary>
+      <form method="post" action="/deals/{{ deal.id }}/proposals">
+        {% if refused %}<p class="wrong" role="alert">Not drafted: {{ refused.messages[""] }}.</p>{% endif %}
+        {% set years = refused.typed.years if refused else "1" %}
+        <label for="years">Contract</label>
+        <select id="years" name="years"{% if refused %} autofocus{% endif %}>
+          {% for length, off in discounts.by_years | dictsort %}
+          <option value="{{ length }}"{% if length ~ "" == years %} selected{% endif %}>{{ length }} year{{ "s" if length > 1 }}{% if off %}, {{ off }}% off{% endif %}</option>
+          {% endfor %}
+        </select>
+        <label for="discount">Extra discount in percent</label>
+        <input id="discount" name="discount" type="number" min="0" max="{{ discounts.admin_max }}" value="{{ refused.typed.discount if refused else 0 }}">
+        <small>More than {{ discounts.rep_max }}% needs an admin's approval.</small>
+        <label class="check"><input type="checkbox" name="audit" value="true"{% if refused and refused.typed.audit == "True" %} checked{% endif %}> Include the certification audit</label>
+        <button class="go">Draft the proposal</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
 </section>

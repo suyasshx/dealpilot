@@ -9,11 +9,12 @@ from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
+from markupsafe import Markup, escape
 
 from dealpilot.changes.fields import FIELDS, FRAMEWORK_LABELS, Json
 from dealpilot.core.money import euros
 from dealpilot.db.models import DEAL_STAGES
-from dealpilot.documents.content import day
+from dealpilot.documents.content import MONTHS, day
 from dealpilot.web.views import HistoryEntry
 
 FOLDER = Path(__file__).parent
@@ -52,9 +53,21 @@ def _day(when: date | str) -> str:
     return day(date.fromisoformat(when) if isinstance(when, str) else when)
 
 
+def short_day(when: date) -> str:
+    """For a table: "24 Nov 2026"."""
+    return f"{when.day} {MONTHS[when.month - 1][:3]} {when.year}"
+
+
 def moment(at: datetime) -> str:
     at = at.astimezone(UTC)
     return f"{day(at.date())}, {at:%H:%M} UTC"
+
+
+def commands(text: str) -> Markup:
+    """What stands between backticks is a command: "see `dealpilot outbox dead`"."""
+    parts = escape(text).split("`")
+    code = Markup("<code>{}</code>")
+    return Markup("").join(code.format(p) if i % 2 else p for i, p in enumerate(parts))
 
 
 def told(entry: HistoryEntry) -> str:
@@ -97,7 +110,16 @@ _env = Environment(
     trim_blocks=True,
     lstrip_blocks=True,
 )
-_env.filters.update(shown=shown, told=told, moment=moment, day=_day, stage=stage, euros=euros)
+_env.filters.update(
+    commands=commands,
+    day=_day,
+    euros=euros,
+    moment=moment,
+    short_day=short_day,
+    shown=shown,
+    stage=stage,
+    told=told,
+)
 _env.globals.update(FIELDS=FIELDS, stages=DEAL_STAGES)
 _templates = Jinja2Templates(env=_env)
 
