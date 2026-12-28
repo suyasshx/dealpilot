@@ -1,12 +1,13 @@
 {# Pieces that more than one page, or a page more than once, needs. #}
 
 {% macro hubspot(deal) %}
-{{ {
+{% if deal.hubspot == "stuck" %}<span class="wrong">Stuck</span>
+{%- else %}{{ {
   "up_to_date": "Up to date",
   "on_its_way": "On its way",
-  "stuck": "Stuck",
   "not_there": "Not in HubSpot",
 }[deal.hubspot] }}
+{%- endif %}
 {%- endmacro %}
 
 {# After a decision, in the section it was made in. #}
@@ -32,7 +33,7 @@
 {% set about %}{% if wrong %} aria-invalid="true" aria-describedby="wrong-{{ change.id }}" autofocus{% endif %}{% endset %}
 {% set now = change.new_value %}
 {% set text = typed if typed is not none else (now | join(", ") if spec.kind == "set" else now) %}
-<label for="{{ id }}">{{ change.label }}</label>
+<label class="unseen" for="{{ id }}">{{ change.label }}</label>
 {% if spec.kind == "stage" %}
 <select id="{{ id }}" name="value"{{ about }}>
   {% for name in stages %}
