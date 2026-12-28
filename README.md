@@ -6,7 +6,7 @@ An event-driven backend that turns B2B sales call transcripts and emails into st
 The domain is a fictional vendor ("ComplyCo") that sells security-compliance software
 (ISO 27001, SOC 2, TISAX, GDPR) to European SMBs.
 
-![The deal page: on the left the call with marked words, on the right the changes that wait for a decision](docs/images/deal-page.png)
+![The deal page: the call with highlighted words, and in the margin next to them the changes that come from them](docs/images/deal-page.png)
 
 This is a real answer of the small local model. It is 85% sure of a deadline on 28 February 2027,
 but the words it points to say nothing about a date. Next to its evidence, a rep sees that at once.
@@ -380,12 +380,13 @@ uv run dealpilot status
 
 ## How people use it (M7)
 
-In Slack, as above, or in the browser. The deal page (the picture at the top) shows the whole
-call next to what it would change.
+In Slack, as above, or in the browser. The deal page (the picture at the top) is the call itself,
+marked up like a printed transcript.
 
-- **Every change stands next to its words.** The transcript is marked where a change comes from,
-  and the two link to each other. The deal's owner or an admin approves, edits or rejects right
-  there, decides the follow-up email, and drafts and decides proposals.
+- **Every change stands next to its words.** They are highlighted, and the change is a note in the
+  margin. Yellow means that it waits for somebody. The deal's owner or an admin approves, edits or
+  rejects it right there. Below the call they decide the follow-up email and draft proposals.
+- **A long call stays short.** Where nothing is marked for a while, the page folds it away.
 - **One path for every decision.** Slack, the terminal, the pages and the API call the same
   function: check the person, decide, queue what follows. So the Slack message, the audit log and
   HubSpot stay in step, wherever somebody clicks.
