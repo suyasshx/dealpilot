@@ -619,8 +619,8 @@ a CPU, which sleeps when nobody comes and forgets its disk.
 - **Stand-ins behind the interfaces that exist anyway.** The model's answers to the sample calls
   are real ones from the evals (ADR-010). For anything else there is no model, so code writes the
   follow-up email, as it always does then. HubSpot is a dictionary.
-- **No loops.** The work that a decision leaves behind is done right after the answer. Polling for
-  jobs would keep a tenth of a CPU busy for nobody.
+- **One worker, which sleeps until somebody decides.** Polling every copy for jobs would keep a
+  tenth of a CPU busy for nobody, and use up the connections.
 
 **Trade-offs.**
 - **Nothing lasts.** A restart forgets the guests, and so does the 26th guest for the first.

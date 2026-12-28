@@ -110,6 +110,32 @@ async def test_every_guest_has_a_copy_and_decisions_are_carried_out(demo: FastAP
         assert "4 changes wait for you" in (await ben.get(address)).text
 
 
+async def test_a_decision_is_not_forgotten_when_the_work_fails(
+    demo: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work, failures = demo_app.Copy.work, iter([True])
+
+    async def fails_once(copy: demo_app.Copy) -> None:
+        if next(failures, False):
+            raise OSError("too many connections")
+        await work(copy)
+
+    monkeypatch.setattr(demo_app.Copy, "work", fails_once)
+    async with visitor(demo) as guest:
+        await guest.post("/demo")
+        address, page = await open_deal(guest, "Quanta")
+        found = re.search(r'action="(/changes/[^"]+)"', page)
+        assert found is not None
+        decided = await guest.post(found.group(1), data={"decision": "approve"})
+        assert "on its way to HubSpot" in decided.text
+        for _ in range(100):
+            page = (await guest.get(address)).text
+            if "on its way to HubSpot" not in page:
+                break
+            await asyncio.sleep(0.05)
+        assert "on its way to HubSpot" not in page
+
+
 async def test_when_it_is_full_the_first_guest_leaves(
     demo: FastAPI, sample: URL, monkeypatch: pytest.MonkeyPatch
 ) -> None:
