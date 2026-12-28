@@ -180,6 +180,14 @@ section > .row + .row {
   background: var(--paper);
 }
 
+.demo {
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--shade);
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
 /* --- the bar at the top, and choosing one of a few: a page, a call, a period --- */
 
 .bar {

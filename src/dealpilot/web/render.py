@@ -135,7 +135,8 @@ def render(
     return _templates.TemplateResponse(
         request,
         template,
-        {"user": None, **context},  # nobody is logged in, unless the route says so
+        # Nobody is logged in, unless the route says so. Only the demo marks its requests.
+        {"user": None, "demo": "demo" in request.scope, **context},
         status_code=status_code,
         headers={**(headers or {}), "Content-Security-Policy": POLICY},
     )

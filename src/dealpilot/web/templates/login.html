@@ -6,6 +6,15 @@
     <h1>Every change to a deal, next to the words it comes from</h1>
     <p>DealPilot reads sales calls and emails and proposes updates for the CRM</p>
   </div>
+  {% if demo %}
+  <form class="margin" method="post" action="/demo">
+    <h2>Look around</h2>
+    <p>You are Jonas Weber, who sells security software. Some of his calls have changes that wait
+      for him to decide.</p>
+    <button class="go">Start the demo</button>
+    <p class="aside">You get a copy of the data for yourself, so try whatever you like.</p>
+  </form>
+  {% else %}
   <form class="margin" method="post" action="/login">
     <h2>Log in</h2>
     <p>Paste your personal token. You stay logged in for 12 hours.</p>
@@ -20,6 +29,7 @@
     <p class="aside">No token yet? Whoever runs DealPilot makes one with
       <code>dealpilot token create you@example.com</code>.</p>
   </form>
+  {% endif %}
 </div>
 
 <section aria-label="An example">
