@@ -18,7 +18,7 @@
 
 {% if jobs %}
 <section class="row">
-  <div class="wide scroll">
+  <div class="wide scroll" role="region" aria-label="Jobs in trouble" tabindex="0">
     <h2>Jobs in trouble</h2>
     <table>
       <thead><tr>{% for name in ("Job", "Kind", "State", "Age", "Last error") %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
@@ -51,8 +51,9 @@
   </div>
   {% for table in tables %}
   <div class="row">
-    <div class="wide scroll">
-      {% if table.rows %}
+    {% if table.rows %}
+    {# tabindex: without it, Safari can't scroll it with the keyboard. #}
+    <div class="wide scroll" role="region" aria-label="{{ table.header[0] | capitalize }}" tabindex="0">
       <table>
         <thead>
           <tr>
@@ -72,10 +73,10 @@
           {% endfor %}
         </tbody>
       </table>
-      {% else %}
-      <p>{{ table.header[0] | capitalize }}: none</p>
-      {% endif %}
     </div>
+    {% else %}
+    <p class="wide">{{ table.header[0] | capitalize }}: none</p>
+    {% endif %}
     {% if loop.last %}
     <div class="margin">
       {% for line in remarks %}
