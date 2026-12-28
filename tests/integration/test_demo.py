@@ -139,7 +139,7 @@ async def test_a_decision_is_not_forgotten_when_the_work_fails(
 async def test_quick_decisions_wait_for_one_turn_together(
     demo: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    turns = []
+    turns: list[demo_app.Copy] = []
     go_on = asyncio.Event()
 
     async def slow(copy: demo_app.Copy) -> None:
