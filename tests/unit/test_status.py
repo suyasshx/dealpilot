@@ -59,7 +59,7 @@ def test_the_screen_shows_cost_dropped_facts_and_rejections() -> None:
     )
     assert "  3f2a9c1e extract_interaction   dead      1d 1h  boom\n" in text
     assert "extract      qwen3:4b     12  $0.5000  7m 50s  5.1s        1" in text
-    assert "qwen3:4b v2    12       1          90  10 (10%)  10 too_short" in text
+    assert "qwen3:4b v2    12       1          90  10 (10%)  10 too short" in text
     assert "People rejected 1 (25%) of the 4 proposals they decided." in text
     assert "Approved in these 7 days, but not written, because someone had changed the" in text
 
