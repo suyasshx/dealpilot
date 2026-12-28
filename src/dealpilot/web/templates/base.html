@@ -9,6 +9,10 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to the content</a>
+{% if demo %}
+<p class="demo">A demo: the people and calls are made up, and HubSpot is only simulated. What the AI found is
+  real, saved from a small local model. <a href="https://github.com/suyasshx/dealpilot">How it works</a></p>
+{% endif %}
 <header class="bar row">
   <a class="brand by" href="/deals">DealPilot</a>
   {% if user %}
