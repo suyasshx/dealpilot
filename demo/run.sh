@@ -31,6 +31,8 @@ SETTINGS
     ;;
 serve)
     postgres start
-    exec uvicorn dealpilot.demo.app:create_demo_app --factory --host 0.0.0.0 --port "${PORT:-8000}"
+    # Each request takes one connection, so there have to be fewer of them than max_connections.
+    exec uvicorn dealpilot.demo.app:create_demo_app --factory --host 0.0.0.0 \
+        --port "${PORT:-8000}" --limit-concurrency 30
     ;;
 esac

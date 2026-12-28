@@ -1,4 +1,5 @@
 """The demo's web server: the app as it is, a door without a login, and a database per guest.
+One worker does what the guests' decisions leave behind.
 
 With one database for everybody, the first guest would approve everything and the next one would
 find nothing to do, or what somebody else has typed. PostgreSQL copies a small database in a
@@ -78,6 +79,9 @@ class Guests:
         self._copies: dict[str, Copy] = {}  # the one who came first stands first
         self._door = asyncio.Lock()
 
+    def __contains__(self, copy: Copy) -> bool:
+        return copy in self._copies.values()
+
     def copy_of(self, request: Request) -> Copy | None:
         return self._copies.get(request.cookies.get(KEY, ""))
 
@@ -125,14 +129,29 @@ def create_demo_app(database_url: str | None = None) -> FastAPI:
     lobby = template.set(database=f"{template.database}_lobby")
     settings = demo_settings(lobby.render_as_string(hide_password=False))
     guests = Guests(template, settings)
-    at_work: set[asyncio.Task[None]] = set()
+    decided: asyncio.Queue[Copy] = asyncio.Queue()
+
+    async def worker() -> None:
+        """One for all copies, one after the other: PostgreSQL has few connections here, and a
+        tenth of a CPU can't do two things at once anyway."""
+        while True:
+            copy = await decided.get()
+            try:
+                await copy.work()
+            except Exception:
+                if copy in guests:  # else its guest has left meanwhile
+                    log.exception("work on a copy failed; trying again")
+                    await asyncio.sleep(1)
+                    decided.put_nowait(copy)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await guests.drop(lobby)
         await guests.make("lobby")
+        at_work = asyncio.create_task(worker())
         yield
-        await asyncio.gather(*at_work, return_exceptions=True)
+        at_work.cancel()
+        await asyncio.gather(at_work, return_exceptions=True)
         await guests.forget_all()
         await guests.drop(lobby)
 
@@ -163,10 +182,8 @@ def create_demo_app(database_url: str | None = None) -> FastAPI:
         request.scope["demo"] = True  # the pages say so (web/render.py)
         response = await call_next(request)
         copy = guests.copy_of(request)
-        if copy and request.method == "POST":  # a decision leaves work behind
-            task = asyncio.create_task(copy.work())
-            at_work.add(task)
-            task.add_done_callback(at_work.discard)
+        if copy and request.method == "POST":
+            decided.put_nowait(copy)
         return response
 
     return app
