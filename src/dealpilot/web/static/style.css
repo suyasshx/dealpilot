@@ -5,7 +5,7 @@
 
 :root {
   --paper: #ffffff;
-  --desk: #f4f5f1;
+  --shade: #f4f5f1;
   --ink: #17201c;
   --soft: #54605a;
   --line: #dfe2dc;
@@ -15,8 +15,8 @@
   --stop: #9d2b1f;
   --text: "Segoe UI Variable Text", system-ui, sans-serif;
   --print: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
-  --by: 8rem;
-  --margin: clamp(20rem, 32vw, 26rem);
+  --by: 8rem; /* the left column */
+  --margin: clamp(20rem, 32vw, 26rem); /* the right one */
 }
 
 *,
@@ -96,7 +96,7 @@ code {
   }
 }
 
-/* --- the sheet: on a phone one below the other, further down side by side --- */
+/* --- the sheet, as on a phone: one thing below the other. The columns are at the end --- */
 
 main {
   padding: 2rem 0 6rem;
@@ -325,7 +325,7 @@ textarea {
   resize: vertical;
 }
 
-label + input {
+.margin > label + input {
   margin-top: 0;
 }
 
@@ -706,7 +706,7 @@ h2 + .figures {
   }
 
   .bar {
-    display: flex;
+    display: flex; /* it would need the third column */
   }
 
   .bar > .margin > span {
@@ -738,6 +738,7 @@ h2 + .figures {
 }
 
 @media (min-width: 62rem) {
+  /* The margin is shaded, from the line to the edge of the window. */
   body {
     --at: min(50% + 39rem - var(--margin), 100% - 2rem - var(--margin));
 
@@ -745,7 +746,7 @@ h2 + .figures {
       to right,
       var(--paper) var(--at),
       var(--line) var(--at) calc(var(--at) + 1px),
-      var(--desk) calc(var(--at) + 1px)
+      var(--shade) calc(var(--at) + 1px)
     );
   }
 
