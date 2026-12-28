@@ -85,20 +85,25 @@ class Guests:
     def copy_of(self, request: Request) -> Copy | None:
         return self._copies.get(request.cookies.get(KEY, ""))
 
-    async def welcome(self) -> tuple[str, str]:
-        """Let somebody in: (the key to their copy, their session)."""
+    async def welcome(self, old_key: str) -> tuple[str, str]:
+        """Let somebody in: (the key to their copy, their session). Who starts over gets a new
+        copy for the old one."""
         async with self._door:  # one after the other: copying is the hardest work here
+            if old_key in self._copies:
+                await self._forget(old_key)
             while len(self._copies) >= MAX_GUESTS:
                 await self._forget(next(iter(self._copies)))
             key = secrets.token_hex(16)
-            url = await self.make(key)
-            self._copies[key] = copy = Copy(url, self._settings)
+            copy = Copy(self.named(key), self._settings)
+            self._copies[key] = copy  # first, so that nothing is left behind if the rest fails
+            await self.make(copy.url)
             return key, await copy.open()
 
-    async def make(self, name: str) -> URL:
-        url = self._template.set(database=f"{self._template.database}_{name}")
+    def named(self, name: str) -> URL:
+        return self._template.set(database=f"{self._template.database}_{name}")
+
+    async def make(self, url: URL) -> None:
         await self._run(f'CREATE DATABASE "{url.database}" TEMPLATE "{self._template.database}"')
-        return url
 
     async def drop(self, url: URL) -> None:
         await self._run(f'DROP DATABASE IF EXISTS "{url.database}" WITH (FORCE)')
@@ -115,11 +120,12 @@ class Guests:
     async def _run(self, statement: str) -> None:
         """Databases are made and dropped from another one, outside a transaction."""
         engine = create_async_engine(
-            self._template.set(database="postgres"), isolation_level="AUTOCOMMIT"
+            self._template.set(database="postgres"),
+            isolation_level="AUTOCOMMIT",
+            poolclass=NullPool,
         )
         async with engine.connect() as c:
             await c.execute(text(statement))
-        await engine.dispose()
 
 
 def create_demo_app(database_url: str | None = None) -> FastAPI:
@@ -129,25 +135,33 @@ def create_demo_app(database_url: str | None = None) -> FastAPI:
     lobby = template.set(database=f"{template.database}_lobby")
     settings = demo_settings(lobby.render_as_string(hide_password=False))
     guests = Guests(template, settings)
+
     decided: asyncio.Queue[Copy] = asyncio.Queue()
+    queued: set[Copy] = set()  # so that nobody stands in the queue twice
+
+    def has_work(copy: Copy) -> None:
+        if copy not in queued:
+            queued.add(copy)
+            decided.put_nowait(copy)
 
     async def worker() -> None:
         """One for all copies, one after the other: PostgreSQL has few connections here, and a
         tenth of a CPU can't do two things at once anyway."""
         while True:
             copy = await decided.get()
+            queued.discard(copy)  # what is decided from now on needs another turn
             try:
                 await copy.work()
             except Exception:
                 if copy in guests:  # else its guest has left meanwhile
                     log.exception("work on a copy failed; trying again")
                     await asyncio.sleep(1)
-                    decided.put_nowait(copy)
+                    has_work(copy)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await guests.drop(lobby)
-        await guests.make("lobby")
+        await guests.make(lobby)
         at_work = asyncio.create_task(worker())
         yield
         at_work.cancel()
@@ -159,7 +173,7 @@ def create_demo_app(database_url: str | None = None) -> FastAPI:
 
     @router.post("/demo", dependencies=[Depends(same_origin)])
     async def come_in(request: Request) -> Response:
-        key, session = await guests.welcome()
+        key, session = await guests.welcome(request.cookies.get(KEY, ""))
         response = RedirectResponse("/deals", status.HTTP_303_SEE_OTHER)
         keep_cookie(response, request, KEY, key)
         keep_cookie(response, request, COOKIE, session)
@@ -183,7 +197,7 @@ def create_demo_app(database_url: str | None = None) -> FastAPI:
         response = await call_next(request)
         copy = guests.copy_of(request)
         if copy and request.method == "POST":
-            decided.put_nowait(copy)
+            has_work(copy)
         return response
 
     return app
