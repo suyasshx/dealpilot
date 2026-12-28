@@ -136,6 +136,41 @@ async def test_a_decision_is_not_forgotten_when_the_work_fails(
         assert "on its way to HubSpot" not in page
 
 
+async def test_quick_decisions_wait_for_one_turn_together(
+    demo: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    turns = []
+    go_on = asyncio.Event()
+
+    async def slow(copy: demo_app.Copy) -> None:
+        turns.append(copy)
+        await go_on.wait()
+
+    monkeypatch.setattr(demo_app.Copy, "work", slow)
+    async with visitor(demo) as guest:
+        await guest.post("/demo")
+        _, page = await open_deal(guest, "Quanta")
+        changes = dict.fromkeys(re.findall(r'action="(/changes/[^"]+)"', page))
+        assert len(changes) == 4
+        for change in changes:
+            await guest.post(change, data={"decision": "approve"})
+    go_on.set()
+    await asyncio.sleep(0.1)
+    assert len(turns) == 2  # the first decision, and all that came while it was at work
+
+
+async def test_who_starts_over_gets_a_fresh_copy_for_the_old_one(
+    demo: FastAPI, sample: URL
+) -> None:
+    async with visitor(demo) as guest:
+        await guest.post("/demo")
+        old = guest.cookies[KEY]
+        assert (await guest.post("/demo")).url.path == "/deals"
+        there = await _run(sample, "SELECT datname FROM pg_database")
+        assert f"{sample.database}_{guest.cookies[KEY]}" in there
+        assert f"{sample.database}_{old}" not in there
+
+
 async def test_when_it_is_full_the_first_guest_leaves(
     demo: FastAPI, sample: URL, monkeypatch: pytest.MonkeyPatch
 ) -> None:
