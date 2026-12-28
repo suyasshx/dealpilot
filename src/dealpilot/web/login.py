@@ -122,16 +122,21 @@ async def login(
     response = RedirectResponse(
         next_ if OUR_PAGES.fullmatch(next_) else "/deals", status.HTTP_303_SEE_OTHER
     )
+    keep_cookie(response, request, COOKIE, cookie)
+    return response
+
+
+def keep_cookie(response: Response, request: Request, name: str, value: str) -> None:
+    """For as long as a session lasts."""
     response.set_cookie(
-        COOKIE,
-        cookie,
+        name,
+        value,
         max_age=int(SESSION_LIFETIME.total_seconds()),
         httponly=True,  # no script can read it
         samesite="lax",  # no other site can post with it
         # Only over https. On your own machine there is none, and nobody in between either.
         secure=request.url.hostname not in ("localhost", "127.0.0.1"),
     )
-    return response
 
 
 @router.post("/logout")
