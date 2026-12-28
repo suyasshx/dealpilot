@@ -563,7 +563,10 @@ only received webhooks. It can be reached from the internet, so anything it show
   each form with a plain HTTP client. And the content security policy can forbid scripts
   altogether. That matters here: the pages show what customers said and what a model wrote.
 - **A change stands next to the words it comes from.** The quote is looked up in the transcript
-  with the same rules as the evidence check (ADR-004), and marked there.
+  with the same rules as the evidence check (ADR-004), and marked there. The change is a note in
+  the margin of the same line. At first the page had a list of changes beside the call, and links
+  between the two, so everybody had to jump back and forth to judge one. Long stretches without a
+  mark are folded, or an hour of talking would bury a dozen notes.
 - **One path for every person's decision.** Slack, the terminal, the pages and the API call
   `review/service.py`. It checks the person, calls `decide()` or `decide_document()`, and queues
   the refresh of the Slack message and the follow-up email. A decision on the web is recorded as
@@ -582,6 +585,8 @@ only received webhooks. It can be reached from the internet, so anything it show
   stays open, because nobody has seen it.
 
 **Trade-offs.**
+- **The changes come in the order of the call**, not by importance. The top of the margin names
+  all that wait, with links.
 - **Nothing updates by itself.** Somebody else's decision shows up when the page is loaded again.
   Deciding twice is safe: the second one gets a message, and nothing changes.
 - **Everybody sees every deal, and the costs.** Fine for one sales team. Several teams or
