@@ -17,7 +17,7 @@ from dealpilot.review.service import Reviewer
 from dealpilot.web.login import OUR_PAGES, api_user, page_user, same_origin
 from dealpilot.web.pages import SAID, Problem
 from dealpilot.web.render import moment, render, shown, told
-from dealpilot.web.transcript import cut
+from dealpilot.web.transcript import cut, fold
 from dealpilot.web.views import Change, Conversation, DealDetail, DealSummary, HistoryEntry
 from tests.conftest import make_settings
 from tests.fakes import brandt_insights
@@ -106,8 +106,26 @@ def test_a_quote_over_two_turns_and_an_email() -> None:
     assert [p.text for p in first.pieces if p.proves] == ["need it by June."]
     assert [(p.text, p.ends) for p in second.pieces if p.proves] == [("That is right", (both,))]
     [header, _, body] = cut("Subject: Hello\n\nPrice: too high", "email", [], ())
-    assert (header.speaker, header.pieces[0].text) == ("", "Subject: Hello")
+    assert (header.speaker, header.pieces[0].text) == ("Subject", "Hello")
     assert (body.speaker, body.pieces[0].text) == ("", "Price: too high")
+
+
+def test_a_long_call_is_folded_where_nothing_is_marked() -> None:
+    hm = ["Jonas: Hm."]
+    said = hm * 20 + ["Markus: Thirty thousand."] + hm * 10 + ["Markus: In June."] + hm * 5
+    changes = [change(quote="Thirty thousand"), change(quote="In June")]
+    turns = cut("\n".join(said), "call", changes, ())
+    stretches = fold(turns)
+    # Four turns stay open on each side of a mark, and so do gaps that aren't worth a click.
+    assert [(s.folded, len(s.turns)) for s in stretches] == [
+        (True, 16), (False, 9), (False, 2), (False, 9), (False, 1),
+    ]  # fmt: skip
+    assert [turn for s in stretches for turn in s.turns] == turns
+    assert not any(turn.notes for s in stretches if s.folded for turn in s.turns)
+
+
+def test_a_call_without_a_change_stays_open() -> None:
+    assert [s.folded for s in fold(cut("Jonas: Hm.\n" * 40, "call", [], ()))] == [False]
 
 
 # --- values and sentences for people ---------------------------------------------------------
