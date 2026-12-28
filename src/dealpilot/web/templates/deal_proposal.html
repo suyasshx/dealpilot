@@ -7,7 +7,8 @@
     {% if proposals %}
     {% set proposal = proposals[0] %}
     {% set quote = proposal.content.quote %}
-    <table class="quote">
+    <div class="scroll">
+    <table>
       <tbody>
         {% for line in quote.lines %}
         <tr><th scope="row">{{ line.label }}</th><td class="number">{{ line.cents | euros }}{{ " a year" if line.yearly }}</td></tr>
@@ -17,6 +18,7 @@
         <tr class="total"><th scope="row">Total over {{ quote.request.years }} year{{ "s" if quote.request.years > 1 }}, net</th><td class="number">{{ quote.total_cents | euros }}</td></tr>
       </tfoot>
     </table>
+    </div>
     {% else %}
     <p class="aside">None yet. Its price is calculated from the company's size and the deal's frameworks.</p>
     {% endif %}
