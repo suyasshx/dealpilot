@@ -18,10 +18,11 @@
       <th scope="col" class="more">HubSpot</th>
     </tr>
   </thead>
+  {# Not "Nothing to decide": a call may still be read, or couldn't be. Its deal says so. #}
   {% for title, group in [
     ("Waiting for you", deals | selectattr("waiting") | selectattr("you_may_decide")),
     ("Waiting for others", deals | selectattr("waiting") | rejectattr("you_may_decide")),
-    ("Nothing to decide", deals | rejectattr("waiting")),
+    ("Everything else", deals | rejectattr("waiting")),
   ] %}
   {% for deal in group %}
   {% set amount = deal.amount_cents | euros if deal.amount_cents is not none else "" %}

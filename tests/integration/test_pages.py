@@ -196,13 +196,13 @@ async def test_the_list_starts_with_what_waits_for_you(
     marked = '<span class="waits">{} waiting</span>'
     his = await jonas.get("/")
     assert names(his) == [
-        "Waiting for you", "Brandt", "Waiting for others", "Zander", "Nothing to decide", "Aalto",
+        "Waiting for you", "Brandt", "Waiting for others", "Zander", "Everything else", "Aalto",
     ]  # fmt: skip
     assert marked.format(7) in his.text
     assert marked.format(1) not in his.text  # somebody else's, so not his to decide
     hers = await lena.get("/deals")
     assert names(hers) == [
-        "Waiting for you", "Zander", "Waiting for others", "Brandt", "Nothing to decide", "Aalto",
+        "Waiting for you", "Zander", "Waiting for others", "Brandt", "Everything else", "Aalto",
     ]  # fmt: skip
     assert marked.format(1) in hers.text
     assert "There are no more deals." in (await jonas.get("/deals?page=2")).text
