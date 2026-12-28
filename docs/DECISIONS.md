@@ -597,3 +597,35 @@ only received webhooks. It can be reached from the internet, so anything it show
   an admin without Slack needs a made-up id.
 - **https is the job of the proxy in front.** Outside localhost the cookie is only sent over https,
   so a login over plain http doesn't last.
+
+---
+
+## ADR-013: The demo is a program of its own, and every guest gets a database
+
+**Context.** People should be able to try DealPilot without an account, an API key or a HubSpot
+portal, and the host must not cost anything. That means one container with 512 MB and a tenth of
+a CPU, which sleeps when nobody comes and forgets its disk.
+
+**Decision.**
+- **A program of its own** (`dealpilot.demo`), not a setting. It takes the app as it is and adds a
+  door without a login. The app itself doesn't know that door, so no wrong setting can open a real
+  installation to guests. The demo reads no keys from its environment either.
+- **A database per guest.** With one for everybody, the first guest approves everything, and the
+  next one finds nothing to do, or what somebody else has typed. `CREATE DATABASE … TEMPLATE`
+  copies the 10 MB of sample data in a moment. The app takes its database session from one
+  function, so the demo only replaces that one.
+- **DealPilot makes the sample data itself,** while the image is built: signed calls come in, the
+  worker and the relay do their work. If a job is left over or dead, the build fails.
+- **Stand-ins behind the interfaces that exist anyway.** The model's answers to the sample calls
+  are real ones from the evals (ADR-010). For anything else there is no model, so code writes the
+  follow-up email, as it always does then. HubSpot is a dictionary.
+- **No loops.** The work that a decision leaves behind is done right after the answer. Polling for
+  jobs would keep a tenth of a CPU busy for nobody.
+
+**Trade-offs.**
+- **Nothing lasts.** A restart forgets the guests, and so does the 26th guest for the first.
+- **Guests can't send calls of their own.** That would need a model that somebody pays for.
+- **A plain `docker build .` makes the demo,** because a free host can't choose a build stage.
+  `docker-compose.yml` names the other one.
+- **The free host sleeps after 15 quiet minutes** and needs about a minute to wake up. A scheduled
+  workflow knocks every ten minutes, which GitHub doesn't promise to do on time.

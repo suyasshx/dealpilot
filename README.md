@@ -425,10 +425,31 @@ uv run python scripts/gold.py check                       # schema + every quote
 The scenario specs (companies, people, triggers, objections, budgets, dates) are generated
 in code from a fixed seed. Claude only writes the dialogue for each spec.
 
+## A demo to click through
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/suyasshx/dealpilot)
+
+DealPilot in one container, small enough for a free host. A visitor needs no account: they play
+Jonas, a sales rep, read his calls, and approve or reject what waits for him.
+
+- **Every guest gets a database of their own,** copied from the sample data in a moment. So
+  nobody finds what the visitor before has already decided.
+- **What is real:** the pages, the queue, the checks and the policy, and the answers of the model:
+  a small local one gave them, and they were saved. **What isn't:** the people and calls are made
+  up, and HubSpot is only simulated.
+- **No secrets and no costs.** There is no key in it, and nothing leaves the container.
+
+```bash
+docker build -t dealpilot-demo . && docker run -p 8000:8000 dealpilot-demo
+```
+
+CI builds the image, starts it with 512 MB and a tenth of a CPU, and visits it like a guest
+([demo/visit.py](demo/visit.py)). Decisions and trade-offs: [ADR-013](docs/DECISIONS.md).
+
 ## Quickstart (Docker)
 
 ```bash
-cp .env.example .env                 # then set the webhook secrets and ANTHROPIC_API_KEY
+cp .env.example .env                 # then set the secrets in it and ANTHROPIC_API_KEY
 docker compose up -d --build         # postgres, migrations, api :8000, worker
 uv sync                              # local tooling for the simulator
 uv run dealpilot simulate scenarios  # 14 deliveries: valid, duplicate and bad
@@ -486,6 +507,7 @@ src/dealpilot/
   evals/      ask a model about the labelled calls, score its answers, the results table
   ops/        the numbers behind `dealpilot status` and the status page
   web/        login and tokens, the pages (templates, stylesheet), the JSON API
+  demo/       the demo: a door for guests, a database for each, stand-ins (ADR-013)
   api/        app factory, health
   cli/        `dealpilot` CLI (simulators, review, email, proposal, outbox, hubspot, eval, status,
               token)
