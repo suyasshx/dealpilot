@@ -3,19 +3,23 @@
 {% from "parts.html" import hubspot %}
 {% block title %}{{ deal.name }}{% endblock %}
 {% block main %}
-<header class="deal">
-  <h1>{{ deal.name }}</h1>
-  <dl class="facts">
-    <div>
-      <dt>Customer</dt>
-      <dd>{{ deal.account }}{% if deal.employees %}, {{ deal.employees }} employees{% endif %}</dd>
-    </div>
-    <div><dt>Stage</dt><dd>{{ deal.stage | stage }}</dd></div>
-    <div>
-      <dt>Amount</dt>
-      <dd>{{ deal.amount_cents | euros if deal.amount_cents is not none else "None yet" }}</dd>
-    </div>
-    <div><dt>Owner</dt><dd>{{ deal.owner or "Nobody" }}</dd></div>
+<header class="row">
+  <div>
+    <h1>{{ deal.name }}</h1>
+    <dl class="facts">
+      <div>
+        <dt>Customer</dt>
+        <dd>{{ deal.account }}{% if deal.employees %}, {{ deal.employees }} employees{% endif %}</dd>
+      </div>
+      <div><dt>Stage</dt><dd>{{ deal.stage | stage }}</dd></div>
+      <div>
+        <dt>Amount</dt>
+        <dd>{{ deal.amount_cents | euros if deal.amount_cents is not none else "None yet" }}</dd>
+      </div>
+      <div><dt>Owner</dt><dd>{{ deal.owner or "Nobody" }}</dd></div>
+    </dl>
+  </div>
+  <dl class="facts margin">
     <div>
       <dt>HubSpot</dt>
       <dd>{{ hubspot(deal) }}{% if portal and deal.hubspot_deal_id %}.
@@ -26,35 +30,34 @@
 </header>
 
 {% if detail.conversations | length > 1 %}
-<nav class="conversations" aria-label="Conversations">
-  {% for one in detail.conversations %}
-  {% set open = waiting_in.count(one.id) %}
-  <a href="/deals/{{ deal.id }}?conversation={{ one.id }}"{% if one.id == source.id %} aria-current="true"{% endif %}>
-    {{ one.kind | capitalize }}, {{ one.occurred_at.date() | day }}
-    {% if open %}<span class="waits">{{ open }} waiting</span>{% endif %}
-    {% if one.reading == "in_progress" %}<small>being read</small>
-    {% elif one.reading == "failed" %}<span class="wrong">reading failed</span>{% endif %}
-  </a>
-  {% endfor %}
-</nav>
+<div class="row">
+  <nav aria-label="Conversations">
+    {% for one in detail.conversations %}
+    {% set open = waiting_in.count(one.id) %}
+    <a href="/deals/{{ deal.id }}?conversation={{ one.id }}"{% if one.id == source.id %} aria-current="true"{% endif %}>
+      {{- one.kind | capitalize }}, {{ one.occurred_at.date() | day }}
+      {%- if open %}<span class="waits">{{ open }} waiting</span>{% endif %}
+      {%- if one.reading == "in_progress" %}<small>being read</small>
+      {%- elif one.reading == "failed" %}<span class="wrong">reading failed</span>{% endif -%}
+    </a>
+    {% endfor %}
+  </nav>
+</div>
 {% endif %}
 
 {% if source %}
-<div class="work">
-  {% include "deal_changes.html" %}
-  {% include "deal_words.html" %}
-</div>
+{% include "deal_call.html" %}
 {% else %}
-<p class="sheet empty">No call or email about this deal yet. What a conversation changes shows up here.</p>
+<section class="row">
+  <p>No call or email about this deal yet. What a conversation changes shows up here.</p>
+</section>
 {% endif %}
 
-<div class="work">
-  {% include "deal_email.html" %}
-  {% include "deal_proposal.html" %}
-</div>
+{% include "deal_email.html" %}
+{% include "deal_proposal.html" %}
 
-<div class="work">
-  <section class="sheet">
+<section class="row">
+  <div class="wide">
     <h2>The deal as it is now</h2>
     <dl class="fields">
       {% for name, value in detail.fields.items() %}
@@ -63,18 +66,25 @@
       {% endif %}
       {% endfor %}
     </dl>
-  </section>
-  <section class="sheet">
+  </div>
+  <div class="margin">
     <h2>History</h2>
     {% if detail.history %}
+    <p class="aside">Times are in UTC</p>
+    {% set last = namespace(day="") %}
     <ol class="history">
       {% for entry in detail.history %}
-      <li><time datetime="{{ entry.at.isoformat() }}">{{ entry.at | moment }}</time> {{ entry | told }}</li>
+      {% set day, _, time = (entry.at | moment).removesuffix(" UTC").partition(", ") %}
+      <li>
+        {% if day != last.day %}<b>{{ day }}</b>{% endif %}
+        <time datetime="{{ entry.at.isoformat() }}">{{ time }}</time> {{ entry | told }}
+      </li>
+      {% set last.day = day %}
       {% endfor %}
     </ol>
     {% else %}
     <p>Nothing has changed yet.</p>
     {% endif %}
-  </section>
-</div>
+  </div>
+</section>
 {% endblock %}

@@ -103,7 +103,9 @@ async def test_failure_rolls_back_writes_then_retries_with_backoff_until_dead(
         raise RuntimeError("HubSpot said 503")
 
     job_id = await add_job(sessionmaker)
-    worker = worker_with(sessionmaker, settings, handler)
+    # The wait is random, from zero up. With an hour as its limit it is never too short for us.
+    hour = {"job_backoff_base_seconds": 3600.0, "job_backoff_cap_seconds": 3600.0}
+    worker = worker_with(sessionmaker, settings.model_copy(update=hour), handler)
 
     assert await worker.run_once() is True
     job = await get_job(sessionmaker, job_id)

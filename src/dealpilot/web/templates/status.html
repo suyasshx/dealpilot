@@ -2,67 +2,89 @@
 {% set section = "status" %}
 {% block title %}Status{% endblock %}
 {% block main %}
-<h1>Status</h1>
-{% if alarms %}
-<section class="sheet alarms">
-  <h2>Needs attention</h2>
-  <ul>{% for alarm in alarms %}<li>{{ alarm }}</li>{% endfor %}</ul>
-</section>
-{% else %}
-<p>Nothing is stuck.</p>
-{% endif %}
+<div class="row">
+  <h1>Status</h1>
+  <div class="margin">
+    {% if alarms %}
+    <h2 class="wrong">Needs attention</h2>
+    {% for alarm in alarms %}
+    <p>{{ alarm | commands }}</p>
+    {% endfor %}
+    {% else %}
+    <p>Nothing is stuck.</p>
+    {% endif %}
+  </div>
+</div>
 
 {% if jobs %}
-<h2>Jobs in trouble</h2>
-<div class="scroll">
-<table class="sheet">
-  <thead><tr>{% for name in ("Job", "Kind", "State", "Age", "Last error") %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
-  <tbody>
-    {% for job in jobs %}<tr>{% for cell in job %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
-  </tbody>
-</table>
-</div>
+<section class="row">
+  <div class="wide scroll" role="region" aria-label="Jobs in trouble" tabindex="0">
+    <h2>Jobs in trouble</h2>
+    <table>
+      <thead><tr>{% for name in ("Job", "Kind", "State", "Age", "Last error") %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for job in jobs %}<tr>{% for cell in job %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endif %}
 
-<h2>Open now</h2>
-<dl class="facts sheet">
-  {% for name, value in backlogs %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
-</dl>
-
-<h2>The last {{ days }} days</h2>
-<nav class="days" aria-label="Period">
-  {% for choice in (1, 7, 30, 90) %}
-  <a href="/status?days={{ choice }}"{% if choice == days %} aria-current="true"{% endif %}>{{ choice }} day{{ "s" if choice > 1 }}</a>
-  {% endfor %}
-</nav>
-{% for table in tables %}
-{% if table.rows %}
-<div class="scroll">
-<table class="sheet">
-  <thead>
-    <tr>
-      {% for name in table.header %}
-      <th scope="col"{% if table.align[loop.index0] == ">" %} class="number"{% endif %}>{{ name | capitalize or "Model" }}</th>
-      {% endfor %}
-    </tr>
-  </thead>
-  <tbody>
-    {% for row in table.rows %}
-    <tr>
-      {% for cell in row %}
-      <td{% if table.align[loop.index0] == ">" %} class="number"{% endif %}>
-        {{- FIELDS[cell].label if cell in FIELDS else cell }}</td>
-      {% endfor %}
-    </tr>
+<section class="row">
+  <h2>Open now</h2>
+  <dl class="figures">
+    {% for name, value in backlogs %}
+    {% set count, _, oldest = value.partition(", ") %}
+    <div><dt>{{ name }}</dt><dd><b>{{ count }}</b> <small>{{ oldest }}</small></dd></div>
     {% endfor %}
-  </tbody>
-</table>
-</div>
-{% else %}
-<p>{{ table.header[0] | capitalize }}: none</p>
-{% endif %}
-{% endfor %}
-{% for line in remarks %}
-<p>{{ line }}</p>
-{% endfor %}
+  </dl>
+</section>
+
+<section>
+  <div class="row">
+    <h2>The last {{ days }} days</h2>
+    <nav aria-label="Period">
+      {% for choice in (1, 7, 30, 90) %}
+      <a href="/status?days={{ choice }}"{% if choice == days %} aria-current="true"{% endif %}>{{ choice }} day{{ "s" if choice > 1 }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  {% for table in tables %}
+  <div class="row">
+    {% if table.rows %}
+    {# tabindex: without it, Safari can't scroll it with the keyboard. #}
+    <div class="wide scroll" role="region" aria-label="{{ table.header[0] | capitalize }}" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            {% for name in table.header %}
+            <th scope="col"{% if table.align[loop.index0] == ">" %} class="number"{% endif %}>{{ name | capitalize or "Model" }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in table.rows %}
+          <tr{% if row[0] == "total" %} class="total"{% endif %}>
+            {% for cell in row %}
+            <td{% if table.align[loop.index0] == ">" %} class="number{{ ' none' if cell == '0' }}"{% endif %}>
+              {{- FIELDS[cell].label if cell in FIELDS else "Total" if cell == "total" else cell }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="wide">{{ table.header[0] | capitalize }}: none</p>
+    {% endif %}
+    {% if loop.last %}
+    <div class="margin">
+      {% for line in remarks %}
+      <p>{{ line }}</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
 {% endblock %}

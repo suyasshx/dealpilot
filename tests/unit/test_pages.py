@@ -3,7 +3,7 @@ people, and hostile text that stays text."""
 
 import re
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -16,8 +16,8 @@ from dealpilot.pricing.price_list import load_price_list
 from dealpilot.review.service import Reviewer
 from dealpilot.web.login import OUR_PAGES, api_user, page_user, same_origin
 from dealpilot.web.pages import SAID, Problem
-from dealpilot.web.render import moment, render, shown, told
-from dealpilot.web.transcript import cut
+from dealpilot.web.render import commands, moment, render, short_day, shown, told
+from dealpilot.web.transcript import cut, fold
 from dealpilot.web.views import Change, Conversation, DealDetail, DealSummary, HistoryEntry
 from tests.conftest import make_settings
 from tests.fakes import brandt_insights
@@ -106,8 +106,26 @@ def test_a_quote_over_two_turns_and_an_email() -> None:
     assert [p.text for p in first.pieces if p.proves] == ["need it by June."]
     assert [(p.text, p.ends) for p in second.pieces if p.proves] == [("That is right", (both,))]
     [header, _, body] = cut("Subject: Hello\n\nPrice: too high", "email", [], ())
-    assert (header.speaker, header.pieces[0].text) == ("", "Subject: Hello")
+    assert (header.speaker, header.pieces[0].text) == ("Subject", "Hello")
     assert (body.speaker, body.pieces[0].text) == ("", "Price: too high")
+
+
+def test_a_long_call_is_folded_where_nothing_is_marked() -> None:
+    hm = ["Jonas: Hm."]
+    said = hm * 20 + ["Markus: Thirty thousand."] + hm * 10 + ["Markus: In June."] + hm * 5
+    changes = [change(quote="Thirty thousand"), change(quote="In June")]
+    turns = cut("\n".join(said), "call", changes, ())
+    stretches = fold(turns)
+    # Four turns stay open on each side of a mark, and so do gaps that aren't worth a click.
+    assert [(s.folded, len(s.turns)) for s in stretches] == [
+        (True, 16), (False, 9), (False, 2), (False, 9), (False, 1),
+    ]  # fmt: skip
+    assert [turn for s in stretches for turn in s.turns] == turns
+    assert not any(turn.notes for s in stretches if s.folded for turn in s.turns)
+
+
+def test_a_call_without_a_change_stays_open() -> None:
+    assert [s.folded for s in fold(cut("Jonas: Hm.\n" * 40, "call", [], ()))] == [False]
 
 
 # --- values and sentences for people ---------------------------------------------------------
@@ -152,6 +170,14 @@ def test_history_reads_as_sentences(entry: dict[str, Any], sentence: str) -> Non
 
 def test_times_say_which_clock() -> None:
     assert moment(NOW) == "1 December 2026, 08:30 UTC"
+    assert short_day(date(2026, 9, 3)) == "3 Sep 2026"
+
+
+def test_only_what_stands_between_backticks_is_a_command() -> None:
+    assert commands("2 dead: see `dealpilot outbox dead`") == (
+        "2 dead: see <code>dealpilot outbox dead</code>"
+    )
+    assert commands("<b> `<i>`") == "&lt;b&gt; <code>&lt;i&gt;</code>"
 
 
 # --- who gets in, and where the login leads --------------------------------------------------
@@ -232,8 +258,8 @@ def _page(
         "deal": deal,
         "source": conversations[0],
         "reading": reading,
-        "turns": turns,
-        "located": {c.id for t in turns for p in t.pieces for c in p.ends},
+        "stretches": fold(turns),
+        "number": {c.id: n for n, c in enumerate((c for t in turns for c in t.notes), 1)},
         "waiting": [c for c in changes if c.status == "pending"],
         "decided": [c for c in changes if c.status != "pending"],
         "waiting_in": [CALL],
@@ -255,6 +281,22 @@ def test_nothing_said_or_written_can_become_html() -> None:
     assert '"><b>' not in page
     assert page.count("</textarea>") == page.count("<textarea")
     assert f'id="words-{waiting.id}"' in page  # found, although it looks like a tag
+
+
+def test_each_change_stands_next_to_its_words() -> None:
+    found, lost = change(quote="said they"), change("metrics", quote="nobody said this")
+    old = change("metrics", quote="said", status="superseded")
+    page = _page([found, lost, old])
+    [_, words, *_, after] = page.split('<div class="row turn')
+    assert f'id="words-{found.id}" href="#change-{found.id}"' in words
+    assert f'id="change-{found.id}"' in words
+    assert "said they</blockquote>" not in page  # they are marked right next to it
+    # Without a place in the call, the quote stands in the note.
+    assert f'id="change-{lost.id}"' in after
+    assert "<blockquote>nobody said this</blockquote>" in after
+    replaced = after.split("1 replaced by a newer proposal")[1]
+    assert f'id="change-{old.id}"' in replaced
+    assert "/decision" not in replaced.split("</details>")[0]
 
 
 def test_the_page_offers_what_the_field_can_take() -> None:
@@ -315,9 +357,20 @@ def test_a_call_that_was_read_can_have_nothing_to_decide() -> None:
 
 
 def test_a_message_stands_where_the_decision_was_made() -> None:
-    for place, outcomes in SAID.items():
+    one = change(status="conflict")
+    for kind, outcomes in SAID.items():
+        place, end = (f"change-{one.id}", "article") if kind == "change" else (kind, "section")
         for text in outcomes.values():
-            page = _page([], said={place: text})
-            section = page.split(f'id="{place}"')[1].split("</section>")[0]
-            assert 'role="status"' in section
+            page = _page([one], said={place: text})
+            assert 'role="status"' in page.split(f'id="{place}"')[1].split(f"</{end}>")[0]
             assert page.count('role="status"') == 1
+
+
+def test_a_message_is_neither_hidden_nor_put_at_an_open_change() -> None:
+    replaced, waiting = change(status="superseded"), change()
+    text = SAID["change"]["already_decided"]
+    page = _page([replaced, waiting], said={f"change-{replaced.id}": text})
+    assert '<details class="margin" open>' in page
+    assert '<details class="margin">' in _page([replaced, waiting])
+    # Such an address can only be made up: a decision always closes the change.
+    assert text not in _page([replaced, waiting], said={f"change-{waiting.id}": text})

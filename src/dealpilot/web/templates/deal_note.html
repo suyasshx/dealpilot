@@ -1,0 +1,37 @@
+{# One change, in the margin next to the words it comes from. #}
+{% from "parts.html" import message, outcome, value_input, values %}
+{% set open = change.status == "pending" %}
+{% set refused = problem if problem and problem.at == change.id else none %}
+<article class="note" id="change-{{ change.id }}">
+  {% if change.id in number %}
+  <a class="ref{{ ' open' if open }}" href="#words-{{ change.id }}">{{ number[change.id] }}<span class="unseen">, to the words</span></a>
+  {% endif %}
+  <div>
+    <h3>{{ change.label }}</h3>
+    {% if open %}{{ values(change) }}
+    {% elif change.status == "approved" %}{{ change.decision.value | shown(change.field) }}
+    {% else %}<del>{{ change.new_value | shown(change.field) }}</del>{% endif %}
+  </div>
+  {% if change.id not in number %}<blockquote>{{ change.quote }}</blockquote>{% endif %}
+  {% if not open %}
+  {{ message(said.get("change-" ~ change.id)) }}
+  <p class="aside">{{ outcome(change) }}</p>
+  {% elif not deal.you_may_decide %}
+  <p class="aside">{{ (change.confidence * 100) | round | int }}% sure</p>
+  {% else %}
+  <div class="choices">
+    <form method="post" action="/changes/{{ change.id }}/decision">
+      <button name="decision" value="approve">Approve<span class="unseen"> {{ change.label }}</span></button>
+      <button class="quiet" name="decision" value="reject">Reject<span class="unseen"> {{ change.label }}</span></button>
+    </form>
+    <details{% if refused %} open{% endif %}>
+      <summary class="button quiet"><span>Edit<span class="unseen"> {{ change.label }}</span></span></summary>
+      <form method="post" action="/changes/{{ change.id }}/decision">
+        {{ value_input(change, refused.typed.value if refused else none, refused.messages.value if refused else none) }}
+        <button class="go" name="decision" value="edit">Apply this instead</button>
+      </form>
+    </details>
+    <p class="aside sure">{{ (change.confidence * 100) | round | int }}% sure</p>
+  </div>
+  {% endif %}
+</article>

@@ -1,0 +1,98 @@
+{# The conversation, and next to each turn the changes that come from it. #}
+{% from "parts.html" import message %}
+{% set who = "you" if deal.you_may_decide else (deal.owner or "an admin") %}
+{% set read_before = waiting or decided %}
+{% set replaced = decided | selectattr("status", "equalto", "superseded") | list %}
+{% set unplaced = (waiting + decided) | reject("in", replaced) | rejectattr("id", "in", number) | list %}
+<section id="changes">
+  <div class="row top">
+    <div>
+      <h2>{{ source.title or "Untitled" }}</h2>
+      <p class="aside">{{ source.kind | capitalize }} on {{ source.occurred_at.date() | day }}</p>
+    </div>
+    <div class="margin{{ ' yours' if waiting and deal.you_may_decide }}">
+      <h2>
+        {%- if waiting | length == 1 %}1 change waits for {{ who }}
+        {%- elif waiting %}{{ waiting | length }} changes wait for {{ who }}
+        {%- elif reading == "in_progress" and not read_before %}This {{ source.kind }} is still being read
+        {%- elif reading == "failed" and not read_before %}This {{ source.kind }} couldn't be read
+        {%- else %}Nothing to decide{% endif -%}
+      </h2>
+      {{ message(said.get("changes")) }}
+      {% if waiting | length > 1 %}
+      <p class="aside">
+        {%- for change in waiting %}<a href="#change-{{ change.id }}">{{ change.label }}</a>{{ ", " if not loop.last }}{% endfor -%}
+      </p>
+      {% endif %}
+      {% if reading == "in_progress" %}
+      <p>{% if read_before %}This {{ source.kind }} is being read again. {% endif -%}
+        What it changes will be listed here. Reload the page to see it.</p>
+      {% elif reading == "failed" %}
+      <p>{% if read_before %}The last attempt to read this {{ source.kind }} failed.
+        {%- else %}So nothing is proposed from it.{% endif %}
+        Whoever runs DealPilot can have it read again with
+        <code>dealpilot extract requeue {{ source.id }}</code>.</p>
+      {% endif %}
+      {% if waiting and not deal.you_may_decide %}
+      <p>Only the deal's owner or an admin can decide.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {% for stretch in stretches %}
+  {% if stretch.folded %}
+  <details>
+    <summary class="row fold"><span>{{ stretch.turns | length }} lines without a change</span></summary>
+  {% endif %}
+  {% for turn in stretch.turns %}
+  <div class="row turn{{ ' ours' if turn.ours }}">
+    {% if turn.speaker %}<b class="by">{{ turn.speaker }}</b>{% endif %}
+    <p>
+      {%- for piece in turn.pieces %}
+      {%- if piece.proves -%}
+      <mark{% if piece.proves | selectattr("status", "equalto", "pending") | list %} class="open"{% endif %}>{{ piece.text }}</mark>
+      {%- for change in piece.ends -%}
+      <a class="ref{{ ' open' if change.status == 'pending' }}" id="words-{{ change.id }}" href="#change-{{ change.id }}"><span class="unseen">{{ change.label }}, note </span>{{ number[change.id] }}</a>
+      {%- endfor -%}
+      {%- else -%}{{ piece.text }}{%- endif -%}
+      {% endfor -%}
+    </p>
+    {% if turn.notes %}
+    <div class="margin">
+      {% for change in turn.notes %}{% include "deal_note.html" %}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if stretch.folded %}</details>{% endif %}
+  {% endfor %}
+
+  {% if unplaced %}
+  <div class="row turn">
+    <div class="margin">
+      {% for change in unplaced %}{% include "deal_note.html" %}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if waiting | length > 1 and deal.you_may_decide %}
+  <div class="row">
+    <form class="margin" method="post" action="/deals/{{ deal.id }}/approve-all">
+      <input type="hidden" name="conversation" value="{{ source.id }}">
+      {% for change in waiting %}
+      <input type="hidden" name="change" value="{{ change.id }}">
+      {% endfor %}
+      <button class="go">Approve all {{ waiting | length }}</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if replaced %}
+  <div class="row">
+    <details class="margin"{% for change in replaced if "change-" ~ change.id in said %} open{% endfor %}>
+      <summary class="fold"><span>{{ replaced | length }} replaced by a newer proposal</span></summary>
+      {% for change in replaced %}{% include "deal_note.html" %}{% endfor %}
+    </details>
+  </div>
+  {% endif %}
+</section>

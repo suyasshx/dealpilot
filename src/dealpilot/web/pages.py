@@ -53,21 +53,23 @@ from dealpilot.web.login import (
     same_origin,
 )
 from dealpilot.web.render import FOLDER, render
-from dealpilot.web.transcript import cut
+from dealpilot.web.transcript import cut, fold
 from dealpilot.web.views import list_deals, load_deal
 
 PER_PAGE = 50
 
 ALREADY_DECIDED = "Somebody had already decided this, so nothing has changed."
-# What the deal page says after a decision, by the section it stands in and the outcome. Only
-# these: the address carries the two keys, never a text.
+# What the deal page says after a decision, by what was decided and the outcome. Only these: the
+# address carries the two keys, never a text.
 SAID = {
-    "changes": {
+    "change": {
         "approved": "Approved. The new value goes to HubSpot next.",
         "edited": "Applied as you wrote it. The new value goes to HubSpot next.",
         "rejected": "Rejected. Nothing changes in the CRM.",
         "conflict": "Not applied: the deal has changed since this was proposed.",
         "already_decided": ALREADY_DECIDED,
+    },
+    "changes": {
         "all_approved": "Approved. The new values go to HubSpot next.",
         "some_approved": "Not all were applied: somebody had decided them already, or the deal "
         "has changed since.",
@@ -144,7 +146,7 @@ async def deal_page(
     at: str = "",
     said: str = "",
 ) -> Response:
-    text = SAID.get(at, {}).get(said)
+    text = SAID.get(at.partition("-")[0], {}).get(said)  # "change-<id>" is one change
     return await _deal_page(
         request, session, settings, user, deal_id, conversation, said={at: text} if text else {}
     )
@@ -190,8 +192,9 @@ async def _deal_page(
             "deal": detail.deal,
             "source": source,
             "reading": reading.get(conversation) if conversation else None,
-            "turns": turns,
-            "located": {c.id for turn in turns for piece in turn.pieces for c in piece.ends},
+            "stretches": fold(turns),
+            # The changes whose words are marked, numbered like footnotes.
+            "number": {c.id: n for n, c in enumerate((c for t in turns for c in t.notes), 1)},
             "waiting": [c for c in changes if c.status == "pending"],
             "decided": [c for c in changes if c.status != "pending"],
             "waiting_in": [c.conversation_id for c in waiting],
@@ -205,8 +208,8 @@ async def _deal_page(
 def _back(
     deal_id: uuid.UUID, at: str, said: str, conversation: uuid.UUID | None = None
 ) -> Response:
-    """To the section of the deal page where it was decided, with a message. A redirect, so that
-    reloading the page doesn't send the form again."""
+    """To the place on the deal page where it was decided, with a message. A redirect, so that
+    reloading the page doesn't send the form again. at: the id of that place."""
     query = {"at": at, "said": said}
     if conversation:
         query["conversation"] = str(conversation)
@@ -252,7 +255,7 @@ async def decide_change(
     await session.commit()  # also when it was refused: that is in the audit log
     if results is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, NOT_ALLOWED)
-    return _back(change.deal_id, "changes", results[0].outcome, conversation)
+    return _back(change.deal_id, f"change-{change.id}", results[0].outcome, conversation)
 
 
 @router.post("/deals/{deal_id}/approve-all")

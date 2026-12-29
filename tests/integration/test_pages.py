@@ -189,15 +189,21 @@ async def test_the_list_starts_with_what_waits_for_you(
         s.add(_proposal(extraction.id, theirs, "metrics", "x"))
 
     def names(page: Response) -> list[str]:
-        return re.findall(r'<a href="/deals/[^"]*">(\w+)', page.text)
+        """The headings in the list, and the first word of each deal."""
+        found = r'scope="rowgroup"[^>]*>([^<]+)|<a href="/deals/[^"]*">(\w+)'
+        return [heading or deal for heading, deal in re.findall(found, page.text)]
 
     marked = '<span class="waits">{} waiting</span>'
     his = await jonas.get("/")
-    assert names(his) == ["Brandt", "Zander", "Aalto"]
+    assert names(his) == [
+        "Waiting for you", "Brandt", "Waiting for others", "Zander", "Everything else", "Aalto",
+    ]  # fmt: skip
     assert marked.format(7) in his.text
     assert marked.format(1) not in his.text  # somebody else's, so not his to decide
     hers = await lena.get("/deals")
-    assert names(hers) == ["Zander", "Brandt", "Aalto"]
+    assert names(hers) == [
+        "Waiting for you", "Zander", "Waiting for others", "Brandt", "Everything else", "Aalto",
+    ]  # fmt: skip
     assert marked.format(1) in hers.text
     assert "There are no more deals." in (await jonas.get("/deals?page=2")).text
 
@@ -210,8 +216,9 @@ async def test_the_words_stand_next_to_the_change(
     assert "7 changes wait for you" in page
     marked = re.findall(r'<mark class="open">(.*?)</mark>', page)
     assert budget.evidence_quote in marked
-    assert f'href="#words-{budget.id}"' in page
-    assert f'id="words-{budget.id}"' in page
+    [turn] = [t for t in page.split('<div class="row turn') if f'id="words-{budget.id}"' in t]
+    assert f'id="change-{budget.id}"' in turn
+    assert f'href="#words-{budget.id}"' in turn
 
 
 async def test_deciding_one_change_after_the_other(
@@ -231,6 +238,7 @@ async def test_deciding_one_change_after_the_other(
         f"/changes/{budget.id}/decision", data={"decision": "edit", "value": " 28,000 "}
     )
     assert message(edited).startswith("Applied as you wrote it.")
+    assert edited.url.fragment == f"change-{budget.id}"  # still at the words it was about
     assert "6 changes wait for you" in edited.text
     rejected = await jonas.post(f"/changes/{stage.id}/decision", data={"decision": "reject"})
     assert message(rejected) == "Rejected. Nothing changes in the CRM."
@@ -559,11 +567,15 @@ async def test_the_status_page(jonas: AsyncClient, sessionmaker: Sessions) -> No
     assert "Nothing is stuck." in page
     assert "The last 30 days" in page
     assert re.search(r"<td>Budget \(max\)</td>", page)
+    tables = re.findall(r'<div class="wide scroll"([^>]*)>', page)
+    assert tables
+    assert all('tabindex="0"' in attributes for attributes in tables)  # to scroll them by key
     async with sessionmaker() as s, s.begin():
         await s.execute(update(OutboxEvent).values(status="dead"))
     page = (await jonas.get("/status")).text
     assert "Needs attention" in page
     assert "3 change(s) for HubSpot are dead" in page
+    assert "see <code>dealpilot outbox dead</code>" in page
 
 
 async def test_people_get_a_page_and_programs_get_json(jonas: AsyncClient) -> None:
