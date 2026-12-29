@@ -62,6 +62,7 @@ The rest of the screen is for a regular look:
 | Recent outbound failures | `select occurred_at, outcome, http_status, hubspot_correlation_id, detail->>'error' from crm_sync_log where direction = 'out' and outcome <> 'ok' order by id desc limit 20;` |
 | What did webhooks do? | `select occurred_at, outcome, property, detail->>'reason' from crm_sync_log where direction = 'in' order by id desc limit 20;` |
 | Inbound jobs that failed | `select id, status, attempts, last_error from jobs where kind = 'process_hubspot_event' and status <> 'succeeded';` |
+| Why couldn't a call be read? | `select version, status, error from extractions where interaction_id = '<id>' order by version;` with the id from the deal page. No row: its job died, and `uv run dealpilot status` shows the error. Afterwards: `uv run dealpilot extract requeue <id>` |
 | One request end to end | every JSON log line carries `correlation_id`; outbox events and jobs store it too |
 
 The worker logs `outbox event dead` (error level) for every dead event, `HubSpot rate

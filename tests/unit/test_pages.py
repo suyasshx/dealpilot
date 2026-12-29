@@ -1,6 +1,7 @@
 """What the pages show, without a database: quotes found in the words, values and sentences for
 people, and hostile text that stays text."""
 
+import re
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -200,7 +201,9 @@ def test_and_nowhere_else(path: str) -> None:
 # --- hostile text stays text -----------------------------------------------------------------
 
 
-def _page(changes: list[Change], problem: Problem | None = None, **more: Any) -> str:
+def _page(
+    changes: list[Change], problem: Problem | None = None, reading: Any = "done", **more: Any
+) -> str:
     """The deal page, for a deal in which everything anybody can write is hostile."""
     deal = DealSummary(
         id=uuid.uuid4(), name=HOSTILE, account=HOSTILE, employees=140, country=None,
@@ -208,7 +211,7 @@ def _page(changes: list[Change], problem: Problem | None = None, **more: Any) ->
         hubspot_deal_id='"><b>', last_contact=NOW, you_may_decide=True,
     )  # fmt: skip
     conversations = [
-        Conversation(id=i, kind="call", title=HOSTILE, occurred_at=NOW)
+        Conversation(id=i, kind="call", title=HOSTILE, occurred_at=NOW, reading=reading)
         for i in (CALL, uuid.uuid4())
     ]
     entry = HistoryEntry(
@@ -228,6 +231,7 @@ def _page(changes: list[Change], problem: Problem | None = None, **more: Any) ->
         "detail": detail,
         "deal": deal,
         "source": conversations[0],
+        "reading": reading,
         "turns": turns,
         "located": {c.id for t in turns for p in t.pieces for c in p.ends},
         "waiting": [c for c in changes if c.status == "pending"],
@@ -267,6 +271,47 @@ def test_the_page_offers_what_the_field_can_take() -> None:
     assert "3 changes wait for you" in page
     assert "Approve all 3" in page
     assert "Approve all" not in _page([change()])
+
+
+@pytest.mark.parametrize(
+    ("reading", "title", "again", "label"),
+    [
+        (
+            "in_progress",
+            "This call is still being read",
+            "This call is being read again.",
+            "being read",
+        ),
+        (
+            "failed",
+            "This call couldn't be read",
+            "The last attempt to read this call failed.",
+            "reading failed",
+        ),
+    ],
+)
+def test_a_call_that_is_not_read_says_so(reading: str, title: str, again: str, label: str) -> None:
+    page = _page([], reading=reading)
+    assert f"<h2>{title}</h2>" in page
+    assert again not in page
+    calls = page.split('aria-label="Conversations"')[1].split("</nav>")[0]
+    assert calls.count(label) == 2  # next to "1 waiting", and without it
+
+    # What an earlier reading proposed stays, open or not.
+    for title, before in (
+        ("1 change waits for you", change()),
+        ("Nothing to decide", change(status="superseded")),
+    ):
+        page = _page([before], reading=reading)
+        assert f"<h2>{title}</h2>" in page
+        assert again in page
+        assert (f"<code>dealpilot extract requeue {CALL}</code>" in page) == (reading == "failed")
+
+
+def test_a_call_that_was_read_can_have_nothing_to_decide() -> None:
+    page = _page([])
+    assert "<h2>Nothing to decide</h2>" in page
+    assert not re.search("be read|being read|reading failed|attempt to read", page)
 
 
 def test_a_message_stands_where_the_decision_was_made() -> None:

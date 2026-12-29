@@ -168,9 +168,9 @@ async def _deal_page(
     detail = await load_deal(session, deal, by)
     waiting = [c for c in detail.changes if c.status == "pending"]
     # The conversation asked for, else the latest one with something to decide, else the latest.
-    known = [c.id for c in detail.conversations]
-    if conversation not in known:
-        conversation = next(iter([*(c.conversation_id for c in waiting), *known]), None)
+    reading = {c.id: c.reading for c in detail.conversations}
+    if conversation not in reading:
+        conversation = next(iter([*(c.conversation_id for c in waiting), *reading]), None)
     source = await session.get(Interaction, conversation) if conversation else None
     changes = [c for c in detail.changes if c.conversation_id == conversation]
     turns = []
@@ -189,6 +189,7 @@ async def _deal_page(
             "detail": detail,
             "deal": detail.deal,
             "source": source,
+            "reading": reading.get(conversation) if conversation else None,
             "turns": turns,
             "located": {c.id for turn in turns for piece in turn.pieces for c in piece.ends},
             "waiting": [c for c in changes if c.status == "pending"],

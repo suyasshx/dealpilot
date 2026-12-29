@@ -9,6 +9,7 @@ from sqlalchemy import (
     ColumnElement,
     RowMapping,
     Select,
+    SQLColumnExpression,
     String,
     and_,
     case,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     func,
     or_,
     select,
+    true,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,11 +31,14 @@ from dealpilot.db.models import (
     Document,
     Extraction,
     Interaction,
+    Job,
+    JobRun,
     OutboxEvent,
     ProposedChange,
     User,
 )
 from dealpilot.review.service import Reviewer
+from dealpilot.worker.kinds import EXTRACT_INTERACTION, PROPOSE_CHANGES
 
 HISTORY_LENGTH = 50
 # The audit entries worth reading in a deal's history. What was proposed is on the page anyway.
@@ -73,6 +78,8 @@ class Conversation(BaseModel):
     kind: Literal["call", "email"]
     title: str | None
     occurred_at: datetime
+    # How the last attempt to read it went. Only after "done", no change means that there is none.
+    reading: Literal["in_progress", "done", "failed"]
 
 
 class Decided(BaseModel):
@@ -201,6 +208,7 @@ async def load_deal(session: AsyncSession, deal: Deal, by: Reviewer) -> DealDeta
     return DealDetail(
         deal=_summary(summary, by),
         fields={name: spec.to_json(getattr(deal, name)) for name, spec in FIELDS.items()},
+        # Before the changes: so a call that is shown as read never comes without its changes.
         conversations=await _conversations(session, deal.id),
         changes=await _changes(session, deal.id, names),
         documents=await _documents(session, deal.id, names),
@@ -221,9 +229,47 @@ async def _names(session: AsyncSession) -> dict[str, str]:
 
 
 async def _conversations(session: AsyncSession, deal_id: uuid.UUID) -> list[Conversation]:
+    """With how the last attempt to read each one went. Two jobs read it: the first asks the
+    model and stores its answer, the second turns a usable answer into proposed changes."""
+    answer = (
+        select(Extraction.id, Extraction.status, Extraction.created_at)
+        .where(Extraction.interaction_id == Interaction.id)
+        .order_by(Extraction.version.desc())
+        .limit(1)
+        .lateral("answer")
+    )
+
+    def job(kind: str, key: str, value: SQLColumnExpression[uuid.UUID]) -> ColumnElement[bool]:
+        named = func.jsonb_extract_path_text(Job.payload, key)
+        return and_(Job.kind == kind, named == cast(value, String))
+
+    # We join the jobs without a run that succeeded. The status doesn't tell: an operator may
+    # have closed a dead job (see the runbook). One from before the last answer doesn't matter.
+    succeeded = exists().where(JobRun.job_id == Job.id, JobRun.outcome == "succeeded")
+    at_work = Job.status.in_(("queued", "running"))
+    asking = and_(
+        job(EXTRACT_INTERACTION, "interaction_id", Interaction.id),
+        or_(at_work, Job.finished_at > answer.c.created_at),
+    )
+    proposing = job(PROPOSE_CHANGES, "extraction_id", answer.c.id)
+    reading = case(
+        (func.bool_or(at_work), "in_progress"),
+        (or_(func.bool_or(~at_work), answer.c.status.is_distinct_from("succeeded")), "failed"),
+        else_="done",
+    )
     rows = await session.execute(
-        select(Interaction.id, Interaction.kind, Interaction.title, Interaction.occurred_at)
+        select(
+            Interaction.id,
+            Interaction.kind,
+            Interaction.title,
+            Interaction.occurred_at,
+            reading.label("reading"),
+        )
+        .select_from(Interaction)
+        .outerjoin(answer, true())
+        .outerjoin(Job, and_(~succeeded, or_(asking, proposing)))
         .where(Interaction.deal_id == deal_id)
+        .group_by(Interaction.id, answer.c.status)
         .order_by(Interaction.occurred_at.desc(), Interaction.id)
     )
     return [Conversation.model_validate(dict(row)) for row in rows.mappings()]
