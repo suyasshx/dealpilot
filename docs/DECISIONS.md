@@ -481,7 +481,7 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
     model missed that one, so the date of a later step would have filled the field.
 - **The confidence threshold doesn't stop wrong dates.** The model says 0.9 almost every time. So
   the threshold in ADR-006 stopped 7 of the 44 right dates, but only 5 of the 49 wrong ones. (With
-  the code of that day, commit 1483e1b, run the report with `AUTO_APPLY_MIN_CONFIDENCE=0` to
+  the code of that day, commit 7cf14b1, run the report with `AUTO_APPLY_MIN_CONFIDENCE=0` to
   compare.)
 - **A real quote can still prove nothing.** The evidence for one champion was "Markus, the truck
   from Brianza is here". The check only shows that somebody said it.
@@ -497,7 +497,7 @@ table: [data/evals/README.md](../data/evals/README.md)). Counts are for all thre
   a person.
 - **Dates always wait for a person** (23 December 2026, ADR-006). A deadline or a next step date
   is proposed in Slack like a budget, so the results table has no rows for dates any more. The
-  date numbers above come from the code of 17 December (commit 1483e1b).
+  date numbers above come from the code of 17 December (commit 7cf14b1).
 - **With a local model, set `AUTO_APPLY_ENABLED=false`,** so that a person sees every value. Free
   text can still fill an empty field, and the eval can't tell whether it is right.
 - **Claude is not measured yet,** so choosing Haiku (ADR-004) still rests on its price alone.
