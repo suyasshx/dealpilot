@@ -22,3 +22,26 @@ jobs:
         run: uv run mypy
       - name: Tests (integration tests use a testcontainers Postgres 16)
         run: uv run pytest -q
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both images (the demo stands on the app)
+        run: docker build --tag demo .
+      - name: Start the demo with as little as the free host gives it
+        run: docker run --detach --name demo --memory 512m --cpus 0.1 --env PORT=10000 --publish 10000:10000 demo
+      - name: Visit it like a guest
+        run: python3 demo/visit.py http://localhost:10000
+      - name: What it needed
+        if: always()
+        run: |
+          docker stats --no-stream demo
+          docker logs --tail 20 demo
+      - name: Start the normal setup (docker-compose.yml)
+        run: |
+          docker rm --force demo
+          cp .env.example .env
+          docker compose up --detach --build
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors localhost:8000/health
+          docker compose ps --status running --services | sort | tr '\n' ' ' | grep "api db worker"
